@@ -9,9 +9,11 @@ storybook-static/
 *.db
 *.db-shm
 *.db-wal
+*.db.gz
 data/*.db
 data/*.db-shm
 data/*.db-wal
+data/backups/
 
 # Logs and environment
 npm-debug.log*

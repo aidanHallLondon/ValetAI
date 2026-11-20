@@ -41,7 +41,7 @@ export function decodeHtmlEntities(str: string): string {
 /**
  * Removes HTML tags and extracts clean text for processing.
  */
-export function stripHtmlAndEntities(raw: string, preserveParagraphs: boolean = false): string {
+export function stripHtmlAndEntities(raw: string, preserveParagraphs: boolean = true): string {
   if (!raw) return "";
   let text = raw;
   // Unwrap nested/double-encoded XML/HTML entities
@@ -55,7 +55,8 @@ export function stripHtmlAndEntities(raw: string, preserveParagraphs: boolean = 
     .replace(/<!--[\s\S]*?-->/g, " ")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<br\s*[\/]?>/gi, "\n")
-    .replace(/<\/p>|<\/div>|<\/h[1-6]>/gi, "\n\n")
+    .replace(/<\/(p|div|h[1-6]|li|article|section|blockquote|header|footer)>/gi, "\n\n")
+    .replace(/<(p|h[1-6]|li|blockquote)[^>]*>/gi, "\n\n")
     .replace(/<[^>]+>/g, " ");
   // Decode entities one final time in case CDATA had them
   text = decodeHtmlEntities(text);
@@ -63,8 +64,10 @@ export function stripHtmlAndEntities(raw: string, preserveParagraphs: boolean = 
   if (preserveParagraphs) {
     return text
       .replace(/\r\n/g, "\n")
+      .replace(/\r/g, "\n")
       .replace(/[ \t]+/g, " ")
-      .replace(/\n\s*\n+/g, "\n\n")
+      .replace(/[ \t]*\n[ \t]*/g, "\n")
+      .replace(/\n{3,}/g, "\n\n")
       .trim();
   }
 
@@ -236,17 +239,17 @@ export function parseFeedMetadata(xml: string, baseUrl: string): { title?: strin
 
   const titleMatch = headerBlock.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
   const descMatch = headerBlock.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i) ||
-                    headerBlock.match(/<subtitle>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/subtitle>/i);
+    headerBlock.match(/<subtitle>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/subtitle>/i);
   const linkMatch = headerBlock.match(/<link[^>]*href=["']([^"']+)["']/i) ||
-                    headerBlock.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i);
+    headerBlock.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i);
 
   const title = titleMatch ? titleMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : undefined;
   const description = descMatch
     ? descMatch[1]
-        .replace(/<!\[CDATA\[|\]\]>/g, "")
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
+      .replace(/<!\[CDATA\[|\]\]>/g, "")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
     : undefined;
 
   let link = linkMatch ? linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : undefined;
@@ -267,9 +270,9 @@ export function parseFeedMetadata(xml: string, baseUrl: string): { title?: strin
 export function parseHtmlMetadata(html: string, baseUrl: string): { title?: string; description?: string; link?: string } {
   const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const descMatch = html.match(/<meta\b[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i) ||
-                    html.match(/<meta\b[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["']/i);
+    html.match(/<meta\b[^>]*property=["']og:description["'][^>]*content=["']([^"']*)["']/i);
   const linkMatch = html.match(/<link\b[^>]*rel=["']canonical["'][^>]*href=["']([^"']*)["']/i) ||
-                    html.match(/<meta\b[^>]*property=["']og:url["'][^>]*content=["']([^"']*)["']/i);
+    html.match(/<meta\b[^>]*property=["']og:url["'][^>]*content=["']([^"']*)["']/i);
 
   const title = titleMatch ? titleMatch[1].replace(/\s+/g, " ").trim() : undefined;
   const description = descMatch ? descMatch[1].replace(/\s+/g, " ").trim() : undefined;
@@ -287,23 +290,25 @@ export function parseRssFeed(xml: string, baseUrl: string): ParsedGatheredItem[]
 
   for (const block of itemMatches) {
     const titleMatch = block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
-    const descMatch = block.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i) ||
-                      block.match(/<content[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/content>/i) ||
-                      block.match(/<summary>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/summary>/i);
+    const descMatch =
+      block.match(/<content:encoded>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/content:encoded>/i) ||
+      block.match(/<content[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/content(?::[a-z]+)?>/i) ||
+      block.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i) ||
+      block.match(/<summary>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/summary>/i);
     const linkMatch = block.match(/<link[^>]*href=["']([^"']+)["']/i) ||
-                      block.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i);
+      block.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i);
     const pubDateMatch = block.match(/<pubDate>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/pubDate>/i) ||
-                         block.match(/<published>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/published>/i) ||
-                         block.match(/<updated>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/updated>/i);
+      block.match(/<published>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/published>/i) ||
+      block.match(/<updated>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/updated>/i);
 
     // Extract image thumbnail from media:thumbnail, media:content, or enclosure
     const mediaThumbMatch = block.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
-                            block.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
-                            block.match(/<enclosure[^>]+type=["']image\/[^"']+["'][^>]+url=["']([^"']+)["']/i) ||
-                            block.match(/<img[^>]+src=["']([^"']+)["']/i);
+      block.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+      block.match(/<enclosure[^>]+type=["']image\/[^"']+["'][^>]+url=["']([^"']+)["']/i) ||
+      block.match(/<img[^>]+src=["']([^"']+)["']/i);
 
-    const title = titleMatch ? stripHtmlAndEntities(titleMatch[1]) : "";
-    const description = descMatch ? stripHtmlAndEntities(descMatch[1]) : "";
+    const title = titleMatch ? stripHtmlAndEntities(titleMatch[1], false) : "";
+    const description = descMatch ? stripHtmlAndEntities(descMatch[1], true) : "";
     const link = linkMatch ? linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : baseUrl;
     const pubDate = pubDateMatch ? pubDateMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : "";
     const imageUrl = mediaThumbMatch ? mediaThumbMatch[1].trim() : undefined;
@@ -339,7 +344,84 @@ export function extractReadableText(rawBody: string, contentType: string, source
     }
   }
 
-  return stripHtmlAndEntities(trimmed).slice(0, CONFIG.GATHERER.MAX_TEXT_LENGTH);
+  return stripHtmlAndEntities(trimmed, true).slice(0, CONFIG.GATHERER.MAX_TEXT_LENGTH);
+}
+
+/**
+ * Fetches and extracts full article body text from a webpage URL.
+ * Returns null if the fetch fails, times out, or yields insufficient text.
+ */
+export async function fetchArticleFullText(url: string): Promise<string | null> {
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": CONFIG.GATHERER.USER_AGENT,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      signal: AbortSignal.timeout(CONFIG.GATHERER.FETCH_TIMEOUT_MS),
+    });
+
+    if (!res.ok) {
+      return null;
+    }
+
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("html") && !contentType.includes("xhtml")) {
+      return null;
+    }
+
+    const html = await res.text();
+    if (!html || html.length < 200) {
+      return null;
+    }
+
+    // Strip scripts, styles, svg, and navigational chrome
+    const cleanedHtml = html
+      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, " ")
+      .replace(/<style\b[^<]*(?:(?!<\/style>)<[^<]*)*<\/style>/gi, " ")
+      .replace(/<svg\b[^<]*(?:(?!<\/svg>)<[^<]*)*<\/svg>/gi, " ")
+      .replace(/<nav\b[^<]*(?:(?!<\/nav>)<[^<]*)*<\/nav>/gi, " ")
+      .replace(/<header\b[^<]*(?:(?!<\/header>)<[^<]*)*<\/header>/gi, " ")
+      .replace(/<footer\b[^<]*(?:(?!<\/footer>)<[^<]*)*<\/footer>/gi, " ")
+      .replace(/<aside\b[^<]*(?:(?!<\/aside>)<[^<]*)*<\/aside>/gi, " ")
+      .replace(/<noscript\b[^<]*(?:(?!<\/noscript>)<[^<]*)*<\/noscript>/gi, " ");
+
+    // Prefer <article> or <main> container if present
+    const containerMatch =
+      cleanedHtml.match(/<article[\s\S]*?<\/article>/i) ||
+      cleanedHtml.match(/<main[\s\S]*?<\/main>/i);
+    const contentBlock = containerMatch ? containerMatch[0] : cleanedHtml;
+
+    const paragraphMatches = contentBlock.match(/<p[\s\S]*?<\/p>/gi) || [];
+    const paragraphs: string[] = [];
+
+    for (const p of paragraphMatches) {
+      const text = stripHtmlAndEntities(p, false).trim();
+      // Filter out boilerplate lines and short snippets
+      if (
+        text.length >= 35 &&
+        !text.startsWith("Image source") &&
+        !text.startsWith("Image caption") &&
+        !text.startsWith("Follow BBC") &&
+        !text.startsWith("Sign up for")
+      ) {
+        paragraphs.push(text);
+      }
+    }
+
+    if (paragraphs.length === 0) {
+      return null;
+    }
+
+    const fullText = paragraphs.join("\n\n");
+    if (fullText.length < 250) {
+      return null;
+    }
+
+    return fullText;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -378,11 +460,15 @@ async function fetchAndProcessSource(
     updateExistingContentStmt: any;
     insertContentStmt: any;
     updateSourceFetchedStmt: any;
+    updateSourceErrorStmt: any;
   }
 ): Promise<number> {
   let insertedForThisSource = 0;
   let extractedDescription: string | null = null;
   let extractedSiteUrl: string | null = null;
+  const tFetchStart = Date.now();
+  let httpStatus: number | null = null;
+  let latencyMs = 0;
 
   try {
     console.log(`[Gatherer] Fetching source #${source.id} (${source.name}): ${source.url}`);
@@ -393,6 +479,9 @@ async function fetchAndProcessSource(
       },
       signal: AbortSignal.timeout(CONFIG.GATHERER.FETCH_TIMEOUT_MS),
     });
+
+    httpStatus = response.status;
+    latencyMs = Date.now() - tFetchStart;
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} ${response.statusText}`);
@@ -438,7 +527,20 @@ async function fetchAndProcessSource(
             finalItemUrl = decoded;
             item.url = decoded;
           }
-        } catch {}
+        } catch { }
+      }
+
+      // If feed item contains only a short teaser, fetch full article text from destination URL
+      if (item.text.length < 600 && finalItemUrl.startsWith("http") && finalItemUrl !== source.url) {
+        try {
+          const fullText = await fetchArticleFullText(finalItemUrl);
+          if (fullText && fullText.length > item.text.length) {
+            const combined = item.title
+              ? combineTitleAndDesc(item.title, fullText)
+              : fullText;
+            item.text = combined.slice(0, CONFIG.GATHERER.MAX_TEXT_LENGTH);
+          }
+        } catch { }
       }
 
       const canonicalUrl = normalizeCanonicalUrl(finalItemUrl);
@@ -496,15 +598,25 @@ async function fetchAndProcessSource(
       );
     }
 
+    latencyMs = Date.now() - tFetchStart;
     stmts.updateSourceFetchedStmt.run({
       id: source.id,
       insertedCount: insertedForThisSource,
+      latencyMs,
+      httpStatus,
       description: extractedDescription,
       siteUrl: extractedSiteUrl,
     });
   } catch (error) {
+    latencyMs = Date.now() - tFetchStart;
     const message = error instanceof Error ? error.message : String(error);
     console.error(`[Gatherer] Error fetching source #${source.id} (${source.url}): ${message}`);
+    stmts.updateSourceErrorStmt.run({
+      id: source.id,
+      latencyMs,
+      httpStatus,
+      errorMessage: message,
+    });
   }
 
   return insertedForThisSource;
@@ -561,8 +673,22 @@ export async function runGathererOnce(): Promise<number> {
     UPDATE sources
     SET last_fetched_at = datetime('now'),
         last_fetch_count = @insertedCount,
+        last_fetch_latency_ms = @latencyMs,
+        last_http_status = @httpStatus,
+        fetch_error_count = 0,
+        last_error_message = NULL,
         description = COALESCE(@description, description),
         site_url = COALESCE(@siteUrl, site_url)
+    WHERE id = @id
+  `);
+
+  const updateSourceErrorStmt = db.prepare(`
+    UPDATE sources
+    SET last_fetched_at = datetime('now'),
+        last_fetch_latency_ms = @latencyMs,
+        last_http_status = @httpStatus,
+        fetch_error_count = fetch_error_count + 1,
+        last_error_message = @errorMessage
     WHERE id = @id
   `);
 
@@ -572,6 +698,7 @@ export async function runGathererOnce(): Promise<number> {
     updateExistingContentStmt,
     insertContentStmt,
     updateSourceFetchedStmt,
+    updateSourceErrorStmt,
   };
 
   const results = await runWithConcurrency(

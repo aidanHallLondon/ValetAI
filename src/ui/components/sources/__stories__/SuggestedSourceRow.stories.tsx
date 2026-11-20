@@ -10,8 +10,8 @@ const meta: Meta<typeof SuggestedSourceRow> = {
   parameters: {
     docs: {
       description: {
-        component: `AI-recommended source card displaying domain favicon, suitability match score,
-editorial match explanation, and a 1-click addition button.`,
+        component:
+          "Recommended source card. Displays domain favicon, suitability score, match explanation, and one-click add button.",
       },
     },
   },

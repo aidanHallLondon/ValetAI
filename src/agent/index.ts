@@ -10,6 +10,7 @@ import {
   ProcessedAnalysisSchema,
   toFloat32VectorBuffer,
   recordTokenUsage,
+  cleanupOrphanEmbeddings,
   type ContentRecord,
   type ProcessedAnalysis,
   type ModelSettings,
@@ -202,6 +203,204 @@ export function retrievePlainTextForVectors(
   return rows;
 }
 
+export interface ScoutTriageResult {
+  passed: boolean;
+  score: number;
+  reason: string;
+  category: string;
+  timeMs: number;
+}
+
+/**
+ * Runs Scout triage classification on a single content item.
+ */
+export async function triageSingleContentItem(
+  contentOrId: ContentRecord | number
+): Promise<ScoutTriageResult> {
+  const item: ContentRecord =
+    typeof contentOrId === "number"
+      ? parseContentRecord(db.prepare("SELECT * FROM content WHERE id = ?").get(contentOrId))
+      : contentOrId;
+
+  if (!item) {
+    throw new Error(`Content item not found`);
+  }
+
+  const settings = getActiveModelSettings();
+  const activeVersions = getActivePromptVersions();
+
+  if (settings.scoutEnabled === false) {
+    db.prepare(`
+      UPDATE content
+      SET scout_status = 'passed',
+          scout_version = ?,
+          scout_reason = 'Scout disabled by settings',
+          scout_score = 70,
+          updated_at = datetime('now')
+      WHERE id = ?
+    `).run(activeVersions.scout.version, item.id);
+
+    return {
+      passed: true,
+      score: 70,
+      reason: "Scout disabled by settings",
+      category: "general",
+      timeMs: 0,
+    };
+  }
+
+  db.prepare(`UPDATE content SET scout_status = 'processing' WHERE id = ?`).run(item.id);
+  const tScoutStart = Date.now();
+
+  try {
+    const cleanItemText = stripHtmlAndEntities(item.raw_text, true);
+    const scoutModel = settings.scoutModel || settings.llmModel;
+    const userDirectives = settings.assistantMasterDirective || settings.userPreferencesNotes || "";
+    const sourceRow = item.source_id
+      ? (db.prepare("SELECT name FROM sources WHERE id = ?").get(item.source_id) as { name: string } | undefined)
+      : undefined;
+    const sourceName = sourceRow?.name || "RSS Feed";
+
+    const lines = cleanItemText.split("\n").filter((l) => l.trim().length > 0);
+    const articleTitle = lines[0] || "Untitled Article";
+    const articlePreview = cleanItemText.slice(0, 1200);
+
+    const baseScoutPrompt = settings.scoutSystemPrompt || CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT;
+    const scoutSystemPrompt = (
+      "Do NOT think. Do NOT write <think> tags or conversational prose. Immediately output ONLY the raw JSON object.\n\n" +
+      baseScoutPrompt +
+      "\n\nRespond strictly with a valid JSON object in this format:\n" +
+      '{"pass": boolean, "reason": string, "category": string, "relevanceScore": number}'
+    ).replace("{{userDirectives}}", userDirectives);
+
+    const userContent = `=== INCOMING ARTICLE TO EVALUATE ===\nTitle: ${articleTitle}\nSource: ${sourceName}\nContent Preview:\n${articlePreview}\n\nRespond strictly with raw JSON:`;
+
+    console.log(`[Agent] 🎯 Scout triaging content #${item.id} with ${scoutModel}...`);
+    const llmClient = getModelClient(settings.llmBaseUrl);
+    const scoutRes = await generateText({
+      model: llmClient(scoutModel),
+      messages: [
+        { role: "system", content: scoutSystemPrompt },
+        { role: "user", content: userContent },
+      ],
+      temperature: 0.1,
+      maxTokens: 160,
+    });
+
+    const scoutTimeMs = Date.now() - tScoutStart;
+
+    if (scoutRes.usage) {
+      recordTokenUsage(scoutModel, "llm", scoutRes.usage.promptTokens || 0, scoutRes.usage.completionTokens || 0);
+    }
+
+    const scoutOutput = scoutRes.text
+      .replace(/<think>[\s\S]*?<\/think>/gi, "")
+      .replace(/```json\s*/gi, "")
+      .replace(/```/g, "")
+      .trim();
+
+    const scoutMatch = scoutOutput.match(/\{[\s\S]*\}/);
+    let parsedScout: any = null;
+    if (scoutMatch) {
+      try {
+        parsedScout = JSON.parse(scoutMatch[0]);
+      } catch {
+        parsedScout = null;
+      }
+    }
+
+    let score = Number(parsedScout?.relevanceScore ?? 70);
+    if (score > 0 && score <= 10) {
+      score = score * 10;
+    }
+    const minScore = Number(settings.scoutMinScore || 35);
+    const shouldPass = parsedScout?.pass === false ? false : score >= minScore;
+    const reason = parsedScout?.reason || (shouldPass ? "Passed triage filter" : "Low relevance or excluded category");
+    const category = parsedScout?.category || "general";
+
+    if (!shouldPass) {
+      db.prepare(`
+        UPDATE content
+        SET status = 'triage_discarded',
+            scout_status = 'discarded',
+            scout_version = @scout_version,
+            scout_reason = @reason,
+            scout_score = @score,
+            updated_at = datetime('now')
+        WHERE id = @id
+      `).run({
+        id: item.id,
+        reason,
+        score,
+        scout_version: activeVersions.scout.version,
+      });
+
+      console.log(
+        `[Agent] 🎯 Scout DISCARDED content #${item.id} in ${(scoutTimeMs / 1000).toFixed(2)}s: "${reason}" (score=${score})`
+      );
+
+      return {
+        passed: false,
+        score,
+        reason,
+        category,
+        timeMs: scoutTimeMs,
+      };
+    } else {
+      db.prepare(`
+        UPDATE content
+        SET scout_status = 'passed',
+            scout_version = @scout_version,
+            scout_reason = @reason,
+            scout_score = @score,
+            status = CASE WHEN status = 'triage_discarded' THEN 'pending' ELSE status END,
+            updated_at = datetime('now')
+        WHERE id = @id
+      `).run({
+        id: item.id,
+        reason,
+        score,
+        scout_version: activeVersions.scout.version,
+      });
+
+      console.log(
+        `[Agent] 🎯 Scout PASSED content #${item.id} in ${(scoutTimeMs / 1000).toFixed(2)}s: "${reason}" (score=${score})`
+      );
+
+      return {
+        passed: true,
+        score,
+        reason,
+        category,
+        timeMs: scoutTimeMs,
+      };
+    }
+  } catch (scoutErr) {
+    const scoutTimeMs = Date.now() - tScoutStart;
+    console.warn(`[Agent] Scout triage warning on content #${item.id}, passing downstream:`, scoutErr);
+    db.prepare(`
+      UPDATE content
+      SET scout_status = 'passed',
+          scout_version = @scout_version,
+          scout_reason = 'Triage warning, passed downstream',
+          scout_score = 50,
+          updated_at = datetime('now')
+      WHERE id = @id
+    `).run({
+      id: item.id,
+      scout_version: activeVersions.scout.version,
+    });
+
+    return {
+      passed: true,
+      score: 50,
+      reason: "Triage warning, passed downstream",
+      category: "general",
+      timeMs: scoutTimeMs,
+    };
+  }
+}
+
 /**
  * Processes one content item through embedding, retrieval, and analysis.
  */
@@ -215,6 +414,7 @@ export async function processSingleContentItem(
   let clusterTimeMs = 0;
 
   const settings = getActiveModelSettings();
+  const activeVersions = getActivePromptVersions();
 
   console.log(
     `[Agent] Processing content #${item.id} using LLM=${settings.llmModel}, Embed=${settings.embeddingModel}, Scout=${settings.scoutModel}`
@@ -229,118 +429,34 @@ export async function processSingleContentItem(
 
   // Step 1: Scout Gatekeeper Triage (Ultra-Fast Decision Classification)
   if (settings.scoutEnabled !== false) {
-    const tScoutStart = Date.now();
-    try {
-      const scoutModel = settings.scoutModel || settings.llmModel;
-      const userDirectives = settings.assistantMasterDirective || settings.userPreferencesNotes || "";
-      const sourceRow = item.source_id
-        ? (db.prepare("SELECT name FROM sources WHERE id = ?").get(item.source_id) as { name: string } | undefined)
-        : undefined;
-      const sourceName = sourceRow?.name || "RSS Feed";
+    const triage = await triageSingleContentItem(item);
+    scoutTimeMs = triage.timeMs;
+
+    if (!triage.passed) {
+      const totalMs = Date.now() - itemStartTime;
+      const stageTimings = {
+        scout: scoutTimeMs,
+        total: totalMs,
+      };
+      db.prepare(`
+        UPDATE content
+        SET processing_time_ms = ?,
+            stage_timings = ?
+        WHERE id = ?
+      `).run(totalMs, JSON.stringify(stageTimings), item.id);
 
       const lines = cleanItemText.split("\n").filter((l) => l.trim().length > 0);
       const articleTitle = lines[0] || "Untitled Article";
-      const articlePreview = cleanItemText.slice(0, 1200);
 
-      const scoutSystemPrompt = (settings.scoutSystemPrompt || CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT)
-        .replace("{{userDirectives}}", userDirectives);
-
-      console.log(`[Agent] 🎯 Scout triaging content #${item.id} with ${scoutModel}...`);
-      const scoutRes = await generateText({
-        model: llmClient(scoutModel),
-        messages: [
-          { role: "system", content: scoutSystemPrompt },
-          {
-            role: "user",
-            content: `=== INCOMING ARTICLE TO EVALUATE ===\nTitle: ${articleTitle}\nSource: ${sourceName}\nContent Preview:\n${articlePreview}`,
-          },
-        ],
-        temperature: 0.1,
-      });
-
-      scoutTimeMs = Date.now() - tScoutStart;
-
-      if (scoutRes.usage) {
-        recordTokenUsage(scoutModel, "llm", scoutRes.usage.promptTokens || 0, scoutRes.usage.completionTokens || 0);
-      }
-
-      const scoutOutput = scoutRes.text
-        .replace(/<think>[\s\S]*?<\/think>/gi, "")
-        .replace(/```json\s*/gi, "")
-        .replace(/```/g, "")
-        .trim();
-
-      const scoutMatch = scoutOutput.match(/\{[\s\S]*\}/);
-      if (scoutMatch) {
-        const parsedScout = JSON.parse(scoutMatch[0]);
-        const shouldPass = Boolean(
-          parsedScout.pass ??
-            (Number(parsedScout.relevanceScore ?? 50) >= (settings.scoutMinScore || 35))
-        );
-        const reason = parsedScout.reason || (shouldPass ? "Passed triage filter" : "Low relevance or excluded category");
-        const score = Number(parsedScout.relevanceScore ?? (shouldPass ? 60 : 15));
-
-        if (!shouldPass) {
-          // DISCARD: Bypass embedding, RAG, and Deep Reader completely!
-          const totalMs = Date.now() - itemStartTime;
-          const stageTimings = {
-            scout: scoutTimeMs,
-            total: totalMs,
-          };
-          db.prepare(`
-            UPDATE content
-            SET status = 'triage_discarded',
-                scout_status = 'discarded',
-                scout_version = 'v1',
-                scout_reason = @reason,
-                scout_score = @score,
-                processing_time_ms = @processing_time_ms,
-                stage_timings = @stage_timings,
-                updated_at = datetime('now')
-            WHERE id = @id
-          `).run({
-            id: item.id,
-            reason,
-            score,
-            processing_time_ms: totalMs,
-            stage_timings: JSON.stringify(stageTimings),
-          });
-
-          console.log(
-            `[Agent] 🎯 Scout DISCARDED content #${item.id} in ${(scoutTimeMs / 1000).toFixed(2)}s: "${reason}" (score=${score})`
-          );
-
-          return {
-            title: articleTitle,
-            summary: `Filtered by Scout triage: ${reason}`,
-            category: parsedScout.category || "discarded",
-            sentiment: "neutral",
-            keyEntities: [],
-            actionItems: [],
-            relevanceScore: score,
-          };
-        } else {
-          // PASSED: Record scout approval and continue downstream
-          db.prepare(`
-            UPDATE content
-            SET scout_status = 'passed',
-                scout_version = 'v1',
-                scout_reason = @reason,
-                scout_score = @score
-            WHERE id = @id
-          `).run({
-            id: item.id,
-            reason,
-            score,
-          });
-          console.log(
-            `[Agent] 🎯 Scout PASSED content #${item.id} in ${(scoutTimeMs / 1000).toFixed(2)}s: "${reason}" (score=${score})`
-          );
-        }
-      }
-    } catch (scoutErr) {
-      console.warn(`[Agent] Scout triage warning on content #${item.id}, passing through to reader:`, scoutErr);
-      scoutTimeMs = Date.now() - tScoutStart;
+      return {
+        title: articleTitle,
+        summary: `Filtered by Scout triage: ${triage.reason}`,
+        category: triage.category || "discarded",
+        sentiment: "neutral",
+        keyEntities: [],
+        actionItems: [],
+        relevanceScore: triage.score,
+      };
     }
   }
 
@@ -578,7 +694,6 @@ export async function processSingleContentItem(
   };
 
   // Step 6: Save parsed JSON results and timing logs to the database and mark 'completed'
-  const activeVersions = getActivePromptVersions();
   db.prepare(
     `UPDATE content
      SET status = 'completed',
@@ -686,6 +801,9 @@ export function startAgentPollingLoop(
 
   // Clean up any orphaned processing states left from previous process crashes/restarts
   cleanupStaleProcessingItems(0);
+
+  // Clean up any orphan vector embeddings
+  cleanupOrphanEmbeddings(db);
 
   // Trigger an initial check immediately, then continue on setInterval
   void pollPendingContentOnce();

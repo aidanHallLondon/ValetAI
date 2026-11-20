@@ -35,6 +35,8 @@ export interface FeedFilterBarProps {
   onUnmuteTag: (key: string) => void;
   onAdjustTagTemperature: (tagValue: string, delta: number, tagLabel: string) => void;
   onRecordVectorVote: (tokens: string[], direction: "up" | "down") => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   className?: string;
 }
 
@@ -66,6 +68,8 @@ export function FeedFilterBar({
   onUnmuteTag,
   onAdjustTagTemperature,
   onRecordVectorVote,
+  searchQuery,
+  onSearchChange,
   className = "",
 }: FeedFilterBarProps) {
   return (
@@ -278,6 +282,34 @@ export function FeedFilterBar({
           </button>
         </span>
       ))}
+
+      {/* Search Input */}
+      {typeof onSearchChange === "function" && (
+        <div className="feed-search-input-wrapper">
+          <span className="feed-search-icon" aria-hidden="true">
+            🔍
+          </span>
+          <input
+            type="search"
+            className="feed-search-input"
+            placeholder="Search feed..."
+            value={searchQuery || ""}
+            onChange={(e) => onSearchChange(e.target.value)}
+            aria-label="Search articles by keyword"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="feed-search-clear-btn"
+              onClick={() => onSearchChange("")}
+              aria-label="Clear search"
+              title="Clear search"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Explicit "Clear all" CTA */}
       {hasAnyFiltersActive && (

@@ -12,8 +12,8 @@ const meta: Meta<typeof BotAvatar> = {
     docs: {
       description: {
         component:
-          "Unique vector robot avatar atom for each of the six autonomous AI agents, with status glow halos, sizing tiers, and character-driven design.",
-},
+          "Vector robot avatar for each autonomous AI agent. Features status glow halos and responsive sizing tiers.",
+      },
     },
   },
 argTypes: {

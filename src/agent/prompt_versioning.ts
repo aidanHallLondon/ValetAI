@@ -6,7 +6,7 @@ import type { ModelSettings } from "../db/schema";
 /**
  * Defines pipeline stage names for prompt version tracking.
  */
-export type AgentStageName = "reader" | "organiser" | "curator";
+export type AgentStageName = "scout" | "reader" | "organiser" | "curator";
 
 /**
  * Creates a deterministic SHA-256 hash for a prompt string.
@@ -60,6 +60,7 @@ export function getOrCreatePromptVersion(agentName: AgentStageName, promptText: 
  * Loads current prompt versions and text for all pipeline stages.
  */
 export function getActivePromptVersions(): {
+  scout: { version: string; prompt: string };
   reader: { version: string; prompt: string };
   organiser: { version: string; prompt: string };
   curator: { version: string; prompt: string };
@@ -72,11 +73,16 @@ export function getActivePromptVersions(): {
     }
   } catch {}
 
+  const scoutPrompt = settings.scoutSystemPrompt || CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT;
   const readerPrompt = settings.systemPrompt || CONFIG.LM_STUDIO.DEFAULT_SYSTEM_PROMPT;
   const organiserPrompt = settings.clustererSystemPrompt || CONFIG.LM_STUDIO.DEFAULT_CLUSTERER_SYSTEM_PROMPT;
   const curatorPrompt = settings.curatorSystemPrompt || CONFIG.LM_STUDIO.DEFAULT_CURATOR_SYSTEM_PROMPT;
 
   return {
+    scout: {
+      version: getOrCreatePromptVersion("scout", scoutPrompt),
+      prompt: scoutPrompt,
+    },
     reader: {
       version: getOrCreatePromptVersion("reader", readerPrompt),
       prompt: readerPrompt,

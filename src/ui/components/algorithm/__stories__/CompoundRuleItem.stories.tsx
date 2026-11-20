@@ -10,8 +10,8 @@ const meta: Meta<typeof CompoundRuleItem> = {
   parameters: {
     docs: {
       description: {
-        component: `Interactive row displaying a multi-concept rule with directional arrow,
-concept tags, voting controls, and a delete button.`,
+        component:
+          "Multi-concept algorithm rule row. Displays linked concept tags, steering weight controls, and a delete action.",
       },
     },
   },

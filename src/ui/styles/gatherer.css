@@ -803,3 +803,28 @@
   cursor: not-allowed !important;
   transform: none !important;
 }
+
+/* Feed Network Health & Telemetry Badges */
+.source-health-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 1px 6px;
+  border-radius: var(--primitive-radius-full);
+  font-weight: var(--primitive-font-weight-medium);
+}
+
+.source-health-badge.unhealthy {
+  background: var(--color-status-danger-bg);
+  color: var(--color-status-danger);
+  border: 1px solid var(--color-status-danger-border);
+}
+
+.source-latency-tag {
+  font-size: 11px;
+  color: var(--color-foreground-muted);
+  opacity: 0.85;
+}
+

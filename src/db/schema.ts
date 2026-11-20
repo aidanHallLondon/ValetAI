@@ -52,6 +52,10 @@ export const SourceRecordSchema = z.object({
   description: z.string().nullable().optional(),
   site_url: z.string().nullable().optional(),
   last_fetch_count: z.number().int().default(0).optional(),
+  fetch_error_count: z.number().int().default(0).optional(),
+  last_fetch_latency_ms: z.number().int().nullable().optional(),
+  last_http_status: z.number().int().nullable().optional(),
+  last_error_message: z.string().nullable().optional(),
   last_fetched_at: z.string().nullable(),
   created_at: z.string(),
 });

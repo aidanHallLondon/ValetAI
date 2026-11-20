@@ -10,8 +10,8 @@ const meta: Meta<typeof BotTimingRow> = {
   parameters: {
     docs: {
       description: {
-        component: `Telemetry pill and benchmark reset action displaying real-time execution duration metrics.
-Shows rolling average request duration, total request count, and latest execution latency with an interactive reset action.`,
+        component:
+          "Agent execution telemetry row. Displays average duration, request count, latest latency, and a benchmark reset button.",
       },
     },
   },

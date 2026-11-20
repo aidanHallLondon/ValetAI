@@ -12,8 +12,8 @@ const meta: Meta<typeof FeedFilterBar> = {
   parameters: {
     docs: {
       description: {
-        component: `Filter toolbar for the article stream. Features system mode pills (All, Favourites, Urgent),
-raw content inclusion toggle, active entity/source filter chips with in-pill steering, and unread toggles.`,
+        component:
+          "Filter toolbar for the article stream. Features mode pills, keyword search, unread toggles, and dynamic steerable entity chips.",
       },
     },
   },

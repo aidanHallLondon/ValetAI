@@ -4,11 +4,13 @@ import { AGENT_BOTS } from "../../utils/agents";
 
 export type StageFilterOption = "all" | "problems" | "problems_old";
 
+export type StageBotKey = "scout" | "reader" | "organiser" | "curator";
+
 export interface PipelineStageHeaderMenuProps {
   /**
    * Target agent bot key.
    */
-  botKey: "reader" | "organiser" | "curator";
+  botKey: StageBotKey;
   /**
    * Currently open popover key, or null if all closed.
    */
@@ -16,7 +18,7 @@ export interface PipelineStageHeaderMenuProps {
   /**
    * Callback to open or close the stage popover.
    */
-  onToggleBotMenu: (botKey: "reader" | "organiser" | "curator" | null) => void;
+  onToggleBotMenu: (botKey: StageBotKey | null) => void;
   /**
    * Active filter applied to the pipeline table.
    */

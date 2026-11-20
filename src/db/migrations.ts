@@ -122,6 +122,113 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    id: "005_feed_health_monitoring",
+    name: "Add health monitoring and network telemetry fields to sources table",
+    up: (db) => {
+      if (!hasColumn(db, "sources", "fetch_error_count")) {
+        db.exec("ALTER TABLE sources ADD COLUMN fetch_error_count INTEGER NOT NULL DEFAULT 0;");
+      }
+      if (!hasColumn(db, "sources", "last_fetch_latency_ms")) {
+        db.exec("ALTER TABLE sources ADD COLUMN last_fetch_latency_ms INTEGER;");
+      }
+      if (!hasColumn(db, "sources", "last_http_status")) {
+        db.exec("ALTER TABLE sources ADD COLUMN last_http_status INTEGER;");
+      }
+      if (!hasColumn(db, "sources", "last_error_message")) {
+        db.exec("ALTER TABLE sources ADD COLUMN last_error_message TEXT;");
+      }
+    },
+  },
+  {
+    id: "006_content_fts5",
+    name: "Create FTS5 full-text search virtual table and automated sync triggers for content",
+    up: (db) => {
+      // 1. Create content_fts virtual table using FTS5
+      db.exec(`
+        CREATE VIRTUAL TABLE IF NOT EXISTS content_fts USING fts5(
+          content_id UNINDEXED,
+          title,
+          summary,
+          raw_text,
+          key_entities,
+          tokenize = 'porter unicode61'
+        );
+      `);
+
+      // 2. Populate initial records from existing content rows
+      db.exec(`
+        INSERT INTO content_fts(content_id, title, summary, raw_text, key_entities)
+        SELECT
+          id,
+          COALESCE(json_extract(analysis_json, '$.title'), ''),
+          COALESCE(json_extract(analysis_json, '$.summary'), ''),
+          COALESCE(raw_text, ''),
+          COALESCE(json_extract(analysis_json, '$.keyEntities'), '')
+        FROM content;
+      `);
+
+      // 3. Automated synchronization triggers
+      db.exec(`
+        CREATE TRIGGER IF NOT EXISTS content_ai_fts AFTER INSERT ON content BEGIN
+          INSERT INTO content_fts(content_id, title, summary, raw_text, key_entities)
+          VALUES (
+            new.id,
+            COALESCE(json_extract(new.analysis_json, '$.title'), ''),
+            COALESCE(json_extract(new.analysis_json, '$.summary'), ''),
+            COALESCE(new.raw_text, ''),
+            COALESCE(json_extract(new.analysis_json, '$.keyEntities'), '')
+          );
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS content_ad_fts AFTER DELETE ON content BEGIN
+          DELETE FROM content_fts WHERE content_id = old.id;
+        END;
+
+        CREATE TRIGGER IF NOT EXISTS content_au_fts AFTER UPDATE ON content BEGIN
+          DELETE FROM content_fts WHERE content_id = old.id;
+          INSERT INTO content_fts(content_id, title, summary, raw_text, key_entities)
+          VALUES (
+            new.id,
+            COALESCE(json_extract(new.analysis_json, '$.title'), ''),
+            COALESCE(json_extract(new.analysis_json, '$.summary'), ''),
+            COALESCE(new.raw_text, ''),
+            COALESCE(json_extract(new.analysis_json, '$.keyEntities'), '')
+          );
+        END;
+      `);
+    },
+  },
+  {
+    id: "007_vector_index_cleanup",
+    name: "Automate vector deletion and cleanup orphan content embeddings",
+    up: (db) => {
+      // Automatic vector deletion trigger when content items are removed
+      db.exec(`
+        CREATE TRIGGER IF NOT EXISTS content_ad_vec AFTER DELETE ON content BEGIN
+          DELETE FROM content_embeddings WHERE content_id = old.id;
+        END;
+      `);
+
+      // Clean up any historical orphan embeddings
+      try {
+        const orphanRows = db
+          .prepare(
+            "SELECT content_id FROM content_embeddings WHERE content_id NOT IN (SELECT id FROM content)"
+          )
+          .all() as Array<{ content_id: number | bigint }>;
+
+        if (orphanRows.length > 0) {
+          const deleteStmt = db.prepare("DELETE FROM content_embeddings WHERE content_id = ?");
+          for (const row of orphanRows) {
+            deleteStmt.run(BigInt(row.content_id));
+          }
+        }
+      } catch (err) {
+        console.error("[Migration 007] Orphan vector cleanup error:", err);
+      }
+    },
+  },
 ];
 
 /**

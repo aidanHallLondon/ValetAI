@@ -453,6 +453,102 @@ export function resetTokenUsage(): void {
   }
 }
 
+/**
+ * Sanitizes a raw user query string for safe FTS5 query matching.
+ * Escapes reserved characters and enables prefix matching on tokens.
+ */
+export function sanitizeFts5Query(rawQuery: string): string {
+  if (!rawQuery || typeof rawQuery !== "string") {
+    return "";
+  }
+  const tokens = rawQuery
+    .trim()
+    .replace(/[^\p{L}\p{N}\s_-]/gu, " ")
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
+
+  if (tokens.length === 0) {
+    return "";
+  }
+  return tokens.map((token) => `"${token}"*`).join(" ");
+}
+
+/**
+ * Searches content items using SQLite FTS5 full-text search.
+ * Ranks results by BM25 relevance score.
+ */
+export function searchContentFts(
+  rawQuery: string,
+  options: { limit?: number; status?: string } = {}
+): HydratedContentRecord[] {
+  const matchQuery = sanitizeFts5Query(rawQuery);
+  if (!matchQuery) {
+    return [];
+  }
+
+  const limit = options.limit && options.limit > 0 ? options.limit : 50;
+
+  try {
+    let sql = `
+      SELECT c.*, s.name AS source_name, s.type AS source_type, s.url AS source_feed_url, fts.rank
+      FROM content_fts fts
+      JOIN content c ON c.id = fts.content_id
+      LEFT JOIN sources s ON s.id = c.source_id
+      WHERE content_fts MATCH @matchQuery
+    `;
+
+    const params: Record<string, unknown> = { matchQuery, limit };
+
+    if (options.status) {
+      sql += ` AND c.status = @status`;
+      params.status = options.status;
+    }
+
+    sql += ` ORDER BY fts.rank LIMIT @limit`;
+
+    const rawRows = db.prepare(sql).all(params) as Record<string, unknown>[];
+    return rawRows.map(hydrateContentRecord);
+  } catch (err) {
+    console.error("[Database] FTS5 search query failed:", err);
+    return [];
+  }
+}
+
+/**
+ * Removes orphan vector rows from content_embeddings where the parent content record no longer exists.
+ * Returns the count of deleted orphan vectors.
+ */
+export function cleanupOrphanEmbeddings(database: Database.Database = db): number {
+  try {
+    const orphanRows = database
+      .prepare(`
+        SELECT content_id FROM content_embeddings
+        WHERE content_id NOT IN (SELECT id FROM content)
+      `)
+      .all() as Array<{ content_id: number | bigint }>;
+
+    if (!orphanRows || orphanRows.length === 0) {
+      return 0;
+    }
+
+    const deleteStmt = database.prepare("DELETE FROM content_embeddings WHERE content_id = ?");
+    const cleanupTx = database.transaction((rows: Array<{ content_id: number | bigint }>) => {
+      for (const row of rows) {
+        deleteStmt.run(BigInt(row.content_id));
+      }
+    });
+
+    cleanupTx(orphanRows);
+    console.log(`[Database] Removed ${orphanRows.length} orphan vector embeddings.`);
+    return orphanRows.length;
+  } catch (err) {
+    console.error("[Database] Failed to cleanup orphan vector embeddings:", err);
+    return 0;
+  }
+}
+
 export * from "./schema";
 export * from "./migrations";
+export * from "./queryRunner";
+export * from "./backup";
 

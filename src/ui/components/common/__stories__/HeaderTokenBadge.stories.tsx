@@ -11,7 +11,7 @@ const meta: Meta<typeof HeaderTokenBadge> = {
     docs: {
       description: {
         component:
-          "Compact telemetry badge in the top navigation header displaying live AI token consumption and estimated cost across all six autonomous bots.",
+          "Telemetry badge for the top navigation header. Displays live token usage and estimated cost across all agents.",
       },
     },
   },

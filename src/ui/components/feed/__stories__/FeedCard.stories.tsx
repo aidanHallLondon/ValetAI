@@ -16,7 +16,7 @@ const meta: Meta<typeof FeedCard> = {
     docs: {
       description: {
         component:
-          "Autonomous feed card organism combining article metadata, AI agent triage stamps, interactive voting controls, similarity scoring, and article modal triggers.",
+          "Primary article card for the stream. Combines publisher metadata, AI triage stamps, vector voting controls, and reader modal triggers.",
       },
     },
   },

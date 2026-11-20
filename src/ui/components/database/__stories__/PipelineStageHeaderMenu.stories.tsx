@@ -14,7 +14,7 @@ const meta: Meta<typeof PipelineStageHeaderMenu> = {
     docs: {
       description: {
         component:
-          "Interactive stage column header with popover filter selection and stage execution triggers for pipeline tables.",
+          "Stage column header for pipeline tables. Includes popover menu for stage filtering and stage execution triggers.",
       },
     },
   },

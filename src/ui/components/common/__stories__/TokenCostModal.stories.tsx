@@ -35,7 +35,7 @@ const meta: Meta<typeof TokenCostModal> = {
     docs: {
       description: {
         component:
-          "Modal dialog providing granular visibility into AI model token consumption, prompt/completion splits, local vs cloud cost estimations, and counter resets.",
+          "Token telemetry modal. Displays token consumption by model, prompt and completion breakdown, cost estimates, and counter resets.",
       },
     },
   },

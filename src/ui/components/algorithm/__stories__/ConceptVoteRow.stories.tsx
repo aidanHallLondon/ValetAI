@@ -10,8 +10,8 @@ const meta: Meta<typeof ConceptVoteRow> = {
   parameters: {
     docs: {
       description: {
-        component: `Interactive draggable concept card allowing users to upvote, downvote,
-hide from feed, inspect associated sources, and manage compound intersection rules.`,
+        component:
+          "Draggable concept card for algorithm steering. Supports upvoting, downvoting, muting from feed, and compound intersection rules.",
       },
     },
   },

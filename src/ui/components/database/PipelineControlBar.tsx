@@ -12,6 +12,8 @@ export interface PipelineControlBarProps {
   onProcessEverything: (forceAll: boolean) => void;
   isProcessingAll?: boolean;
   processingAction?: string | null;
+  onBackupDatabase?: () => void;
+  isBackingUp?: boolean;
   className?: string;
 }
 
@@ -31,6 +33,8 @@ export function PipelineControlBar({
   onProcessEverything,
   isProcessingAll = false,
   processingAction = null,
+  onBackupDatabase,
+  isBackingUp = false,
   className = "",
 }: PipelineControlBarProps) {
   return (
@@ -83,6 +87,19 @@ export function PipelineControlBar({
             <span className="btn-icon">⚡</span>
             <span>Rerun all</span>
           </button>
+          {onBackupDatabase && (
+            <button
+              type="button"
+              className="library-action-btn secondary"
+              onClick={onBackupDatabase}
+              disabled={isBackingUp}
+              title="Create and download a compressed SQLite database backup"
+              aria-label="Backup database"
+            >
+              <span className="btn-icon">{isBackingUp ? "⏳" : "💾"}</span>
+              <span>{isBackingUp ? "Backing up..." : "Backup DB"}</span>
+            </button>
+          )}
         </div>
       </div>
 

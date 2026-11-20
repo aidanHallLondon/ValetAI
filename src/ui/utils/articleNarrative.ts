@@ -55,9 +55,18 @@ export function stripHeadlineRepetition(summary: string, headline: string): stri
     // If 80%+ of the headline words match the start of the summary
     if (matchCount >= 3 && matchCount / headlineWords.length >= 0.8) {
       // Find the character index in original summary where the matched words end
-      const matchedWordTokens = trimmedSummary.split(/\s+/);
-      const remainingWords = matchedWordTokens.slice(matchCount);
-      trimmedSummary = remainingWords.join(" ").trim();
+      const regex = /\S+/g;
+      let matchEndIndex = 0;
+      let wordsSeen = 0;
+      let match: RegExpExecArray | null;
+      while ((match = regex.exec(trimmedSummary)) !== null) {
+        wordsSeen++;
+        if (wordsSeen === matchCount) {
+          matchEndIndex = match.index + match[0].length;
+          break;
+        }
+      }
+      trimmedSummary = trimmedSummary.slice(matchEndIndex).trim();
       return cleanLeadingPunctuation(trimmedSummary);
     }
   }
@@ -183,5 +192,87 @@ export function extractArticleNarrative(item: {
     headline: headline.trim(),
     opening: cleanOpening.trim(),
   };
+}
+
+/**
+ * Chunks a single long monolithic block of text into readable 2-3 sentence paragraphs.
+ */
+function chunkMonolithParagraph(paragraph: string): string[] {
+  if (paragraph.length <= 350) return [paragraph];
+  const rawSentences = paragraph.split(/(?<=[.!?])\s+(?=[A-Z0-9"“'‘])/).filter(Boolean);
+  const sentences: string[] = [];
+  for (let i = 0; i < rawSentences.length; i++) {
+    const s = rawSentences[i].trim();
+    if (!s) continue;
+    // If the sentence is extremely short (like honorific Dr., Mr., or single word), merge with next
+    if (s.length <= 4 && i + 1 < rawSentences.length) {
+      rawSentences[i + 1] = s + " " + rawSentences[i + 1];
+    } else {
+      sentences.push(s);
+    }
+  }
+
+  if (sentences.length <= 2) return [paragraph];
+
+  const chunks: string[] = [];
+  let currentChunk: string[] = [];
+  let currentLen = 0;
+
+  for (const sentence of sentences) {
+    currentChunk.push(sentence);
+    currentLen += sentence.length;
+    if (currentChunk.length >= 2 && (currentLen >= 250 || currentChunk.length >= 3)) {
+      chunks.push(currentChunk.join(" "));
+      currentChunk = [];
+      currentLen = 0;
+    }
+  }
+
+  if (currentChunk.length > 0) {
+    if (chunks.length > 0 && currentChunk.length === 1 && currentLen < 140) {
+      chunks[chunks.length - 1] += " " + currentChunk[0];
+    } else {
+      chunks.push(currentChunk.join(" "));
+    }
+  }
+
+  return chunks;
+}
+
+/**
+ * Parses article body text into clean, readable paragraphs.
+ * Preserves double-newline paragraph structures, splits single-newline blocks,
+ * and chunks unformatted monoliths into readable 2-3 sentence paragraphs.
+ */
+export function formatArticleParagraphs(rawText: string): string[] {
+  if (!rawText) return [];
+  const normalized = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  if (!normalized) return [];
+
+  // 1. Initial split on double (or multiple) newlines
+  let initialParagraphs = normalized
+    .split(/\n\s*\n+/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+
+  // 2. If only one paragraph resulted but single newlines exist, split on single newlines
+  if (initialParagraphs.length <= 1 && normalized.includes("\n")) {
+    initialParagraphs = normalized
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+  }
+
+  // 3. For any paragraph that is an overly long monolith (> 350 chars), chunk it
+  const formattedParagraphs: string[] = [];
+  for (const p of initialParagraphs) {
+    if (p.length > 350) {
+      formattedParagraphs.push(...chunkMonolithParagraph(p));
+    } else {
+      formattedParagraphs.push(p);
+    }
+  }
+
+  return formattedParagraphs;
 }
 

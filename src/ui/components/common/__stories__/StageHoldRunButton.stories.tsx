@@ -10,7 +10,7 @@ const meta: Meta<typeof StageHoldRunButton> = {
   parameters: {
     docs: {
       description: {
-        component: `Compact dual-action pipeline execution button with timed long-press detection.
+        component: `Dual-action pipeline button with timed long-press detection.
 - **Click (<650ms):** Executes the target stage on issues, failed records, and pending items only.
 - **Press & Hold (≥650ms):** Fills an animated radial progress meter and triggers a complete force rerun across all items.`,
       },

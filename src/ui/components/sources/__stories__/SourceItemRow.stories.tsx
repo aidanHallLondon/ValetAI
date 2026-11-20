@@ -11,8 +11,8 @@ const meta: Meta<typeof SourceItemRow> = {
   parameters: {
     docs: {
       description: {
-        component: `Interactive draggable source row presenting feed health, unread counts,
-algorithm weighting slider, and lifecycle actions (refresh, pause, delete).`,
+        component:
+          "Draggable source row. Displays feed health, latency, unread counts, weight slider, and lifecycle controls.",
       },
     },
   },

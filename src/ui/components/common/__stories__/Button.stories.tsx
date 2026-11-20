@@ -9,7 +9,7 @@ const meta: Meta<typeof Button> = {
     docs: {
       description: {
         component:
-          "Interactive action button with multiple visual variants (primary, secondary, outline, ghost, danger, danger-solid), responsive size scales, loading spinner support, and accessible WCAG contrast.",
+          "Interactive action button with multiple visual variants and sizes. Supports loading state and accessible contrast.",
       },
     },
   },

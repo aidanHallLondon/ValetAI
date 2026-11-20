@@ -37,7 +37,6 @@ export function App() {
     unreadOnly?: boolean;
   } | null>(null);
   const [isTokenModalOpen, setIsTokenModalOpen] = useState<boolean>(false);
-  const [isReaderIframeView, setIsReaderIframeView] = useState<boolean>(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("gatherer");
   const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
@@ -274,7 +273,6 @@ export function App() {
 
   const handleSelectItem = useCallback(
     (item: HydratedContentRecord, orderedItems?: HydratedContentRecord[]) => {
-      setIsReaderIframeView(false);
       setSelectedItem(item);
       if (orderedItems && orderedItems.length > 0) {
         setViewingList(orderedItems);
@@ -300,13 +298,11 @@ export function App() {
         totalItems: readerItems.length,
         onPrev: () => {
           if (hasPrevReader) {
-            setIsReaderIframeView(false);
             setSelectedItem(readerItems[readerIndex - 1]);
           }
         },
         onNext: () => {
           if (hasNextReader) {
-            setIsReaderIframeView(false);
             setSelectedItem(readerItems[readerIndex + 1]);
           }
         },
@@ -331,12 +327,10 @@ export function App() {
         rssUrl: selectedItem.source_feed_url || (selectedItem.source_type === "rss" ? selectedItem.source_url : null),
         clusterCount: selectedItem.child_articles?.length || 0,
         onScrollToClusters: () => {
-          setIsReaderIframeView(false);
           const el = document.getElementById("reader-clusters");
           el?.scrollIntoView({ behavior: "smooth", block: "start" });
         },
         onClose: () => {
-          setIsReaderIframeView(false);
           setSelectedItem(null);
         },
       }
@@ -348,7 +342,6 @@ export function App() {
       <AppHeader
         view={selectedItem ? "reader" : view}
         onViewChange={(newView) => {
-          setIsReaderIframeView(false);
           setSelectedItem(null);
           setView(newView);
         }}
@@ -368,23 +361,18 @@ export function App() {
             items={readerItems}
             preferences={preferences}
             onClose={() => {
-              setIsReaderIframeView(false);
               setSelectedItem(null);
             }}
             onSelectItem={(it) => {
-              setIsReaderIframeView(false);
               setSelectedItem(it);
             }}
             onMarkRead={(id, isRead) => handleMarkRead(id, isRead)}
             onToggleFollowStory={handleToggleFollowStory}
             onRate={handleRateCard}
             onFilterBySource={(sourceName) => {
-              setIsReaderIframeView(false);
               setSelectedItem(null);
               handleNavigateToFeedWithTag(sourceName, "source");
             }}
-            isIframeView={isReaderIframeView}
-            onToggleIframeView={setIsReaderIframeView}
           />
         ) : view === "feed" ? (
           <FeedView

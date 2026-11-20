@@ -15,7 +15,7 @@ const meta: Meta<typeof FeedView> = {
     docs: {
       description: {
         component:
-          "Primary Valet AI feed screen featuring dynamic filter pills, layout switching (list, grid, compact), search bar, read/unread tabs, and algorithmically ranked cards.",
+          "Primary Valet AI feed screen. Features layout switching, search bar, filter pills, and ranked article cards.",
       },
     },
   },

@@ -17,7 +17,7 @@ const meta: Meta<typeof CommandCenter> = {
     docs: {
       description: {
         component:
-          "System administration hub containing settings panels for RSS Gatherer, SQLite Database & Vector Inspector, Algorithm scoring, and AI Agent controls.",
+          "System administration hub. Contains panels for RSS Gatherer, SQLite Database, Algorithm steering, and AI Agent controls.",
       },
     },
   },

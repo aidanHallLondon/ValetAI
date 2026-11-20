@@ -11,8 +11,8 @@ const meta: Meta<typeof PipelineTableRow> = {
   parameters: {
     docs: {
       description: {
-        component: `Interactive table row for a library article, featuring multi-stage bot discs,
-lifecycle status badges, and actions to reprocess or delete.`,
+        component:
+          "Library article table row. Displays multi-stage agent status discs, processing time, and reprocess actions.",
       },
     },
   },
@@ -57,6 +57,7 @@ export const FullyProcessed: Story = {
         <tbody>
           <PipelineTableRow
             item={mockItem}
+            scoutCurrent={true}
             readerCurrent={true}
             organiserCurrent={true}
             curatorCurrent={true}

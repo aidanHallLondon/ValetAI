@@ -1,4 +1,5 @@
 import { Router, Request, Response } from "express";
+import { getCuratedTaxonomy, curateTaxonomy } from "../../agent/taxonomy_curator";
 
 export const taxonomyRouter = Router();
 
@@ -8,7 +9,6 @@ export const taxonomyRouter = Router();
  */
 taxonomyRouter.get("/shelves", (_req: Request, res: Response) => {
   try {
-    const { getCuratedTaxonomy } = require("../../agent/taxonomy_curator");
     const result = getCuratedTaxonomy();
     res.json(result);
   } catch (error) {
@@ -23,7 +23,6 @@ taxonomyRouter.get("/shelves", (_req: Request, res: Response) => {
  */
 taxonomyRouter.post("/curate", (_req: Request, res: Response) => {
   try {
-    const { curateTaxonomy } = require("../../agent/taxonomy_curator");
     const result = curateTaxonomy();
     res.json(result);
   } catch (error) {

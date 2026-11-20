@@ -8,7 +8,7 @@ const meta: Meta = {
     docs: {
       description: {
         component:
-          "Normalized time/timing primitives and semantic motion cases for Valet AI. Covers micro-durations, cubic-bezier easing curves, compound transitions, and WCAG-compliant reduced-motion accessibility.",
+          "Time and motion token system for Valet AI. Covers duration scales, easing curves, compound transitions, and reduced-motion accessibility.",
       },
     },
   },

@@ -10,8 +10,8 @@ const meta: Meta<typeof PipelineControlBar> = {
   parameters: {
     docs: {
       description: {
-        component: `Control toolbar for the library pipeline table, displaying queue counters,
-batch processing actions (Stop All, Refresh Issues, Rerun All), and status filters.`,
+        component:
+          "Control toolbar for the library pipeline table. Displays queue counters, batch processing buttons, and status filters.",
       },
     },
   },

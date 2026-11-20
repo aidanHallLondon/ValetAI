@@ -11,7 +11,7 @@ const meta: Meta<typeof FontSizeToggle> = {
     docs: {
       description: {
         component:
-          "Combined rotating tool button that cycles between Normal (A), Medium (A+), and Large (A++) font scales. Syncs to localStorage and sets data-font-size on the root element.",
+          "Tool button that cycles between Standard, Medium, and Large font scales. Updates data-font-size and persists in local storage.",
       },
     },
   },

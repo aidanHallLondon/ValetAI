@@ -134,6 +134,7 @@ export function FeedCardMetaRow({
                       try {
                         const t = JSON.parse(item.stage_timings);
                         const parts = [];
+                        if (t.scout) parts.push(`Scout: ${(t.scout / 1000).toFixed(1)}s`);
                         if (t.reader) parts.push(`Reader: ${(t.reader / 1000).toFixed(1)}s`);
                         if (t.organiser) parts.push(`Organiser: ${(t.organiser / 1000).toFixed(1)}s`);
                         if (t.curator) parts.push(`Curator: ${(t.curator / 1000).toFixed(1)}s`);

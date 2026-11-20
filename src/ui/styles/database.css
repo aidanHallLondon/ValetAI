@@ -1019,6 +1019,10 @@
   font-weight: 600;
 }
 
+.timing-stage-chip.scout {
+  border-color: rgba(2, 132, 199, 0.35);
+}
+
 .timing-stage-chip.reader {
   border-color: rgba(59, 130, 246, 0.35);
 }

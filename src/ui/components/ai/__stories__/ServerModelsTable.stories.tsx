@@ -11,8 +11,8 @@ const meta: Meta<typeof ServerModelsTable> = {
   parameters: {
     docs: {
       description: {
-        component: `Server models inspection table presenting active discovered endpoints,
-model architecture tiers, context length capacities, and assigned agent bots.`,
+        component:
+          "Server models table. Displays active endpoints, architecture tiers, context capacities, and assigned agent bots.",
       },
     },
   },

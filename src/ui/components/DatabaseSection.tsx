@@ -7,6 +7,31 @@ import { useToast } from "../context/ToastContext";
 import { PipelineControlBar } from "./database/PipelineControlBar";
 import { PipelineTableRow } from "./database/PipelineTableRow";
 import { PipelineStageHeaderMenu } from "./database/PipelineStageHeaderMenu";
+import {
+  isScoutDiscarded,
+  isScoutCurrent,
+  isScoutOutdated,
+  isScoutFailed,
+  isScoutNew,
+  isReaderCurrent,
+  isReaderOutdated,
+  isReaderFailed,
+  isReaderNew,
+  isOrganiserCurrent,
+  isOrganiserDiminished,
+  isOrganiserFailed,
+  isOrganiserNew,
+  isCuratorCurrent,
+  isCuratorDiminished,
+  isCuratorFailed,
+  isCuratorNew,
+  isFullyUpToDate,
+  isItemAnIssue,
+  isItemRunning,
+  isItemQueued,
+  getNextStageToRun,
+  type AgentVersions,
+} from "../utils/pipelineStatus";
 
 interface DatabaseSectionProps {
   items: HydratedContentRecord[];
@@ -17,16 +42,12 @@ interface DatabaseSectionProps {
   viewMode?: "items" | "queue";
 }
 
-interface AgentVersions {
-  reader: { version: string; prompt: string };
-  organiser: { version: string; prompt: string };
-  curator: { version: string; prompt: string };
-}
 
 type MainFilterMode = "all" | "issues";
 type StageFilterValue = "all" | "problems" | "problems_old";
 
 interface StageFilters {
+  scout: StageFilterValue;
   reader: StageFilterValue;
   organiser: StageFilterValue;
   curator: StageFilterValue;
@@ -49,6 +70,7 @@ export function DatabaseSection({
 
   // Per-bot header filter dropdowns (All / Problems only / Problems & old)
   const [stageFilters, setStageFilters] = useState<StageFilters>({
+    scout: "all",
     reader: "all",
     organiser: "all",
     curator: "all",
@@ -68,6 +90,25 @@ export function DatabaseSection({
   const [processingAction, setProcessingAction] = useState<AgentId | null>(null);
   const [versions, setVersions] = useState<AgentVersions | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [isBackingUp, setIsBackingUp] = useState(false);
+
+  const handleBackupDatabase = async () => {
+    setIsBackingUp(true);
+    try {
+      const res = await fetch("/api/system/database/backup", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Backup failed");
+      }
+      toast.success(`Backup created: ${data.backup.filename}`);
+      window.open("/api/system/database/backup/download", "_blank");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      toast.error(`Database backup failed: ${msg}`);
+    } finally {
+      setIsBackingUp(false);
+    }
+  };
 
   // Fetch full library items
   const fetchLibraryItems = async () => {
@@ -138,73 +179,29 @@ export function DatabaseSection({
     return () => clearInterval(interval);
   }, [isProcessingAll, processingAction]);
 
+  const currentScoutVer = versions?.scout?.version || "v1";
   const currentReaderVer = versions?.reader?.version || "v1";
   const currentOrganiserVer = versions?.organiser?.version || "v1";
   const currentCuratorVer = versions?.curator?.version || "v1";
 
-  // Dependency evaluation:
-  // Reader: checks reader prompt version
-  const isReaderCurrent = (item: HydratedContentRecord) =>
-    item.reader_status === "completed" && item.reader_version === currentReaderVer;
-  const isReaderOutdated = (item: HydratedContentRecord) =>
-    item.reader_status === "completed" && item.reader_version !== currentReaderVer;
-  const isReaderFailed = (item: HydratedContentRecord) =>
-    item.status === "failed" || item.reader_status === "failed";
-  const isReaderNew = (item: HydratedContentRecord) =>
-    item.status === "pending" || !item.reader_version;
-
-  // Organiser: depends on Organiser prompt AND Reader being current!
-  const isOrganiserCurrent = (item: HydratedContentRecord) =>
-    Boolean(item.story_id) &&
-    item.organiser_status === "completed" &&
-    item.organiser_version === currentOrganiserVer &&
-    isReaderCurrent(item);
-  const isOrganiserDiminished = (item: HydratedContentRecord) =>
-    Boolean(item.story_id) &&
-    !isOrganiserCurrent(item) &&
-    item.organiser_status !== "failed";
-  const isOrganiserFailed = (item: HydratedContentRecord) =>
-    item.organiser_status === "failed";
-  const isOrganiserNew = (item: HydratedContentRecord) => !item.story_id;
-
-  // Curator: depends on Curator prompt AND Reader AND Organiser!
-  const isCuratorCurrent = (item: HydratedContentRecord) =>
-    Boolean(item.curated_shelf || item.curator_status === "completed") &&
-    item.curator_version === currentCuratorVer &&
-    isReaderCurrent(item) &&
-    isOrganiserCurrent(item);
-  const isCuratorDiminished = (item: HydratedContentRecord) =>
-    Boolean(item.curated_shelf || item.curator_status === "completed") &&
-    !isCuratorCurrent(item) &&
-    item.curator_status !== "failed";
-  const isCuratorFailed = (item: HydratedContentRecord) =>
-    item.curator_status === "failed";
-  const isCuratorNew = (item: HydratedContentRecord) =>
-    !item.curated_shelf && item.curator_status !== "completed";
-
-  // Total Pipeline Status
-  const isFullyUpToDate = (item: HydratedContentRecord) =>
-    isReaderCurrent(item) && isOrganiserCurrent(item) && isCuratorCurrent(item);
-
-  const isItemAnIssue = (item: HydratedContentRecord) =>
-    !isFullyUpToDate(item) ||
-    isReaderFailed(item) ||
-    isOrganiserFailed(item) ||
-    isCuratorFailed(item) ||
-    isReaderOutdated(item) ||
-    isOrganiserDiminished(item) ||
-    isCuratorDiminished(item);
-
   // Counts for main filter tabs
   const totalCount = libraryItems.length;
-  const issuesCount = libraryItems.filter(isItemAnIssue).length;
+  const issuesCount = libraryItems.filter((i) => isItemAnIssue(i, versions)).length;
 
   // Counts for per-bot header dropdown filters (All, Problems only, Problems & old)
+  const scoutCounts = {
+    all: totalCount,
+    problems: libraryItems.filter((i) => isScoutFailed(i) || isScoutNew(i)).length,
+    problemsOld: libraryItems.filter(
+      (i) => isScoutFailed(i) || isScoutNew(i) || isScoutOutdated(i, currentScoutVer)
+    ).length,
+  };
+
   const readerCounts = {
     all: totalCount,
     problems: libraryItems.filter((i) => isReaderFailed(i) || isReaderNew(i)).length,
     problemsOld: libraryItems.filter(
-      (i) => isReaderFailed(i) || isReaderNew(i) || isReaderOutdated(i)
+      (i) => isReaderFailed(i) || isReaderNew(i) || isReaderOutdated(i, currentReaderVer)
     ).length,
   };
 
@@ -212,7 +209,7 @@ export function DatabaseSection({
     all: totalCount,
     problems: libraryItems.filter((i) => isOrganiserFailed(i) || isOrganiserNew(i)).length,
     problemsOld: libraryItems.filter(
-      (i) => isOrganiserFailed(i) || isOrganiserNew(i) || isOrganiserDiminished(i)
+      (i) => isOrganiserFailed(i) || isOrganiserNew(i) || isOrganiserDiminished(i, currentReaderVer, currentOrganiserVer)
     ).length,
   };
 
@@ -220,7 +217,7 @@ export function DatabaseSection({
     all: totalCount,
     problems: libraryItems.filter((i) => isCuratorFailed(i) || isCuratorNew(i)).length,
     problemsOld: libraryItems.filter(
-      (i) => isCuratorFailed(i) || isCuratorNew(i) || isCuratorDiminished(i)
+      (i) => isCuratorFailed(i) || isCuratorNew(i) || isCuratorDiminished(i, currentReaderVer, currentOrganiserVer, currentCuratorVer)
     ).length,
   };
 
@@ -249,6 +246,32 @@ export function DatabaseSection({
       setActionFeedback("Failed to complete processing.");
     } finally {
       setIsProcessingAll(false);
+    }
+  };
+
+  // Bot action: Scout
+  const handleReprocessScout = async (forceAll = false) => {
+    setProcessingAction("scout");
+    setActionFeedback(
+      forceAll
+        ? `${AGENT_BOTS.scout.name}: Retriaging all articles...`
+        : `${AGENT_BOTS.scout.name}: Retriaging issues...`
+    );
+    try {
+      const res = await fetch("/api/library/reprocess-scout", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forceAll, onlyOutdated: !forceAll }),
+      });
+      const data = await res.json();
+      await onRefreshItems();
+      await fetchLibraryItems();
+      await fetchVersions();
+      setActionFeedback(`✓ ${AGENT_BOTS.scout.name}: Queued ${data.updatedCount || 0} articles for triage.`);
+    } catch {
+      setActionFeedback(`Failed to run ${AGENT_BOTS.scout.name}.`);
+    } finally {
+      setProcessingAction(null);
     }
   };
 
@@ -385,6 +408,7 @@ export function DatabaseSection({
       // Clear any local optimistic running state
       setRunningItemStages((prev) => {
         const next = { ...prev };
+        delete next[`${id}_scout`];
         delete next[`${id}_reader`];
         delete next[`${id}_organiser`];
         delete next[`${id}_curator`];
@@ -430,62 +454,6 @@ export function DatabaseSection({
     }
   };
 
-  // Helper: Is an item actively executing on any stage?
-  const isItemRunning = (item: HydratedContentRecord): boolean => {
-    return (
-      item.status === "processing" ||
-      item.reader_status === "processing" ||
-      item.organiser_status === "processing" ||
-      item.curator_status === "processing" ||
-      Boolean(
-        runningItemStages[`${item.id}_reader`] ||
-        runningItemStages[`${item.id}_organiser`] ||
-        runningItemStages[`${item.id}_curator`]
-      )
-    );
-  };
-
-  // Helper: Is an item waiting in queue to be picked up?
-  const isItemQueued = (item: HydratedContentRecord): boolean => {
-    if (isItemRunning(item)) return false;
-    if (item.status === "pending" || item.reader_status === "pending") return true;
-    if (item.reader_status === "completed" && item.organiser_status === "pending") return true;
-    if (item.organiser_status === "completed" && item.curator_status === "pending") return true;
-    return false;
-  };
-
-  // Helper: Which stage is next to run on this article?
-  const getNextStageToRun = (item: HydratedContentRecord): AgentId | null => {
-    if (item.reader_status === "processing" || Boolean(runningItemStages[`${item.id}_reader`])) return "reader";
-    if (item.organiser_status === "processing" || Boolean(runningItemStages[`${item.id}_organiser`])) return "organiser";
-    if (item.curator_status === "processing" || Boolean(runningItemStages[`${item.id}_curator`])) return "curator";
-
-    if (
-      isReaderNew(item) ||
-      isReaderOutdated(item) ||
-      isReaderFailed(item) ||
-      item.status === "pending" ||
-      item.reader_status === "pending"
-    ) {
-      return "reader";
-    }
-    if (
-      isOrganiserDiminished(item) ||
-      isOrganiserFailed(item) ||
-      item.organiser_status === "pending"
-    ) {
-      return "organiser";
-    }
-    if (
-      isCuratorDiminished(item) ||
-      isCuratorFailed(item) ||
-      item.curator_status === "pending"
-    ) {
-      return "curator";
-    }
-    return null;
-  };
-
   // Queue transition effect: when an item in queue finishes, celebrate then animate away
   useEffect(() => {
     if (viewMode !== "queue") return;
@@ -493,10 +461,11 @@ export function DatabaseSection({
     libraryItems.forEach((item) => {
       const prevStatus = prevItemsRef.current[item.id];
       const isNowCompleted =
-        item.status === "completed" &&
-        item.reader_status === "completed" &&
-        item.organiser_status === "completed" &&
-        item.curator_status === "completed";
+        (item.scout_status === "discarded" || item.status === "triage_discarded") ||
+        (item.status === "completed" &&
+          item.reader_status === "completed" &&
+          item.organiser_status === "completed" &&
+          item.curator_status === "completed");
 
       if (
         (prevStatus === "pending" || prevStatus === "processing") &&
@@ -526,16 +495,16 @@ export function DatabaseSection({
   }, [libraryItems, viewMode, finishingMap]);
 
   // Compute queue counts
-  const runningCount = libraryItems.filter(isItemRunning).length;
-  const queuedCount = libraryItems.filter(isItemQueued).length;
+  const runningCount = libraryItems.filter((i) => isItemRunning(i, runningItemStages)).length;
+  const queuedCount = libraryItems.filter((i) => isItemQueued(i, runningItemStages)).length;
 
   // Filter & sort items according to view mode
   const filteredItems = viewMode === "queue"
     ? libraryItems
-        .filter((item) => isItemRunning(item) || isItemQueued(item) || finishingMap[item.id])
+        .filter((item) => isItemRunning(item, runningItemStages) || isItemQueued(item, runningItemStages) || finishingMap[item.id])
         .sort((a, b) => {
-          const aRunning = isItemRunning(a);
-          const bRunning = isItemRunning(b);
+          const aRunning = isItemRunning(a, runningItemStages);
+          const bRunning = isItemRunning(b, runningItemStages);
           if (aRunning && !bRunning) return -1;
           if (!aRunning && bRunning) return 1;
 
@@ -548,7 +517,21 @@ export function DatabaseSection({
           return a.id - b.id;
         })
     : libraryItems.filter((item) => {
-        if (mainFilter === "issues" && !isItemAnIssue(item)) return false;
+        if (mainFilter === "issues" && !isItemAnIssue(item, versions)) return false;
+
+        // Scout stage filter
+        if (
+          stageFilters.scout === "problems" &&
+          !(isScoutFailed(item) || isScoutNew(item))
+        ) {
+          return false;
+        }
+        if (
+          stageFilters.scout === "problems_old" &&
+          !(isScoutFailed(item) || isScoutNew(item) || isScoutOutdated(item, currentScoutVer))
+        ) {
+          return false;
+        }
 
         // Reader stage filter
         if (
@@ -559,7 +542,7 @@ export function DatabaseSection({
         }
         if (
           stageFilters.reader === "problems_old" &&
-          !(isReaderFailed(item) || isReaderNew(item) || isReaderOutdated(item))
+          !(isReaderFailed(item) || isReaderNew(item) || isReaderOutdated(item, currentReaderVer))
         ) {
           return false;
         }
@@ -573,7 +556,7 @@ export function DatabaseSection({
         }
         if (
           stageFilters.organiser === "problems_old" &&
-          !(isOrganiserFailed(item) || isOrganiserNew(item) || isOrganiserDiminished(item))
+          !(isOrganiserFailed(item) || isOrganiserNew(item) || isOrganiserDiminished(item, currentReaderVer, currentOrganiserVer))
         ) {
           return false;
         }
@@ -587,7 +570,7 @@ export function DatabaseSection({
         }
         if (
           stageFilters.curator === "problems_old" &&
-          !(isCuratorFailed(item) || isCuratorNew(item) || isCuratorDiminished(item))
+          !(isCuratorFailed(item) || isCuratorNew(item) || isCuratorDiminished(item, currentReaderVer, currentOrganiserVer, currentCuratorVer))
         ) {
           return false;
         }
@@ -609,6 +592,8 @@ export function DatabaseSection({
         onProcessEverything={handleProcessEverything}
         isProcessingAll={isProcessingAll}
         processingAction={processingAction}
+        onBackupDatabase={handleBackupDatabase}
+        isBackingUp={isBackingUp}
       />
 
       {actionFeedback && (
@@ -635,7 +620,24 @@ export function DatabaseSection({
                 <span className="header-label">ID, Article & Source</span>
               </th>
 
-              {/* Bot 1: Reader */}
+              {/* Bot 1: Scout */}
+              <PipelineStageHeaderMenu
+                botKey="scout"
+                activeBotMenu={activeBotMenu}
+                onToggleBotMenu={setActiveBotMenu}
+                stageFilter={stageFilters.scout}
+                onSelectStageFilter={(filter) =>
+                  setStageFilters((prev) => ({ ...prev, scout: filter }))
+                }
+                counts={scoutCounts}
+                cleanActionLabel="Clean issues"
+                forceActionLabel="Force retriage all"
+                onReprocessClean={() => handleReprocessScout(false)}
+                onReprocessForce={() => handleReprocessScout(true)}
+                isProcessing={isProcessingAll || processingAction === "scout"}
+              />
+
+              {/* Bot 2: Reader */}
               <PipelineStageHeaderMenu
                 botKey="reader"
                 activeBotMenu={activeBotMenu}
@@ -652,7 +654,7 @@ export function DatabaseSection({
                 isProcessing={isProcessingAll || processingAction === "reader"}
               />
 
-              {/* Bot 2: Organiser */}
+              {/* Bot 3: Organiser */}
               <PipelineStageHeaderMenu
                 botKey="organiser"
                 activeBotMenu={activeBotMenu}
@@ -669,7 +671,7 @@ export function DatabaseSection({
                 isProcessing={isProcessingAll || processingAction === "organiser"}
               />
 
-              {/* Bot 3: Curator */}
+              {/* Bot 4: Curator */}
               <PipelineStageHeaderMenu
                 botKey="curator"
                 activeBotMenu={activeBotMenu}
@@ -700,7 +702,7 @@ export function DatabaseSection({
           <tbody>
             {filteredItems.length === 0 ? (
               <tr>
-                <td colSpan={6} className="muted text-center" style={{ padding: "3rem" }}>
+                <td colSpan={7} className="muted text-center" style={{ padding: "3rem" }}>
                   {viewMode === "queue" ? (
                     <div className="queue-empty-state">
                       <span className="empty-state-icon" style={{ fontSize: "1.75rem", display: "block", marginBottom: "0.5rem" }}>✓</span>
@@ -718,26 +720,35 @@ export function DatabaseSection({
               </tr>
             ) : (
               filteredItems.map((item) => {
-                const readerCurrent = isReaderCurrent(item);
-                const readerOutdated = isReaderOutdated(item);
+                const scoutCurrent = isScoutCurrent(item);
+                const scoutOutdated = isScoutOutdated(item, currentScoutVer);
+                const scoutFailed = isScoutFailed(item);
+                const scoutDiscarded = isScoutDiscarded(item);
+
+                const readerCurrent = isReaderCurrent(item, currentReaderVer);
+                const readerOutdated = isReaderOutdated(item, currentReaderVer);
                 const readerFailed = isReaderFailed(item);
 
-                const organiserCurrent = isOrganiserCurrent(item);
-                const organiserDiminished = isOrganiserDiminished(item);
+                const organiserCurrent = isOrganiserCurrent(item, currentReaderVer, currentOrganiserVer);
+                const organiserDiminished = isOrganiserDiminished(item, currentReaderVer, currentOrganiserVer);
                 const organiserFailed = isOrganiserFailed(item);
 
-                const curatorCurrent = isCuratorCurrent(item);
-                const curatorDiminished = isCuratorDiminished(item);
+                const curatorCurrent = isCuratorCurrent(item, currentReaderVer, currentOrganiserVer, currentCuratorVer);
+                const curatorDiminished = isCuratorDiminished(item, currentReaderVer, currentOrganiserVer, currentCuratorVer);
                 const curatorFailed = isCuratorFailed(item);
 
-                const isItemActive = isItemRunning(item);
-                const isItemWaiting = isItemQueued(item);
+                const isItemActive = isItemRunning(item, runningItemStages);
+                const isItemWaiting = isItemQueued(item, runningItemStages);
                 const isProcessingOrQueued = isItemActive || isItemWaiting;
-                const nextStage = getNextStageToRun(item);
+                const nextStage = getNextStageToRun(item, runningItemStages, versions);
                 const isFinishing = finishingMap[item.id] === "finishing";
                 const isExiting = finishingMap[item.id] === "exiting";
 
                 // Spinner state: when a bot is actively processing an article
+                const isScoutRunning =
+                  item.scout_status === "processing" ||
+                  (processingAction === "scout" && (scoutFailed || scoutOutdated || item.scout_status === "pending"));
+
                 const isReaderRunning =
                   item.reader_status === "processing" ||
                   (item.status === "processing" && item.reader_status !== "completed") ||
@@ -751,6 +762,8 @@ export function DatabaseSection({
                   item.curator_status === "processing" ||
                   (processingAction === "curator" && curatorDiminished);
 
+                const isScoutActive =
+                  isScoutRunning || Boolean(runningItemStages[`${item.id}_scout`]);
                 const isReaderActive =
                   isReaderRunning || Boolean(runningItemStages[`${item.id}_reader`]);
                 const isOrganiserActive =
@@ -758,18 +771,21 @@ export function DatabaseSection({
                 const isCuratorActive =
                   isCuratorRunning || Boolean(runningItemStages[`${item.id}_curator`]);
 
+                const isScoutWaiting = isItemWaiting && nextStage === "scout";
                 const isReaderWaiting = isItemWaiting && nextStage === "reader";
                 const isOrganiserWaiting = isItemWaiting && nextStage === "organiser";
                 const isCuratorWaiting = isItemWaiting && nextStage === "curator";
 
                 const isAnyRunning =
                   isItemActive ||
+                  isScoutActive ||
                   isReaderActive ||
                   isOrganiserActive ||
                   isCuratorActive;
 
-                const allCurrent = readerCurrent && organiserCurrent && curatorCurrent;
-                const hasFailure = readerFailed || organiserFailed || curatorFailed;
+                const allCurrent =
+                  (scoutCurrent || scoutDiscarded) && readerCurrent && organiserCurrent && curatorCurrent;
+                const hasFailure = scoutFailed || readerFailed || organiserFailed || curatorFailed;
 
                 return (
                   <PipelineTableRow
@@ -780,6 +796,12 @@ export function DatabaseSection({
                     isItemWaiting={isItemWaiting}
                     isItemActive={isItemActive}
                     isProcessingOrQueued={isProcessingOrQueued}
+                    isScoutActive={isScoutActive}
+                    isScoutWaiting={isScoutWaiting}
+                    scoutFailed={scoutFailed}
+                    scoutCurrent={scoutCurrent}
+                    scoutOutdated={scoutOutdated}
+                    scoutDiscarded={scoutDiscarded}
                     isReaderActive={isReaderActive}
                     isReaderWaiting={isReaderWaiting}
                     readerFailed={readerFailed}

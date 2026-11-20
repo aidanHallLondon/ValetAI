@@ -12,7 +12,7 @@ const meta: Meta<typeof FeedCardMetaRow> = {
     docs: {
       description: {
         component:
-          "Interactive article metadata row showing source favicon, domain publication time, match relevance score, and triage model tags.",
+          "Article metadata row. Displays source favicon, publication timestamp, relevance score, and agent processing time.",
       },
     },
   },

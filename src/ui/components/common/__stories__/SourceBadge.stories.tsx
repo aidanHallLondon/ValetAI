@@ -12,7 +12,7 @@ const meta: Meta<typeof SourceBadge> = {
     docs: {
       description: {
         component:
-          "Unified source badge and story cluster indicator. Displays source favicon and short name when single source, a stacked multi-source icon without text label when multiple sources, and an emphasized cluster indicator when representing collated stories. Renders as an interactive button if an action is attached, or as a static semantic pill otherwise.",
+          "Unified source badge and cluster indicator. Displays source favicon and publisher name. Shows stacked icons for multi-source story clusters.",
       },
     },
   },

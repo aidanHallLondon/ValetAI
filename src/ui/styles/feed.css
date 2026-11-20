@@ -106,6 +106,67 @@
   flex: 1;
 }
 
+/* Feed Search Input */
+.feed-search-input-wrapper {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.feed-search-input {
+  height: 30px;
+  padding: 0 28px 0 28px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--primitive-radius-full);
+  color: var(--color-foreground-primary);
+  font-size: var(--font-size-caption);
+  font-family: inherit;
+  outline: none;
+  transition: all 0.15s ease;
+  width: 140px;
+}
+
+.feed-search-input:focus {
+  border-color: var(--color-accent-default);
+  box-shadow: 0 0 0 2px var(--color-accent-subtle);
+  width: 200px;
+}
+
+.feed-search-input::placeholder {
+  color: var(--color-foreground-muted);
+}
+
+.feed-search-icon {
+  position: absolute;
+  left: 9px;
+  font-size: 11px;
+  color: var(--color-foreground-muted);
+  pointer-events: none;
+}
+
+.feed-search-clear-btn {
+  position: absolute;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: none;
+  background: var(--surface-subtle);
+  color: var(--color-foreground-muted);
+  font-size: 10px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.feed-search-clear-btn:hover {
+  background: var(--surface-interactive);
+  color: var(--color-foreground-primary);
+}
+
 /* Base Filter Pill */
 .filter-pill-btn {
   display: inline-flex;

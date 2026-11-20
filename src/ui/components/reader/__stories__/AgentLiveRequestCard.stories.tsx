@@ -10,8 +10,8 @@ const meta: Meta<typeof AgentLiveRequestCard> = {
   parameters: {
     docs: {
       description: {
-        component: `Real-time diagnostic card presenting active bot execution status,
-halo avatar, model identifier, and collapsible raw prompt preview.`,
+        component:
+          "Live diagnostic card for active bot execution. Displays model identifier, halo avatar, and raw prompt preview.",
       },
     },
   },

@@ -1,10 +1,11 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { cosineSimilarity } from "../src/agent/story_clusterer";
 import {
   normalizeCanonicalUrl,
   computeContentHash,
   stripHtmlAndEntities,
   decodeHtmlEntities,
+  fetchArticleFullText,
 } from "../src/gatherer";
 
 describe("Vector & Cosine Similarity", () => {
@@ -95,5 +96,100 @@ describe("Content Hashing & HTML Normalization", () => {
     expect(stripped).toContain("More text.");
     expect(stripped).not.toContain("<p>");
     expect(stripped).not.toContain("alert(1)");
+  });
+
+  it("preserves paragraphs across HTML block tags by default", () => {
+    const html = `
+      <article>
+        <h1>Article Headline</h1>
+        <p>First paragraph introducing the event in detail.</p>
+        <p>Second paragraph explaining background context and implications.</p>
+        <blockquote>Quote from an expert in the field.</blockquote>
+        <ul>
+          <li>Point one regarding market movement</li>
+          <li>Point two regarding policy changes</li>
+        </ul>
+      </article>
+    `;
+    const stripped = stripHtmlAndEntities(html);
+    expect(stripped).toContain("Article Headline\n\nFirst paragraph introducing the event in detail.");
+    expect(stripped).toContain("detail.\n\nSecond paragraph");
+    expect(stripped).toContain("implications.\n\nQuote from an expert");
+    expect(stripped).toContain("field.\n\nPoint one");
+    expect(stripped).toContain("movement\n\nPoint two");
+  });
+
+  it("collapses all whitespace when preserveParagraphs is false", () => {
+    const html = "<p>First paragraph.</p><p>Second paragraph.</p>";
+    const stripped = stripHtmlAndEntities(html, false);
+    expect(stripped).toBe("First paragraph. Second paragraph.");
+  });
+});
+
+describe("Full Article Body Extraction", () => {
+  it("returns null for non-http URLs", async () => {
+    const result = await fetchArticleFullText("ftp://example.com/file");
+    expect(result).toBeNull();
+  });
+
+  it("extracts and joins clean paragraphs from an article container", async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ "content-type": "text/html; charset=utf-8" }),
+        text: async () => `
+          <html>
+            <body>
+              <nav><p>Navigation link text here</p></nav>
+              <article>
+                <p>First substantial paragraph explaining the breaking news event in detail.</p>
+                <p>Second paragraph providing crucial historical context and ongoing developments.</p>
+                <p>Third paragraph with statements from company officials and industry experts.</p>
+                <p>Fourth paragraph discussing future outlook and market implications.</p>
+              </article>
+              <footer><p>Copyright 2026</p></footer>
+            </body>
+          </html>
+        `,
+      } as any);
+
+      const text = await fetchArticleFullText("https://example.com/news/123");
+      expect(text).not.toBeNull();
+      expect(text).toContain("First substantial paragraph");
+      expect(text).toContain("Second paragraph");
+      expect(text).toContain("Third paragraph");
+      expect(text).toContain("Fourth paragraph");
+      expect(text).not.toContain("Navigation link");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("returns null when extracted content is under 250 characters", async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        headers: new Headers({ "content-type": "text/html; charset=utf-8" }),
+        text: async () => `<article><p>Short teaser paragraph.</p></article>`,
+      } as any);
+
+      const text = await fetchArticleFullText("https://example.com/news/teaser");
+      expect(text).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
+  it("gracefully returns null if HTTP fetch throws an error", async () => {
+    const originalFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = vi.fn().mockRejectedValue(new Error("Connection refused"));
+      const text = await fetchArticleFullText("https://example.com/error");
+      expect(text).toBeNull();
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

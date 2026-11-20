@@ -10,8 +10,8 @@ const meta: Meta<typeof AgentIssueCard> = {
   parameters: {
     docs: {
       description: {
-        component: `Diagnostic alert card displayed when an AI agent encounters an execution failure.
-Features an error trace viewer, sent prompt inspection, and a 1-click retry button.`,
+        component:
+          "Diagnostic card for agent execution failures. Displays error trace logs, sent prompts, and a retry button.",
       },
     },
   },

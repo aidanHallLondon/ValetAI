@@ -9,7 +9,7 @@ const meta: Meta = {
     docs: {
       description: {
         component:
-          "Mathematical WCAG 2.1 contrast ratio verification matrix and minimum font-size guide. Evaluates all foreground text on card/canvas surfaces in dark and light modes, with an Excluded & Scoped Combinations Guide.",
+          "WCAG 2.1 contrast ratio matrix and minimum font-size guide. Evaluates text on card and canvas surfaces in dark and light themes.",
       },
     },
   },

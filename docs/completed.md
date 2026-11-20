@@ -6,6 +6,15 @@ This document archives completed project tasks.
 
 ## Completed Tasks
 
+- [x] **Web Ingestion Paragraph Preservation:** Fixed paragraph preservation in web and RSS ingestion pipelines. Updated `stripHtmlAndEntities` to preserve block-level HTML tags by default. Fixed headline deduplication in `stripHeadlineRepetition` to avoid whitespace join regressions. Added `formatArticleParagraphs` to format multi-line text and chunk long monoliths into readable paragraphs in the reader.
+- [x] **Storybook Documentation Review (80% STE):** Reviewed all 55 Storybook component documentation suites. Simplified descriptions to minimal, informative text. Ensured all sentences remain under 20 words with active voice.
+- [x] **OPML Import and Export:** Added OPML format support in `src/ui/routes/sources.ts`. Users can export and import RSS feed collections directly. Added import and export controls to `GathererSection.tsx`.
+- [x] **Automated Database Backups:** Added SQLite online backup module in `src/db/backup.ts`. Created endpoints for compressed database snapshot creation and downloads. Added backup action button in `PipelineControlBar.tsx`.
+- [x] **SQLite Full-Text Search (FTS5):** Created `content_fts` virtual table using FTS5 and Porter stemmer. Automated insert, update, and delete synchronization triggers. Added search endpoint and feed search input.
+- [x] **Vector Index Optimization:** Added automated cleanup for orphan embeddings in `content_embeddings`. Added delete trigger to keep vector entries synchronized with content.
+- [x] **API Integration Tests:** Added automated integration test suite in `tests/api_integration.test.ts`. Tests verify Express route responses and HTTP error status codes.
+- [x] **Feed Health Monitoring:** Added telemetry columns in `sources` table. Gatherer records network latency, HTTP status codes, and error counts. Interface displays health warning badges for failing feeds.
+
 - [x] **ASD-STE100 Documentation:** Rewrote project documentation using Simplified Technical English rules.
 - [x] **Root Router Setup:** Created root `docs.md` file for fast `@docs` context inclusion.
 - [x] **Project Rules Defined:** Created `docs/rules.md` covering documentation, engineering, and UX design token rules.
@@ -279,6 +288,44 @@ This document archives completed project tasks.
   - Added standard `start`, `stop`, `restart`, `status`, and `dev` scripts to `package.json`.
   - Created [`README.md`](file:///Users/aidanhall/Documents/code/ValetAI/README.md) with quickstart, Node.js installation, custom server URL guidance, and model options in Simplified Technical English.
   - Verified 0 TypeScript compilation errors (`npm run typecheck`). Passed all 35 unit tests (`npm test`). Built clean Storybook bundle.
+- [x] **Reader View Simplification & Gatherer Article Body Extraction:**
+  - Removed fragile `<iframe>` preview feature from [`ReaderPage.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/reader/ReaderPage.tsx) and [`App.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/App.tsx).
+  - Updated article hero image and headline click actions to open destination URLs in a new browser tab.
+  - Purged obsolete iframe styles from [`reader-modal.css`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/styles/reader-modal.css).
+  - Removed deprecated `iframeDetection.ts` utility and `/api/system/check-iframe` route from [`system.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/routes/system.ts).
+  - Implemented `fetchArticleFullText` in [`src/gatherer/index.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/gatherer/index.ts).
+  - Automatically fetches full article paragraphs from destination URLs when RSS feeds provide only short teasers.
+  - Added HTML sanitization, tag stripping, paragraph filtering, and graceful fallbacks for paywalled or blocked requests.
+  - Added unit test suite in [`tests/core_utilities.test.ts`](file:///Users/aidanhall/Documents/code/ValetAI/tests/core_utilities.test.ts) covering article extraction and fallback conditions.
+  - Verified 0 TypeScript compilation errors (`npm run typecheck`).
+  - Passed all 39 unit tests (`npm test`).
+  - Successfully built production UI bundle (`npm run build:ui`) and Storybook (`npm run build-storybook`).
+- [x] **Scout Triage Integration in Pipeline Table & Execution Queue:**
+  - Added Scout prompt version tracking to [`prompt_versioning.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/prompt_versioning.ts).
+  - Added Scout column header menu in [`PipelineStageHeaderMenu.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/database/PipelineStageHeaderMenu.tsx).
+  - Added interactive Scout status disc in [`PipelineTableRow.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/database/PipelineTableRow.tsx) showing passed, discarded, outdated, and spinning states.
+  - Added `/api/library/reprocess-scout` and single-item Scout rerun route in [`library.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/routes/library.ts).
+  - Wired Scout triage status into queue counting and transition logic in [`DatabaseSection.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/DatabaseSection.tsx) and [`CommandCenter.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/layouts/CommandCenter.tsx).
+  - Added `maxTokens: 160` and think-tag suppression in [`agent/index.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/index.ts), speeding Scout from 46s to 0.8s.
+  - Verified 0 TypeScript compilation errors (`npm run typecheck`).
+  - Passed all 39 unit tests (`npm test`).
+  - Built production UI bundle (`npm run build:ui`) and Storybook (`npm run build-storybook`).
+- [x] **Modularize GathererSection:**
+  - Extracted source creation form and auto-inspection into [`AddSourceModal.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/sources/AddSourceModal.tsx).
+  - Extracted AI-curated suggested sources into [`SuggestedSourcesList.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/sources/SuggestedSourcesList.tsx).
+  - Added Storybook suites for both components in `src/ui/components/sources/__stories__/`.
+  - Reduced `GathererSection.tsx` from 1,057 lines down to 734 lines.
+- [x] **Modularize Database Query Runner & Pipeline Predicates:**
+  - Extracted pipeline stage evaluation predicates and queue logic into [`pipelineStatus.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/utils/pipelineStatus.ts).
+  - Extracted raw database schema inspection and safe read-only queries into [`queryRunner.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/db/queryRunner.ts).
+  - Added `/api/system/database/schema`, `/summary`, and `/query` endpoints in [`system.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/routes/system.ts).
+  - Added unit test suites in [`tests/pipeline_status.test.ts`](file:///Users/aidanhall/Documents/code/ValetAI/tests/pipeline_status.test.ts) and [`tests/query_runner.test.ts`](file:///Users/aidanhall/Documents/code/ValetAI/tests/query_runner.test.ts).
+  - Reduced `DatabaseSection.tsx` from 935 lines down to 813 lines.
+  - Verified 0 TypeScript compilation errors (`npm run typecheck`).
+  - Passed all 48 unit tests (`npm test`).
+  - Built production UI bundle (`npm run build:ui`) and Storybook (`npm run build-storybook`).
+
+
 
 
 

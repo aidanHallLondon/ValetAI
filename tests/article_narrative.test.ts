@@ -1,5 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { extractArticleNarrative, stripHeadlineRepetition } from "../src/ui/utils/articleNarrative";
+import {
+  extractArticleNarrative,
+  stripHeadlineRepetition,
+  formatArticleParagraphs,
+} from "../src/ui/utils/articleNarrative";
 
 describe("Article Narrative Extraction & Deduplication", () => {
   it("eliminates headline repetition when title and summary duplicate content (Formula 1 case)", () => {
@@ -75,6 +79,46 @@ describe("Article Narrative Extraction & Deduplication", () => {
 
     expect(narrative.headline).toBe("Market opens higher as tech stocks rally.");
     expect(narrative.opening).toBe("");
+  });
+
+  it("preserves paragraphs (double newlines) when stripping headline repetition", () => {
+    const headline = "Federal Reserve Holds Interest Rates Steady";
+    const body =
+      "Federal Reserve Holds Interest Rates Steady: Officials cited balanced economic risks.\n\nThe benchmark rate remains between 5.25% and 5.50% after today's unanimous decision.\n\nPolicymakers emphasized that upcoming decisions will depend strictly on incoming data.";
+
+    const cleaned = stripHeadlineRepetition(body, headline);
+    expect(cleaned).toContain("Officials cited balanced economic risks.\n\nThe benchmark rate remains");
+    expect(cleaned).toContain("unanimous decision.\n\nPolicymakers emphasized");
+  });
+
+  it("formats article paragraphs properly across double newlines and single newlines", () => {
+    const doubleNewlineText = "First paragraph content.\n\nSecond paragraph content.\n\nThird paragraph content.";
+    const p1 = formatArticleParagraphs(doubleNewlineText);
+    expect(p1).toEqual([
+      "First paragraph content.",
+      "Second paragraph content.",
+      "Third paragraph content.",
+    ]);
+
+    const singleNewlineText = "Line one.\nLine two.\nLine three.";
+    const p2 = formatArticleParagraphs(singleNewlineText);
+    expect(p2).toEqual(["Line one.", "Line two.", "Line three."]);
+  });
+
+  it("chunks unformatted monolithic text (>350 chars with 0 newlines) into readable paragraphs", () => {
+    const monolith =
+      "Scientists at CERN announced a major physics discovery today. The findings suggest the existence of a new subatomic particle with unexpected spin properties. Researchers spent three years analyzing data from the Large Hadron Collider to confirm the statistical significance. The discovery could challenge current assumptions in the Standard Model. International teams are now preparing independent verification runs scheduled for next spring. Further papers will be published in leading physical review journals next month.";
+
+    const chunks = formatArticleParagraphs(monolith);
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    for (const chunk of chunks) {
+      expect(chunk.length).toBeGreaterThan(50);
+      expect(chunk.length).toBeLessThan(400);
+    }
+    // Verify all original content is preserved across the chunks
+    const reconstructed = chunks.join(" ");
+    expect(reconstructed).toContain("Scientists at CERN");
+    expect(reconstructed).toContain("Further papers will be published");
   });
 });
 

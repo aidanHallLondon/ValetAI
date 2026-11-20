@@ -11,7 +11,7 @@ const meta: Meta<typeof ThemeToggle> = {
     docs: {
       description: {
         component:
-          "Rotating theme switcher button in the application header. Cycles between System / Auto (💻), Light (☀️), and Dark (🌙) color schemes with cross-tab localStorage broadcast.",
+          "Theme switcher button. Cycles between Auto (💻), Light (☀️), and Dark (🌙) themes with local storage persistence.",
       },
     },
   },

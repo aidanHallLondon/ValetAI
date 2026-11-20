@@ -134,6 +134,7 @@ export function FeedView({
   const [dynamicTags, setDynamicTags] = useState<DynamicFilterTag[]>([]);
   const [unreadOnly, setUnreadOnly] = useState<boolean>(false);
   const [includeReadContent, setIncludeReadContent] = useState<boolean>(true);
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   // Toast notification state with Undo
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -344,6 +345,7 @@ export function FeedView({
     setDynamicTags([]);
     setUnreadOnly(false);
     setIncludeReadContent(true);
+    setSearchQuery("");
   };
 
   // Toggle or select a preset mode
@@ -581,6 +583,22 @@ export function FeedView({
         if (!matchesAnySet) return false;
       }
 
+      // 3c. Keyword Search Query Filter
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase().trim();
+        const rawTitle = item.raw_text.split("\n")[0] || "";
+        const titleMatch = (item.analysis?.title || rawTitle).toLowerCase().includes(q);
+        const summaryMatch = (item.analysis?.summary || "").toLowerCase().includes(q);
+        const sourceMatch = (item.source_name || "").toLowerCase().includes(q);
+        const rawMatch = item.raw_text.toLowerCase().includes(q);
+        const entityMatch = (item.analysis?.keyEntities || []).some((e) =>
+          e.toLowerCase().includes(q)
+        );
+        if (!titleMatch && !summaryMatch && !sourceMatch && !rawMatch && !entityMatch) {
+          return false;
+        }
+      }
+
       // 4. Primary Filter Modes: All | Favourites | Urgent
       if (activeMode === "all") return true;
       if (activeMode === "following" || activeMode === "favourites") {
@@ -610,7 +628,7 @@ export function FeedView({
       const timeB = new Date(b.item.published_at || b.item.created_at).getTime();
       return timeB - timeA;
     });
-  }, [candidateItems, preferences, dynamicTags, activeMode, unreadOnly, includeReadContent]);
+  }, [candidateItems, preferences, dynamicTags, activeMode, unreadOnly, includeReadContent, searchQuery]);
 
   // Active visible card order as displayed to the user for sequential reader navigation
   const orderedItems = useMemo(() => {
@@ -662,7 +680,12 @@ export function FeedView({
     (k) => mutedDict[k]
   );
   const hasAnyFiltersActive =
-    activeMode !== "all" || dynamicTags.length > 0 || mutedTagKeys.length > 0 || unreadOnly || !includeReadContent;
+    activeMode !== "all" ||
+    dynamicTags.length > 0 ||
+    mutedTagKeys.length > 0 ||
+    unreadOnly ||
+    !includeReadContent ||
+    Boolean(searchQuery.trim());
 
   const unifiedBar = (
     <section
@@ -693,6 +716,8 @@ export function FeedView({
         mutedTagKeys={mutedTagKeys}
         preferences={preferences}
         hasAnyFiltersActive={hasAnyFiltersActive}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
         onClearAll={handleClearAll}
         onToggleMode={handleToggleMode}
         onToggleIncludeRaw={handleToggleIncludeRaw}

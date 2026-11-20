@@ -441,6 +441,9 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
   }
 
   const source = parseSourceRecord(sourceRow);
+  const tFetchStart = Date.now();
+  let httpStatus: number | null = null;
+
   try {
     const {
       extractReadableText,
@@ -456,6 +459,9 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
       },
       signal: AbortSignal.timeout(CONFIG.GATHERER.FETCH_TIMEOUT_MS),
     });
+
+    httpStatus = response.status;
+    const latencyMs = Date.now() - tFetchStart;
 
     if (!response.ok) {
       throw new Error(`HTTP ${response.status} ${response.statusText}`);
@@ -531,18 +537,39 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
       UPDATE sources
       SET last_fetched_at = datetime('now'),
           last_fetch_count = @inserted,
+          last_fetch_latency_ms = @latencyMs,
+          last_http_status = @httpStatus,
+          fetch_error_count = 0,
+          last_error_message = NULL,
           description = COALESCE(@description, description),
           site_url = COALESCE(@siteUrl, site_url)
       WHERE id = @id
     `).run({
       id: source.id,
       inserted,
+      latencyMs,
+      httpStatus,
       description: extractedDescription,
       siteUrl: extractedSiteUrl,
     });
     res.json({ success: true, refreshed: true, inserted });
   } catch (err) {
+    const latencyMs = Date.now() - tFetchStart;
     const message = err instanceof Error ? err.message : String(err);
+    db.prepare(`
+      UPDATE sources
+      SET last_fetched_at = datetime('now'),
+          last_fetch_latency_ms = @latencyMs,
+          last_http_status = @httpStatus,
+          fetch_error_count = fetch_error_count + 1,
+          last_error_message = @errorMessage
+      WHERE id = @id
+    `).run({
+      id: source.id,
+      latencyMs,
+      httpStatus,
+      errorMessage: message,
+    });
     res.status(500).json({ error: message });
   }
 });
@@ -565,5 +592,207 @@ sourcesRouter.delete("/:id", (req: Request, res: Response) => {
   }
 
   res.json({ deleted: true, id });
+});
+
+/**
+ * Escapes reserved XML characters.
+ */
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+/**
+ * Formats a list of source records into standard OPML 2.0 XML.
+ */
+export function generateOpml(sources: Array<{ name: string; url: string; type: string; site_url?: string | null; description?: string | null }>): string {
+  const dateStr = new Date().toUTCString();
+  const outlines = sources
+    .map((s) => {
+      const attrs = [
+        `text="${escapeXml(s.name)}"`,
+        `title="${escapeXml(s.name)}"`,
+        `type="${escapeXml(s.type)}"`,
+        `xmlUrl="${escapeXml(s.url)}"`,
+      ];
+      if (s.site_url) attrs.push(`htmlUrl="${escapeXml(s.site_url)}"`);
+      if (s.description) attrs.push(`description="${escapeXml(s.description)}"`);
+      return `    <outline ${attrs.join(" ")} />`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head>
+    <title>Valet AI Feed Subscriptions</title>
+    <dateCreated>${dateStr}</dateCreated>
+  </head>
+  <body>
+${outlines}
+  </body>
+</opml>
+`;
+}
+
+/**
+ * Parses outline elements from an OPML document.
+ */
+export function parseOpml(xml: string): Array<{
+  name: string;
+  url: string;
+  site_url?: string;
+  description?: string;
+  type: "rss" | "web" | "json";
+}> {
+  const items: Array<{
+    name: string;
+    url: string;
+    site_url?: string;
+    description?: string;
+    type: "rss" | "web" | "json";
+  }> = [];
+
+  const tagRegex = /<outline\b([^>]*?)(?:\/?>)/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = tagRegex.exec(xml)) !== null) {
+    const attrsStr = match[1];
+    const getAttr = (name: string): string | undefined => {
+      const m = attrsStr.match(new RegExp(`${name}=["']([^"']+)["']`, "i"));
+      return m ? m[1] : undefined;
+    };
+
+    const feedUrl = getAttr("xmlUrl") || getAttr("url");
+    if (!feedUrl) continue;
+
+    let name = getAttr("text") || getAttr("title");
+    if (!name) {
+      try {
+        name = new URL(feedUrl).hostname.replace(/^www\./, "");
+      } catch {
+        name = "Imported Feed";
+      }
+    }
+
+    const htmlUrl = getAttr("htmlUrl") || getAttr("site_url");
+    const desc = getAttr("description");
+    const rawType = (getAttr("type") || "").toLowerCase();
+    const type = rawType === "json" ? "json" : rawType === "web" ? "web" : "rss";
+
+    items.push({
+      name,
+      url: feedUrl,
+      site_url: htmlUrl,
+      description: desc,
+      type,
+    });
+  }
+
+  return items;
+}
+
+/**
+ * GET /api/sources/opml/export or /api/sources/export.opml
+ * Exports all configured RSS data sources as a downloadable OPML 2.0 XML file.
+ */
+sourcesRouter.get(["/opml/export", "/export.opml"], (_req: Request, res: Response) => {
+  try {
+    const rawRows = db.prepare("SELECT * FROM sources ORDER BY name ASC").all() as Array<{
+      name: string;
+      url: string;
+      type: string;
+      site_url: string | null;
+      description: string | null;
+    }>;
+
+    const xml = generateOpml(rawRows);
+
+    res.setHeader("Content-Type", "text/xml; charset=utf-8");
+    res.setHeader("Content-Disposition", 'attachment; filename="valet-feeds.opml"');
+    res.send(xml);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ error: "Failed to export OPML", details: message });
+  }
+});
+
+/**
+ * POST /api/sources/opml/import
+ * Imports feed subscriptions from an OPML document payload.
+ */
+sourcesRouter.post("/opml/import", async (req: Request, res: Response) => {
+  try {
+    let xmlContent = "";
+    if (typeof req.body?.opml === "string") {
+      xmlContent = req.body.opml;
+    } else if (typeof req.body === "string") {
+      xmlContent = req.body;
+    } else if (req.body && typeof req.body.xml === "string") {
+      xmlContent = req.body.xml;
+    }
+
+    if (!xmlContent || !xmlContent.trim()) {
+      res.status(400).json({ error: "Missing OPML XML content in request body" });
+      return;
+    }
+
+    const parsedFeeds = parseOpml(xmlContent);
+    if (parsedFeeds.length === 0) {
+      res.status(400).json({ error: "No valid RSS outline items found in OPML content" });
+      return;
+    }
+
+    let importedCount = 0;
+    let updatedCount = 0;
+
+    const insertStmt = db.prepare(`
+      INSERT INTO sources (name, url, type, site_url, description, enabled)
+      VALUES (@name, @url, @type, @site_url, @description, 1)
+      ON CONFLICT(url) DO UPDATE SET
+        name = COALESCE(sources.name, excluded.name),
+        site_url = COALESCE(sources.site_url, excluded.site_url),
+        description = COALESCE(sources.description, excluded.description)
+    `);
+
+    const importTransaction = db.transaction((feeds: typeof parsedFeeds) => {
+      for (const feed of feeds) {
+        const existing = db.prepare("SELECT id FROM sources WHERE url = ?").get(feed.url);
+        insertStmt.run({
+          name: feed.name,
+          url: feed.url,
+          type: feed.type,
+          site_url: feed.site_url || null,
+          description: feed.description || null,
+        });
+
+        if (existing) {
+          updatedCount++;
+        } else {
+          importedCount++;
+        }
+      }
+    });
+
+    importTransaction(parsedFeeds);
+
+    // If new feeds were added, trigger Gatherer restart
+    if (importedCount > 0) {
+      void triggerGathererRestart();
+    }
+
+    res.json({
+      success: true,
+      totalFound: parsedFeeds.length,
+      imported: importedCount,
+      updated: updatedCount,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ error: "Failed to import OPML", details: message });
+  }
 });
 

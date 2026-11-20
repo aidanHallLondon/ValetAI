@@ -11,7 +11,7 @@ const meta: Meta<typeof VoteControl> = {
     docs: {
       description: {
         component:
-          "Reusable dual-state voting control featuring circular mint/green upvote and rose/red downvote action buttons.",
+          "Dual-state voting control. Includes upvote and downvote buttons for concept temperature and vector steering.",
       },
     },
   },

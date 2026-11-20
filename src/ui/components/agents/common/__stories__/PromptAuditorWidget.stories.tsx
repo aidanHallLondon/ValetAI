@@ -12,7 +12,7 @@ const meta: Meta<typeof PromptAuditorWidget> = {
     docs: {
       description: {
         component:
-          "Real-time agent prompt quality auditor and token verification widget. Validates interpolation syntax, detects required tokens, flags model security constraints, and provides one-click token fixes.",
+          "Prompt quality auditor widget. Validates template syntax, detects required tokens, and provides one-click fixes.",
       },
     },
   },

@@ -15,7 +15,7 @@ const meta: Meta<typeof ReaderPage> = {
     docs: {
       description: {
         component:
-          "Full-page editorial reader experience retaining the application header with dedicated row 2 toolbar. Displays AI-synthesized lead briefings, source metadata, multi-article cluster threads, critic evaluations, and agent execution telemetry.",
+          "Full-page editorial reader layout. Displays AI summary briefings, publisher metadata, cluster threads, and agent execution telemetry.",
       },
     },
   },
@@ -47,7 +47,6 @@ export const FullReaderPageWithToolbar: StoryObj = {
     const [vote, setVote] = useState<"hot" | "not" | null>("hot");
     const [isFollowed, setIsFollowed] = useState(true);
     const [isRead, setIsRead] = useState(false);
-    const [isIframeView, setIsIframeView] = useState(false);
 
     const currentIndex = MOCK_ITEMS.findIndex((i) => i.id === currentItem.id);
     const hasPrev = currentIndex > 0;
@@ -86,8 +85,6 @@ export const FullReaderPageWithToolbar: StoryObj = {
           preferences={DEFAULT_PREFERENCES}
           onClose={() => alert("Close triggered")}
           onSelectItem={(newItem) => setCurrentItem(newItem)}
-          isIframeView={isIframeView}
-          onToggleIframeView={setIsIframeView}
           onRate={(item, rating) => setVote(rating)}
           onToggleFollowStory={() => setIsFollowed(!isFollowed)}
         />

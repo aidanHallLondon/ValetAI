@@ -11,7 +11,7 @@ const meta: Meta<typeof AttachedEditorFrame> = {
     docs: {
       description: {
         component:
-          "Integrated prompt editor frame featuring Undo/Redo history buttons, default reset trigger, attached supervisor quality auditor footer, and mono-code editing surface.",
+          "Integrated prompt editor frame. Features undo and redo history, prompt reset button, code surface, and quality auditor footer.",
       },
     },
   },

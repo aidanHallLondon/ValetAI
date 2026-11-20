@@ -33,7 +33,7 @@ const preview: Preview = {
           "Combined Components",
           ["ArticlePagination", "FontSizeToggle", "HeaderTokenBadge", "LayoutSwitcher", "NotificationBanner", "PauseToggle", "PillToggle", "SourceBadge", "ThemeToggle", "VoteControl"],
           "Complex Components",
-          ["AgentIssueCard", "AgentLiveRequestCard", "AttachedEditorFrame", "BotTimingRow", "CompoundRuleItem", "ConceptVoteRow", "EmptyState", "FeedCard", "FeedCardMetaRow", "FeedFilterBar", "MetricCard", "PipelineControlBar", "PipelineStageHeaderMenu", "PipelineTableRow", "PromptAuditorWidget", "ServerModelsTable", "SourceItemRow", "StoryClusterDrawer", "SuggestedSourceRow", "TokenCostModal"],
+          ["AddSourceModal", "AgentIssueCard", "AgentLiveRequestCard", "AttachedEditorFrame", "BotTimingRow", "CompoundRuleItem", "ConceptVoteRow", "EmptyState", "FeedCard", "FeedCardMetaRow", "FeedFilterBar", "MetricCard", "PipelineControlBar", "PipelineStageHeaderMenu", "PipelineTableRow", "PromptAuditorWidget", "ServerModelsTable", "SourceItemRow", "StoryClusterDrawer", "SuggestedSourceRow", "SuggestedSourcesList", "TokenCostModal"],
           "Layouts",
           ["AppHeader", "NavigationSidebar", "AgentPageHeader", "AgentTabs", "FeedView", "ReaderPage", "ReaderModal", "CommandCenter"],
         ],

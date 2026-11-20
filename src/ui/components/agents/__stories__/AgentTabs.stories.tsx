@@ -19,7 +19,7 @@ const meta: Meta = {
     docs: {
       description: {
         component:
-          "Autonomous agent configuration page layouts and prompt tuning workspaces for Valet AI's six specialized AI bots: Scout, Reader, Organiser, Curator, Assistant, and Supervisor, plus the About Me directives view.",
+          "Configuration pages and prompt workspaces for the six Valet AI agents. Includes the About Me personal directives view.",
       },
     },
   },

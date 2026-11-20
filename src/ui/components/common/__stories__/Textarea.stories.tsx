@@ -11,7 +11,7 @@ const meta: Meta<typeof Textarea> = {
     docs: {
       description: {
         component:
-          "Multi-line text input primitive for system prompts, personal directives, and extended notes with label, helper, and error state support.",
+          "Multi-line text input field. Supports labels, placeholders, helper hints, character counts, and validation states.",
       },
     },
   },

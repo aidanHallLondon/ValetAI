@@ -13,7 +13,7 @@ const meta: Meta<typeof NavigationSidebar> = {
     docs: {
       description: {
         component:
-          "Left navigation rail and responsive drawer providing persistent access to personal directives (About Me), feed sources, algorithm tuning, library queue, the six autonomous intelligence agents, and the Storybook workbench.",
+          "Navigation drawer and sidebar rail. Provides access to directives, sources, algorithm tuning, library queue, AI agents, and Storybook.",
       },
     },
   },

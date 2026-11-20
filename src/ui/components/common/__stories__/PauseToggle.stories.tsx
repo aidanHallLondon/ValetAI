@@ -11,7 +11,7 @@ const meta: Meta<typeof PauseToggle> = {
     docs: {
       description: {
         component:
-          "System process toggle displaying live gathering and inference daemon states. Features glowing active/paused status dots and optimistic server dispatch.",
+          "System toggle for background processing. Displays live daemon status and toggles automatic gathering and inference.",
       },
     },
   },

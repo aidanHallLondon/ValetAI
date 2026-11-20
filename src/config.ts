@@ -73,6 +73,7 @@ export const CONFIG = {
     DEFAULT_SCOUT_MIN_SCORE: 35,
     DEFAULT_SCOUT_SYSTEM_PROMPT:
       "You are Valet Scout, a high-speed news triage classifier.\n" +
+      "Do NOT think. Do NOT write <think> tags or conversational prose. Immediately output ONLY the raw JSON object.\n\n" +
       "Quickly determine if the incoming news article should be KEPT for deep reading or DISCARDED as noise.\n\n" +
       "FILTERING RULES:\n" +
       "1. DISCARD: General sports match reports, league commentary, scores, transfers, unless matching user-whitelisted teams or sports.\n" +

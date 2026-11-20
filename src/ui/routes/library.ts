@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { db, parseContentRecord } from "../../db";
+import { getActivePromptVersions } from "../../agent/prompt_versioning";
 
 export const libraryRouter = Router();
 
@@ -23,6 +24,56 @@ libraryRouter.post("/triage-restore", (req: Request, res: Response) => {
       WHERE id = ?
     `).run(id);
     res.json({ success: true, id });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * POST /api/library/reprocess-scout
+ * Resets outdated, discarded, or un-triaged articles to 'pending' to trigger Scout re-evaluation.
+ */
+libraryRouter.post("/reprocess-scout", (req: Request, res: Response) => {
+  try {
+    const { onlyOutdated = true, forceAll = false } = req.body || {};
+    const { getActivePromptVersions } = require("../../agent/prompt_versioning");
+    const activeVersion = getActivePromptVersions().scout.version;
+
+    let result;
+    if (forceAll) {
+      result = db.prepare(`
+        UPDATE content
+        SET status = 'pending',
+            scout_status = 'pending',
+            updated_at = datetime('now')
+      `).run();
+    } else if (onlyOutdated) {
+      result = db.prepare(`
+        UPDATE content
+        SET status = 'pending',
+            scout_status = 'pending',
+            updated_at = datetime('now')
+        WHERE scout_version != ? OR scout_version IS NULL OR scout_status = 'failed' OR status = 'triage_discarded'
+      `).run(activeVersion);
+    } else {
+      result = db.prepare(`
+        UPDATE content
+        SET status = 'pending',
+            scout_status = 'pending',
+            updated_at = datetime('now')
+      `).run();
+    }
+
+    // Trigger agent polling loop in background
+    setTimeout(async () => {
+      try {
+        const { pollPendingContentOnce } = require("../../agent");
+        await pollPendingContentOnce();
+      } catch {}
+    }, 100);
+
+    res.json({ success: true, updatedCount: result.changes });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });
@@ -127,8 +178,34 @@ libraryRouter.post("/rerun-stage", async (req: Request, res: Response) => {
       return;
     }
 
-    const { getActivePromptVersions } = require("../../agent/prompt_versioning");
     const activeVersions = getActivePromptVersions();
+
+    if (stage === "scout") {
+      const itemRow = db.prepare("SELECT * FROM content WHERE id = ?").get(id);
+      if (!itemRow) {
+        res.status(404).json({ error: "Item not found" });
+        return;
+      }
+
+      const { triageSingleContentItem } = require("../../agent");
+
+      try {
+        const triageResult = await triageSingleContentItem(id);
+        res.json({ success: true, stage: "scout", id, result: triageResult });
+        return;
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        db.prepare(`
+          UPDATE content
+          SET scout_status = 'failed',
+              error_message = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `).run(errorMsg, id);
+        res.status(500).json({ error: errorMsg });
+        return;
+      }
+    }
 
     if (stage === "reader") {
       db.prepare(`
@@ -272,6 +349,7 @@ libraryRouter.post("/stop-item", (req: Request, res: Response) => {
     db.prepare(`
       UPDATE content
       SET status = @targetStatus,
+          scout_status = CASE WHEN scout_status IN ('pending', 'processing') THEN @targetStatus ELSE scout_status END,
           reader_status = CASE WHEN reader_status IN ('pending', 'processing') THEN @targetReaderStatus ELSE reader_status END,
           organiser_status = CASE WHEN organiser_status IN ('pending', 'processing') THEN @targetStatus ELSE organiser_status END,
           curator_status = CASE WHEN curator_status IN ('pending', 'processing') THEN @targetStatus ELSE curator_status END,
@@ -302,12 +380,13 @@ libraryRouter.post("/stop-all", (_req: Request, res: Response) => {
     const result = db.prepare(`
       UPDATE content
       SET status = CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'failed' END,
+          scout_status = CASE WHEN scout_status IN ('pending', 'processing') THEN (CASE WHEN analysis_json IS NOT NULL THEN 'passed' ELSE 'failed' END) ELSE scout_status END,
           reader_status = CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'failed' END,
           organiser_status = CASE WHEN organiser_status IN ('pending', 'processing') THEN (CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'failed' END) ELSE organiser_status END,
           curator_status = CASE WHEN curator_status IN ('pending', 'processing') THEN (CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'failed' END) ELSE curator_status END,
           error_message = CASE WHEN analysis_json IS NOT NULL THEN NULL ELSE 'Processing stopped by user' END,
           updated_at = datetime('now')
-      WHERE status IN ('pending', 'processing') OR reader_status IN ('pending', 'processing')
+      WHERE status IN ('pending', 'processing') OR reader_status IN ('pending', 'processing') OR scout_status IN ('pending', 'processing')
     `).run();
 
     console.log(`[API] Gracefully stopped all queued items (${result.changes} items affected)`);

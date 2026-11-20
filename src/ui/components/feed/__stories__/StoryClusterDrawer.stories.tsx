@@ -11,8 +11,8 @@ const meta: Meta<typeof StoryClusterDrawer> = {
   parameters: {
     docs: {
       description: {
-        component: `Expandable nested drawer displaying multi-source news collation and related articles.
-Shows domain favicons, publication recency, and links to source coverage.`,
+        component:
+          "Expandable drawer for multi-source story clusters. Displays related publisher coverage, domain favicons, and timestamps.",
       },
     },
   },

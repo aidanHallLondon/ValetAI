@@ -11,8 +11,8 @@ const meta: Meta<typeof AgentPageHeader> = {
   parameters: {
     docs: {
       description: {
-        component: `Standard top header layout for agent views and control panels.
-Integrates BotAvatar, character persona badge, description, timing telemetry, and external shortcuts.`,
+        component:
+          "Header layout for agent control views. Combines BotAvatar, persona badge, role description, timing metrics, and external actions.",
       },
     },
   },

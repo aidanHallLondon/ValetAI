@@ -4,10 +4,35 @@ import {
   db,
   getSetting,
   hydrateContentRecord,
+  searchContentFts,
   type HydratedContentRecord,
 } from "../../db";
 
 export const contentRouter = Router();
+
+/**
+ * GET /api/content/search
+ * Full-text search endpoint using SQLite FTS5 with BM25 ranking.
+ */
+contentRouter.get("/search", (req: Request, res: Response) => {
+  try {
+    const query = typeof req.query.q === "string" ? req.query.q : "";
+    if (!query.trim()) {
+      res.json({ query: "", items: [], total: 0 });
+      return;
+    }
+
+    const limit = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 50;
+    const status = typeof req.query.status === "string" ? req.query.status : undefined;
+
+    const items = searchContentFts(query, { limit: isNaN(limit) ? 50 : limit, status });
+    res.json({ query, items, total: items.length });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error("[API] Content FTS search error:", err);
+    res.status(500).json({ error: "Failed to search content items", details: msg });
+  }
+});
 
 /**
  * GET /api/content
@@ -19,6 +44,17 @@ contentRouter.get("/", (req: Request, res: Response) => {
       typeof req.query.status === "string" ? req.query.status : null;
     const view = typeof req.query.view === "string" ? req.query.view : null;
     const isLibraryView = view === "library" || req.query.all === "true";
+    const searchQuery = typeof req.query.q === "string" ? req.query.q.trim() : null;
+
+    // 0. Keyword search via SQLite FTS5 if query is provided
+    if (searchQuery) {
+      const items = searchContentFts(searchQuery, {
+        limit: CONFIG.UI.RECENT_ITEMS_LIMIT,
+        status: statusFilter && statusFilter !== "completed" ? statusFilter : undefined,
+      });
+      res.json({ items, total: items.length });
+      return;
+    }
 
     // 1. Library View: Always return ALL raw articles across all statuses
     if (isLibraryView) {

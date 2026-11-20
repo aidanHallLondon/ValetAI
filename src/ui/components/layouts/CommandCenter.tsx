@@ -176,12 +176,16 @@ export function CommandCenter({
   const queuedCount = useMemo(() => {
     return items.filter(
       (it) =>
-        it.status === "pending" ||
-        it.status === "processing" ||
-        it.reader_status === "pending" ||
-        it.reader_status === "processing" ||
-        (it.reader_status === "completed" && it.organiser_status === "pending") ||
-        (it.organiser_status === "completed" && it.curator_status === "pending")
+        it.status !== "completed" &&
+        it.status !== "triage_discarded" &&
+        (it.status === "pending" ||
+          it.status === "processing" ||
+          it.scout_status === "pending" ||
+          it.scout_status === "processing" ||
+          it.reader_status === "pending" ||
+          it.reader_status === "processing" ||
+          (it.reader_status === "completed" && it.organiser_status === "pending") ||
+          (it.organiser_status === "completed" && it.curator_status === "pending"))
     ).length;
   }, [items]);
 

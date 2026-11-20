@@ -71,6 +71,10 @@ export function SourceItemRow({
   const unreadArticles = sourceItems.filter((i) => !i.is_read).length;
   const latestItem = sourceItems[0];
   const hasFailed = latestItem?.status === "failed";
+  const isFeedUnhealthy = Boolean(
+    (src.fetch_error_count && src.fetch_error_count > 0) ||
+    src.last_error_message
+  );
   const targetSiteLink = src.site_url || src.url;
 
   return (
@@ -241,6 +245,34 @@ export function SourceItemRow({
               {totalArticles} total
             </button>
           </span>
+
+          {/* Feed Network Health & Latency Indicators */}
+          {isFeedUnhealthy && (
+            <>
+              <span className="meta-divider">•</span>
+              <span
+                className="source-health-badge unhealthy"
+                title={src.last_error_message || `Feed failed with HTTP ${src.last_http_status || "error"}`}
+              >
+                <span aria-hidden="true">⚠️</span>
+                <span>
+                  {src.last_http_status ? `HTTP ${src.last_http_status}` : "Unhealthy"}
+                  {src.fetch_error_count && src.fetch_error_count > 1 ? ` (${src.fetch_error_count} fails)` : ""}
+                </span>
+              </span>
+            </>
+          )}
+
+          {src.last_fetch_latency_ms !== null && src.last_fetch_latency_ms !== undefined && !isFeedUnhealthy && (
+            <>
+              <span className="meta-divider">•</span>
+              <span className="source-latency-tag" title="Last fetch response duration">
+                {src.last_fetch_latency_ms < 1000
+                  ? `${src.last_fetch_latency_ms}ms`
+                  : `${(src.last_fetch_latency_ms / 1000).toFixed(1)}s`}
+              </span>
+            </>
+          )}
 
           {/* Explicit failure indicator with direct link to Library view */}
           {hasFailed && (

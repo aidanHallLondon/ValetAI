@@ -12,7 +12,7 @@ const meta: Meta<typeof AppHeader> = {
     docs: {
       description: {
         component:
-          "Application top navigation header housing the Valet brand mark, view modes (Feed vs Settings), quick tools (Pause/Resume, font scaler, and theme switcher) on row 1, and the drawer toggle, token badge, breadcrumb, and mobile close button on row 2 (Settings mode).",
+          "Main navigation header. Row 1 houses the brand mark, view switcher, and quick tools. Row 2 houses sidebar controls, token metrics, and breadcrumbs.",
       },
     },
   },
@@ -128,7 +128,6 @@ export const ReaderViewHeader: StoryObj = {
     const [vote, setVote] = useState<"hot" | "not" | null>("hot");
     const [isFollowed, setIsFollowed] = useState(true);
     const [isRead, setIsRead] = useState(false);
-    const [isIframeView, setIsIframeView] = useState(false);
     const [currentIndex, setCurrentIndex] = useState(2);
 
     return (
@@ -157,7 +156,7 @@ export const ReaderViewHeader: StoryObj = {
           }}
         />
         <div style={{ padding: "2rem", color: "var(--color-foreground-secondary)" }}>
-          Reader Toolbar Row 2: Voting, favourite, unread, previous/next, iframe preview toggle, cluster scroll, and close button.
+          Reader Toolbar Row 2: Voting, favourite, unread, previous/next, cluster scroll, and close button.
         </div>
       </div>
     );

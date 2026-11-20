@@ -9,7 +9,7 @@ const meta: Meta = {
     docs: {
       description: {
         component:
-          "Complete color token architecture for Valet AI. Displays Tier 1 Neutrals, Tier 2 Adaptive Theme Surfaces, Agent Signatures, and Status tokens with real-time theme comparison and click-to-copy CSS variables.",
+          "Color token system for Valet AI. Displays neutral palettes, theme surfaces, agent colors, and status tokens with live theme comparison.",
       },
     },
   },
