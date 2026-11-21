@@ -22,7 +22,7 @@ export default meta;
 
 export const Anatomy: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "command">("command");
+    const [view, setView] = useState<"feed" | "categories" | "command">("command");
     const [drawerOpen, setDrawerOpen] = useState(false);
 
     return (
@@ -51,7 +51,7 @@ export const Anatomy: StoryObj = {
 
 export const FeedViewHeader: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "command">("feed");
+    const [view, setView] = useState<"feed" | "categories" | "command">("feed");
 
     return (
       <div style={{ background: "var(--surface-background)", minHeight: "150px" }}>
@@ -77,7 +77,7 @@ export const FeedViewHeader: StoryObj = {
 
 export const SettingsViewHeaderWithDrawerClosed: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "command">("command");
+    const [view, setView] = useState<"feed" | "categories" | "command">("command");
     const [drawerOpen, setDrawerOpen] = useState(false);
 
     return (
@@ -101,7 +101,7 @@ export const SettingsViewHeaderWithDrawerClosed: StoryObj = {
 
 export const SettingsViewHeaderWithDrawerOpen: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "command">("command");
+    const [view, setView] = useState<"feed" | "categories" | "command">("command");
     const [drawerOpen, setDrawerOpen] = useState(true);
 
     return (
@@ -124,7 +124,7 @@ export const SettingsViewHeaderWithDrawerOpen: StoryObj = {
 
 export const ReaderViewHeader: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "command" | "reader">("reader");
+    const [view, setView] = useState<"feed" | "categories" | "command" | "reader">("reader");
     const [vote, setVote] = useState<"hot" | "not" | null>("hot");
     const [isFollowed, setIsFollowed] = useState(true);
     const [isRead, setIsRead] = useState(false);

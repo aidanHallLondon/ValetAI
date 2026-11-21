@@ -1,6 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { embed, generateText } from "ai";
 import { CONFIG } from "../config";
+import { syncClassifierIncremental } from "./hierarchical_classifier";
 import { stripHtmlAndEntities } from "../gatherer";
 import { stripHeadlineRepetition } from "../ui/utils/articleNarrative";
 import {
@@ -778,6 +779,10 @@ export async function pollPendingContentOnce(): Promise<boolean> {
         });
       }
     }
+
+    await syncClassifierIncremental({ triggerFullIfEmpty: true }).catch((err) => {
+      console.warn("[Agent] Incremental classifier sync failed:", err);
+    });
 
     return true;
   } finally {

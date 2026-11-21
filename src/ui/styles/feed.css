@@ -1314,6 +1314,15 @@
   border-color: var(--color-accent-default);
 }
 
+.entity-chip-btn.is-active,
+.entity-chip-btn.is-active:hover {
+  background: var(--surface-interactive);
+  color: var(--color-accent-default);
+  border-color: var(--color-accent-default);
+  font-weight: 600;
+  cursor: default;
+}
+
 /* Simple Circular Up/Down Vote Buttons */
 .vote-buttons-group {
   display: inline-flex;

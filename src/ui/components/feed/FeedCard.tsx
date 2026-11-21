@@ -10,13 +10,20 @@ import {
   ArticleScoreResult,
 } from "../../utils/algorithm";
 
+export interface FeedCardExtraTag {
+  label: string;
+  tooltip?: string;
+  active?: boolean;
+  onClick?: (event?: React.MouseEvent) => void;
+}
+
 interface FeedCardProps {
   item: HydratedContentRecord;
   preferences: TagPreferencesState;
   scoreData?: ArticleScoreResult;
   onSelect: (item: HydratedContentRecord) => void;
-  onFilterBySource?: (sourceName: string) => void;
-  onFilterByEntity?: (entity: string) => void;
+  onFilterBySource?: (sourceName: string, event?: React.MouseEvent) => void;
+  onFilterByEntity?: (entity: string, event?: React.MouseEvent) => void;
   onToggleFollowStory?: (storyId: number) => void;
   layoutMode?: "list" | "grid" | "compact";
   rating?: "hot" | "not" | null;
@@ -26,6 +33,7 @@ interface FeedCardProps {
   isDismissed?: boolean;
   tumblingDirection?: "left" | "right" | null;
   isCollapsing?: boolean;
+  extraTags?: FeedCardExtraTag[];
 }
 
 export function FeedCard({
@@ -43,6 +51,7 @@ export function FeedCard({
   isDismissed = false,
   tumblingDirection = null,
   isCollapsing = false,
+  extraTags = [],
 }: FeedCardProps) {
   const analysis = item.analysis;
   const isRaw = item.status === "pending" || item.status === "processing";
@@ -493,7 +502,7 @@ export function FeedCard({
                       }`}
                   >
                     <div className="feed-card-bottom-row">
-                      {cardTags.length > 0 && (
+                      {(cardTags.length > 0 || extraTags.length > 0) && (
                         <div className="feed-card-tags">
                           {(layoutMode === "compact" ? cardTags.slice(0, 2) : cardTags).map((entity) => (
                             <button
@@ -502,15 +511,30 @@ export function FeedCard({
                               className="entity-chip-btn"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onFilterByEntity?.(entity);
+                                onFilterByEntity?.(entity, e);
                               }}
                               title={`Filter by tag: ${entity} (tap to up/downvote in filter bar)`}
                             >
-                    {entity}
-                  </button>
-                ))}
-                </div>
-            )}
+                              {entity}
+                            </button>
+                          ))}
+                          {extraTags.map((tag) => (
+                            <button
+                              key={tag.label}
+                              type="button"
+                              className={`entity-chip-btn ${tag.active ? "is-active" : ""}`}
+                              aria-current={tag.active ? "location" : undefined}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                tag.onClick?.(e);
+                              }}
+                              title={tag.tooltip || tag.label}
+                            >
+                              {tag.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
 
               {/* Simple round circular Up/Down vote buttons */}
               <div

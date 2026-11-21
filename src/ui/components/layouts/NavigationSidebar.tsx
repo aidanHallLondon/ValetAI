@@ -9,6 +9,7 @@ export interface NavigationSidebarProps {
   activeTab: SettingsTab;
   onSelectTab: (tab: SettingsTab) => void;
   sourcesCount?: number;
+  classifierCount?: number;
   itemsCount?: number;
   queuedCount?: number;
   isAiOnline?: boolean;
@@ -20,6 +21,7 @@ export function NavigationSidebar({
   activeTab,
   onSelectTab,
   sourcesCount = 0,
+  classifierCount = 0,
   itemsCount = 0,
   queuedCount = 0,
   isAiOnline = false,
@@ -61,6 +63,19 @@ export function NavigationSidebar({
             </span>
             <span>Sources</span>
             <span className="nav-counter">{sourcesCount}</span>
+          </button>
+
+          {/* Hierarchical Soft Classifier */}
+          <button
+            type="button"
+            className={activeTab === "classifier" ? "nav-item active" : "nav-item"}
+            onClick={() => onSelectTab("classifier")}
+          >
+            <span className="nav-icon" aria-hidden="true">
+              🌿
+            </span>
+            <span>Classifier</span>
+            <span className="nav-counter">{classifierCount}</span>
           </button>
 
           {/* Algorithm Engine Tuning */}
@@ -301,26 +316,24 @@ export function NavigationSidebar({
             </button>
           </div>
 
-          {/* Design System & Component Library at the bottom */}
-          <div className="nav-group-header" style={{ marginTop: "var(--primitive-space-3)" }}>
+          {/* Design System & Storybook (single nav link supporting OS modifier keys) */}
+          <a
+            href="/storybook/index.html"
+            className={activeTab === "storybook" ? "nav-item active" : "nav-item"}
+            style={{ marginTop: "var(--primitive-space-3)", textDecoration: "none" }}
+            onClick={(e) => {
+              if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                e.preventDefault();
+                onSelectTab("storybook");
+              }
+            }}
+            title="Open Storybook component library (Cmd/Ctrl+click for new tab)"
+          >
             <span className="nav-icon" aria-hidden="true">
               🎨
             </span>
             <span>Design System</span>
-          </div>
-
-          <button
-            type="button"
-            className={activeTab === "storybook" ? "nav-item active" : "nav-item"}
-            onClick={() => onSelectTab("storybook")}
-            title="Open Storybook component library"
-          >
-            <span className="nav-icon" aria-hidden="true">
-              📖
-            </span>
-            <span>Storybook</span>
-            <span className="nav-counter" style={{ fontSize: "0.6875rem" }}>UI</span>
-          </button>
+          </a>
         </nav>
       </aside>
     </>

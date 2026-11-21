@@ -553,3 +553,56 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+
+/* ==========================================================================
+   Primitive: Spinner
+   ========================================================================== */
+.spinner {
+  display: inline-block;
+  border-radius: 50%;
+  border-style: solid;
+  border-color: var(--border-subtle);
+  border-top-color: var(--color-accent-default);
+  flex-shrink: 0;
+  box-sizing: border-box;
+  animation: valet-spinner-rotate 0.75s linear infinite;
+}
+
+.spinner-sm {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+
+.spinner-md {
+  width: 18px;
+  height: 18px;
+  border-width: 2.5px;
+}
+
+.spinner-lg {
+  width: 26px;
+  height: 26px;
+  border-width: 3px;
+}
+
+.spinner-accent {
+  border-color: var(--border-subtle);
+  border-top-color: var(--color-accent-default);
+}
+
+.spinner-muted {
+  border-color: var(--border-subtle);
+  border-top-color: var(--color-foreground-muted);
+}
+
+.spinner-inverse {
+  border-color: color-mix(in srgb, var(--color-accent-text-on-btn) 30%, transparent);
+  border-top-color: var(--color-accent-text-on-btn);
+}
+
+@keyframes valet-spinner-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}

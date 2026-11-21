@@ -5,7 +5,7 @@ import { Toggle } from "../common/Toggle";
 
 export interface DynamicFilterTag {
   id: string;
-  type: "source" | "entity" | "tokenset";
+  type: "source" | "entity" | "tokenset" | "category";
   value: string;
   label: string;
   tokens?: string[];
@@ -38,6 +38,7 @@ export interface FeedFilterBarProps {
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   className?: string;
+  isCategoriesMode?: boolean;
 }
 
 /**
@@ -71,6 +72,7 @@ export function FeedFilterBar({
   searchQuery,
   onSearchChange,
   className = "",
+  isCategoriesMode = false,
 }: FeedFilterBarProps) {
   return (
     <div
@@ -158,8 +160,8 @@ export function FeedFilterBar({
         />
       </div>
 
-      {/* Dynamic Active Filter Pills */}
-      {dynamicTags.map((tag) => {
+      {/* Dynamic Active Filter Pills (hidden on Categories page) */}
+      {!isCategoriesMode && dynamicTags.map((tag) => {
         const isTokenSet = tag.type === "tokenset";
         const tagKey = normalizeTagKey(tag.value);
         const tagTemp = getTokenWeight(preferences, tagKey);
@@ -176,6 +178,8 @@ export function FeedFilterBar({
                 ? "Source: "
                 : tag.type === "entity"
                 ? "Entity: "
+                : tag.type === "category"
+                ? "Category: "
                 : "Token Set: "}
               <strong>{tag.label}</strong>
               {tagTemp !== 0 && (
@@ -238,7 +242,7 @@ export function FeedFilterBar({
       })}
 
       {/* Unread Only filter pill */}
-      {unreadOnly && (
+      {!isCategoriesMode && unreadOnly && (
         <span className="filter-pill-btn pill-primary pill-dynamic pill-unread-indicator">
           <span className="pill-tag-label">
             📬 <strong>Unread Only</strong>
@@ -259,7 +263,7 @@ export function FeedFilterBar({
       )}
 
       {/* Muted Topic Pills */}
-      {mutedTagKeys.map((mutedKey) => (
+      {!isCategoriesMode && mutedTagKeys.map((mutedKey) => (
         <span
           key={`muted-${mutedKey}`}
           className="filter-pill-btn pill-muted"
@@ -283,8 +287,8 @@ export function FeedFilterBar({
         </span>
       ))}
 
-      {/* Search Input */}
-      {typeof onSearchChange === "function" && (
+      {/* Search Input (hidden on Categories page) */}
+      {!isCategoriesMode && typeof onSearchChange === "function" && (
         <div className="feed-search-input-wrapper">
           <span className="feed-search-icon" aria-hidden="true">
             🔍
@@ -311,8 +315,8 @@ export function FeedFilterBar({
         </div>
       )}
 
-      {/* Explicit "Clear all" CTA */}
-      {hasAnyFiltersActive && (
+      {/* Explicit "Clear all" CTA (hidden on Categories page) */}
+      {!isCategoriesMode && hasAnyFiltersActive && (
         <button
           type="button"
           className="clear-all-unified-btn"

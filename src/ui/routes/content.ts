@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { CONFIG } from "../../config";
+import { getArticleClassifierPaths, syncClassifierIncremental } from "../../agent/hierarchical_classifier";
 import {
   db,
   getSetting,
@@ -425,6 +426,7 @@ contentRouter.get("/:id", (req: Request, res: Response) => {
       activeBotRequest,
       last_prompt: row.last_prompt || null,
       last_response: row.last_response || null,
+      classifierPaths: getArticleClassifierPaths(id),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -457,6 +459,7 @@ contentRouter.delete("/:id", (req: Request, res: Response) => {
       return;
     }
 
+    void syncClassifierIncremental().catch(() => {});
     res.json({ deleted: true, id });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

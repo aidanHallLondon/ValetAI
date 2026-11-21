@@ -1,7 +1,8 @@
 import express from "express";
 import path from "node:path";
 import fs from "node:fs";
-import { db } from "../db";
+import { db, getSetting } from "../db";
+import { syncClassifierIncremental } from "../agent/hierarchical_classifier";
 import { contentRouter } from "./routes/content";
 import { sourcesRouter, triggerGathererRestart } from "./routes/sources";
 import { storiesRouter } from "./routes/stories";
@@ -14,6 +15,7 @@ import {
 import { systemRouter } from "./routes/system";
 import { aiRouter, fetchServerModelMetadata } from "./routes/ai";
 import { libraryRouter } from "./routes/library";
+import { classifierRouter } from "./routes/classifier";
 
 // Re-export common utilities for backward compatibility
 export {
@@ -73,6 +75,7 @@ app.use("/api/stories", storiesRouter);
 app.use("/api/taxonomy", taxonomyRouter);
 app.use("/api/telemetry", telemetryRouter);
 app.use("/api/library", libraryRouter);
+app.use("/api/classifier", classifierRouter);
 app.get("/api/agent/versions", (_req, res) => {
   try {
     const { getActivePromptVersions } = require("../agent/prompt_versioning");
@@ -121,6 +124,14 @@ export async function startUiServer(
   return new Promise<ReturnType<typeof app.listen>>((resolve) => {
     const server = app.listen(port, () => {
       console.log(`[UI Server] Valet UI & API listening at http://localhost:${port}`);
+      if (process.env.NODE_ENV !== "test") {
+        void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => {});
+        setInterval(() => {
+          if (!getSetting<boolean>("backgroundProcessingPaused", false)) {
+            void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => {});
+          }
+        }, 20_000);
+      }
       resolve(server);
     });
   });

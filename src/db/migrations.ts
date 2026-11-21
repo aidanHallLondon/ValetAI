@@ -229,6 +229,45 @@ export const MIGRATIONS: Migration[] = [
       }
     },
   },
+  {
+    id: "008_source_tags_and_locale",
+    name: "Add tags_json and locale columns to sources table",
+    up: (db) => {
+      const cols = db.prepare("PRAGMA table_info(sources)").all() as Array<{ name: string }>;
+      const colNames = new Set(cols.map((c) => c.name));
+      if (!colNames.has("tags_json")) {
+        db.exec("ALTER TABLE sources ADD COLUMN tags_json TEXT NOT NULL DEFAULT '[]';");
+      }
+      if (!colNames.has("locale")) {
+        db.exec("ALTER TABLE sources ADD COLUMN locale TEXT;");
+      }
+    },
+  },
+  {
+    id: "009_hierarchical_classifier_persistence",
+    name: "Persist hierarchical classifier tree, centroids, and article paths",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS classifier_snapshot (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          status TEXT NOT NULL DEFAULT 'idle',
+          params_json TEXT NOT NULL,
+          tree_json TEXT NOT NULL,
+          stats_json TEXT NOT NULL,
+          uncategorized_json TEXT NOT NULL DEFAULT '[]',
+          logs_json TEXT NOT NULL DEFAULT '[]',
+          centroids_json TEXT NOT NULL DEFAULT '{}',
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE TABLE IF NOT EXISTS classifier_article_paths (
+          content_id INTEGER PRIMARY KEY REFERENCES content(id) ON DELETE CASCADE,
+          paths_json TEXT NOT NULL DEFAULT '[]',
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+      `);
+    },
+  },
 ];
 
 /**

@@ -28,8 +28,8 @@ export interface ReaderHeaderToolbarProps {
 }
 
 export interface AppHeaderProps {
-  view: "feed" | "command" | "reader";
-  onViewChange: (view: "feed" | "command") => void;
+  view: "feed" | "categories" | "command" | "reader";
+  onViewChange: (view: "feed" | "categories" | "command") => void;
   isSettingsDrawerOpen?: boolean;
   onToggleDrawer?: () => void;
   onOpenTokenModal?: () => void;
@@ -131,6 +131,32 @@ export function AppHeader({
               <path d="M10 6h8v4h-8V6Z" />
             </svg>
             <span className="switcher-label">Feed</span>
+          </button>
+          <button
+            type="button"
+            className={view === "categories" ? "switcher-btn active" : "switcher-btn"}
+            onClick={() => onViewChange("categories")}
+            aria-pressed={view === "categories"}
+            title="Categories"
+          >
+            <svg
+              className="switcher-svg-icon"
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M6 3v12" />
+              <circle cx="18" cy="6" r="3" />
+              <circle cx="6" cy="18" r="3" />
+              <path d="M18 9a9 9 0 0 1-9 9" />
+            </svg>
+            <span className="switcher-label">Categories</span>
           </button>
           <button
             type="button"

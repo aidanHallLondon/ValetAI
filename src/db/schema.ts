@@ -41,6 +41,16 @@ export const ProcessedAnalysisSchema = z.object({
 export type ProcessedAnalysis = z.infer<typeof ProcessedAnalysisSchema>;
 
 /**
+ * Defines a persisted source tag entry (auto-inferred by bot or manually added).
+ */
+export const SourceTagEntrySchema = z.object({
+  tag: z.string().trim().min(1).max(40),
+  origin: z.enum(["auto", "manual"]),
+  isLocale: z.boolean().optional(),
+});
+export type SourceTagEntry = z.infer<typeof SourceTagEntrySchema>;
+
+/**
  * Defines the database row structure for the sources table.
  */
 export const SourceRecordSchema = z.object({
@@ -51,6 +61,8 @@ export const SourceRecordSchema = z.object({
   enabled: z.union([z.boolean(), z.number().int()]).transform((val) => Boolean(val)),
   description: z.string().nullable().optional(),
   site_url: z.string().nullable().optional(),
+  tags_json: z.string().nullable().optional(),
+  locale: z.string().nullable().optional(),
   last_fetch_count: z.number().int().default(0).optional(),
   fetch_error_count: z.number().int().default(0).optional(),
   last_fetch_latency_ms: z.number().int().nullable().optional(),

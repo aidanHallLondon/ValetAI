@@ -26,6 +26,11 @@ const AiSection = React.lazy(() =>
 const AlgorithmSection = React.lazy(() =>
   import("../AlgorithmSection").then((m) => ({ default: m.AlgorithmSection }))
 );
+const HierarchicalClassifierPage = React.lazy(() =>
+  import("../classifier/HierarchicalClassifierPage").then((m) => ({
+    default: m.HierarchicalClassifierPage,
+  }))
+);
 
 function SectionLoadingFallback() {
   return (
@@ -84,7 +89,72 @@ export function CommandCenter({
   const activeTab = propActiveTab ?? internalActiveTab;
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(initialTagFilter);
   const [libraryAction, setLibraryAction] = useState<"recluster" | "recurate" | "reread" | null>(null);
-  const [storybookKey, setStorybookKey] = useState(0);
+  const [classifierCount, setClassifierCount] = useState<number>(0);
+
+  useEffect(() => {
+    const countActiveClasses = (nodes: Array<{ subtreeUniqueArticleCount?: number; children?: any[] }>): number => {
+      let count = 0;
+      for (const n of nodes) {
+        if ((n.subtreeUniqueArticleCount || 0) > 0) count += 1;
+        if (Array.isArray(n.children)) count += countActiveClasses(n.children);
+      }
+      return count;
+    };
+
+    const loadClassifierCount = async () => {
+      try {
+        const res = await fetch("/api/classifier/state");
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data?.tree)) {
+          setClassifierCount(countActiveClasses(data.tree));
+        }
+      } catch {}
+    };
+
+    loadClassifierCount();
+    const handleUpdated = (e: Event) => {
+      const custom = e as CustomEvent<{ tree?: Array<{ subtreeUniqueArticleCount?: number; children?: any[] }> }>;
+      if (Array.isArray(custom.detail?.tree)) {
+        setClassifierCount(countActiveClasses(custom.detail.tree));
+      } else {
+        loadClassifierCount();
+      }
+    };
+    window.addEventListener("valet-classifier-updated", handleUpdated);
+    return () => window.removeEventListener("valet-classifier-updated", handleUpdated);
+  }, []);
+  const [appTheme, setAppTheme] = useState<string>(() =>
+    typeof document !== "undefined"
+      ? document.documentElement.getAttribute("data-theme") || "dark"
+      : "dark"
+  );
+  const [appFontSize, setAppFontSize] = useState<string>(() => {
+    if (typeof document === "undefined") return "standard";
+    const attr = document.documentElement.getAttribute("data-font-size") || "normal";
+    return attr === "normal" ? "standard" : attr;
+  });
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const syncPrefs = () => {
+      const t = document.documentElement.getAttribute("data-theme") || "dark";
+      const f = document.documentElement.getAttribute("data-font-size") || "normal";
+      setAppTheme(t === "light" ? "light" : "dark");
+      setAppFontSize(f === "normal" ? "standard" : f);
+    };
+    syncPrefs();
+    const observer = new MutationObserver(syncPrefs);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme", "data-font-size"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  const storybookUrl = `/storybook/index.html?globals=theme:${encodeURIComponent(
+    appTheme
+  )};fontSize:${encodeURIComponent(appFontSize)}`;
   // Drawer state: shown on Settings pages unless it does not fit (< 1024px) or user closes it
   const [isDrawerOpen, setIsDrawerOpen] = useState(() => {
     if (typeof window !== "undefined") {
@@ -197,6 +267,7 @@ export function CommandCenter({
         activeTab={activeTab}
         onSelectTab={selectTab}
         sourcesCount={sources.length}
+        classifierCount={classifierCount}
         itemsCount={items.length}
         queuedCount={queuedCount}
         isAiOnline={Boolean(telemetry?.ai?.online)}
@@ -216,6 +287,14 @@ export function CommandCenter({
               onRefreshSources={onRefreshSources}
               onTriggerRestart={onTriggerGatherer}
               onNavigateToDb={() => selectTab("db")}
+            />
+          )}
+          {activeTab === "classifier" && (
+            <HierarchicalClassifierPage
+              items={items}
+              preferences={preferences}
+              onUpdatePreferences={onUpdatePreferences}
+              onSelectItem={onSelectItem || (() => {})}
             />
           )}
           {(activeTab === "algorithm" || activeTab === "tags") && (
@@ -273,68 +352,35 @@ export function CommandCenter({
           )}
           {activeTab === "storybook" && (
             <div className="storybook-panel-container">
-              <div className="admin-card" style={{ marginBottom: "var(--primitive-space-4)" }}>
-                <div
-                  className="card-title-row"
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    gap: "var(--primitive-space-3)",
-                  }}
-                >
-                  <div>
-                    <h4 style={{ margin: 0 }}>Storybook Component Library</h4>
-                    <p className="muted" style={{ margin: "4px 0 0" }}>
-                      Isolated workbench for Valet design tokens, normalized primitives, and agent avatars.
-                    </p>
-                  </div>
-                  <div style={{ display: "flex", gap: "var(--primitive-space-2)" }}>
-                    <button
-                      type="button"
-                      className="secondary-btn"
-                      onClick={() => setStorybookKey((k) => k + 1)}
-                      title="Reload Storybook iframe"
-                    >
-                      Reload Preview ↻
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-btn"
-                      onClick={() => window.open("/storybook/index.html", "_blank")}
-                      title="Open Storybook in a new browser window"
-                    >
-                      Open in New Window ↗
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div
-                className="admin-card"
-                style={{
-                  padding: 0,
-                  overflow: "hidden",
-                  height: "calc(100vh - 230px)",
-                  minHeight: "600px",
-                  display: "flex",
-                  flexDirection: "column",
-                }}
+              <iframe
+                src={storybookUrl}
+                title="Valet Storybook"
+                className="storybook-iframe-fill"
+              />
+              <a
+                href={storybookUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="storybook-open-fab"
+                title="Open Storybook in a new window"
+                aria-label="Open Storybook in a new window"
               >
-                <iframe
-                  key={storybookKey}
-                  src="/storybook/index.html"
-                  title="Valet Storybook"
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    border: "none",
-                    background: "var(--surface-background)",
-                    flex: 1,
-                  }}
-                />
-              </div>
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <polyline points="15 3 21 3 21 9" />
+                  <line x1="10" y1="14" x2="21" y2="3" />
+                </svg>
+              </a>
             </div>
           )}
         </Suspense>

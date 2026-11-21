@@ -21,8 +21,14 @@ const CommandCenter = React.lazy(() =>
   import("./components/layouts/CommandCenter").then((m) => ({ default: m.CommandCenter }))
 );
 
+const CategoriesView = React.lazy(() =>
+  import("./components/categories/CategoriesView").then((m) => ({
+    default: m.CategoriesView,
+  }))
+);
+
 export function App() {
-  const [view, setView] = useState<"feed" | "command">("feed");
+  const [view, setView] = useState<"feed" | "categories" | "command">("feed");
   const [items, setItems] = useState<HydratedContentRecord[]>([]);
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [telemetry, setTelemetry] = useState<any>(null);
@@ -35,6 +41,7 @@ export function App() {
     value: string;
     tokens?: string[];
     unreadOnly?: boolean;
+    additive?: boolean;
   } | null>(null);
   const [isTokenModalOpen, setIsTokenModalOpen] = useState<boolean>(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTab>("gatherer");
@@ -387,6 +394,36 @@ export function App() {
             initialTagFilter={externalFeedTag}
             onRefreshItems={fetchItems}
           />
+        ) : view === "categories" ? (
+          <Suspense
+            fallback={
+              <div className="view-loading-fallback">
+                <span className="disc-spinner" />
+                <span>Loading Categories…</span>
+              </div>
+            }
+          >
+            <CategoriesView
+              items={items}
+              preferences={preferences}
+              onUpdatePreferences={handleUpdatePreferences}
+              onSelectItem={handleSelectItem}
+              onMarkRead={handleMarkRead}
+              activeMode={feedMode}
+              onChangeMode={setFeedMode}
+              onOpenSettings={() => setView("command")}
+              onOpenClassifierSettings={() => {
+                setSettingsTab("classifier");
+                setView("command");
+              }}
+              onNavigateToFeedFilter={(type, value, additive) => {
+                setFeedMode("all");
+                setExternalFeedTag({ type, value, additive });
+                setView("feed");
+              }}
+              onRefreshItems={fetchItems}
+            />
+          </Suspense>
         ) : (
           <Suspense
             fallback={

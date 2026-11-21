@@ -195,6 +195,9 @@ export function GathererSection({
   // Per-source refreshing state
   const [refreshingId, setRefreshingId] = useState<number | null>(null);
   const [globalHarvesting, setGlobalHarvesting] = useState(false);
+  const [retaggingAll, setRetaggingAll] = useState(false);
+  const [retagProgress, setRetagProgress] = useState<{ current: number; total: number } | null>(null);
+  const [retaggingIds, setRetaggingIds] = useState<Set<number>>(new Set());
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isImportingOpml, setIsImportingOpml] = useState(false);
@@ -595,6 +598,93 @@ export function GathererSection({
     }
   };
 
+  const handleRetagAll = async () => {
+    const idsToTag = orderedSourceIds.length > 0 ? orderedSourceIds : sources.map((s) => s.id);
+    if (idsToTag.length === 0) return;
+
+    setRetaggingAll(true);
+    setRetagProgress({ current: 0, total: idsToTag.length });
+    let successCount = 0;
+
+    try {
+      for (let i = 0; i < idsToTag.length; i++) {
+        const id = idsToTag[i];
+        setRetagProgress({ current: i + 1, total: idsToTag.length });
+        setRetaggingIds(new Set([id]));
+        try {
+          const res = await fetch(`/api/sources/${id}/retag`, { method: "POST" });
+          if (res.ok) {
+            successCount += 1;
+            await onRefreshSources();
+          }
+        } catch {
+          // Continue tagging remaining sources
+        }
+      }
+      toast.success(`Retagged ${successCount}/${idsToTag.length} sources`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Retag all failed");
+    } finally {
+      setRetaggingIds(new Set());
+      setRetagProgress(null);
+      setRetaggingAll(false);
+    }
+  };
+
+  const handleRetagSource = async (id: number) => {
+    setRetaggingIds((prev) => new Set(prev).add(id));
+    try {
+      const res = await fetch(`/api/sources/${id}/retag`, { method: "POST" });
+      if (!res.ok) throw new Error("Failed to retag source");
+      toast.success("Source retagged (manual tags preserved)");
+      await onRefreshSources();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Retag failed");
+    } finally {
+      setRetaggingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    }
+  };
+
+  const handleAddSourceTag = async (id: number, tag: string) => {
+    try {
+      const res = await fetch(`/api/sources/${id}/tags`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tag }),
+      });
+      if (!res.ok) throw new Error("Failed to add tag");
+      await onRefreshSources();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Add tag failed");
+    }
+  };
+
+  const handleRemoveSourceTag = async (id: number, tag: string) => {
+    try {
+      const res = await fetch(`/api/sources/${id}/tags/${encodeURIComponent(tag)}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to remove tag");
+      await onRefreshSources();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Remove tag failed");
+    }
+  };
+
+  const handleUnpauseAll = async () => {
+    const paused = sources.filter((s) => !s.enabled);
+    if (paused.length === 0) return;
+    for (const s of paused) {
+      await fetch(`/api/sources/${s.id}/toggle`, { method: "PATCH" });
+    }
+    toast.success(`Unpaused ${paused.length} ${paused.length === 1 ? "source" : "sources"}`);
+    await onRefreshSources();
+  };
+
   const handleToggle = async (id: number) => {
     await fetch(`/api/sources/${id}/toggle`, { method: "PATCH" });
     await onRefreshSources();
@@ -618,7 +708,7 @@ export function GathererSection({
             Managed feeds and web content for automatic ingestion • PM2 Schedule: <code>*/15 * * * *</code> (Runs strictly every 15 minutes and exits cleanly)
           </p>
         </div>
-        <div className="sources-header-actions">
+        <div className="sources-header-actions-stack">
           {/* Hidden OPML file input */}
           <input
             type="file"
@@ -628,81 +718,180 @@ export function GathererSection({
             onChange={handleImportOpmlFile}
           />
 
-          {/* Export OPML Button */}
-          <button
-            type="button"
-            className="secondary-btn icon-header-btn"
-            onClick={handleExportOpml}
-            title="Export all feeds as OPML XML"
-            aria-label="Export OPML"
-          >
-            <span aria-hidden="true">📤</span>
-            <span style={{ fontSize: "var(--font-size-caption)", marginLeft: "4px" }}>OPML</span>
-          </button>
-
-          {/* Import OPML Button */}
-          <button
-            type="button"
-            className="secondary-btn icon-header-btn"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={isImportingOpml}
-            title="Import feeds from an OPML XML file"
-            aria-label="Import OPML"
-          >
-            <span aria-hidden="true">{isImportingOpml ? "⏳" : "📥"}</span>
-            <span style={{ fontSize: "var(--font-size-caption)", marginLeft: "4px" }}>
-              {isImportingOpml ? "..." : "Import"}
-            </span>
-          </button>
-
-          {/* Global Refresh Button with unified secondary shape */}
-          <button
-            type="button"
-            className="secondary-btn icon-header-btn"
-            onClick={handleTriggerGlobalHarvest}
-            disabled={globalHarvesting}
-            title="Run full PM2 harvest"
-            aria-label="Refresh All Sources"
-          >
-            <svg
-              className={`svg-icon-sm ${globalHarvesting ? "spin-icon" : ""}`}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          {/* Row 1: Primary Actions in consistent order: Retag / Reload / Add */}
+          <div className="sources-header-actions">
+            <button
+              type="button"
+              className={`secondary-btn icon-header-btn ${retaggingAll ? "is-busy" : ""}`}
+              onClick={handleRetagAll}
+              disabled={retaggingAll || sources.length === 0}
+              title={
+                retaggingAll && retagProgress
+                  ? `Retagging ${retagProgress.current}/${retagProgress.total} sources…`
+                  : "Retag all sources using Source Bot (preserves manual tags)"
+              }
+              aria-label="Retag All Sources"
             >
-              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-              <path d="M3 3v5h5" />
-              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-              <path d="M16 21h5v-5" />
-            </svg>
-          </button>
+              {retaggingAll ? (
+                <svg
+                  className="svg-icon-sm spin-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  aria-hidden="true"
+                >
+                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
+                </svg>
+              ) : (
+                <svg
+                  className="svg-icon-sm"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
+                  <line x1="7" y1="7" x2="7.01" y2="7" />
+                </svg>
+              )}
+            </button>
 
-          {/* Accessible Add Button matching button shape */}
-          <button
-            type="button"
-            className="primary-btn header-add-btn"
-            onClick={() => setIsAddModalOpen(true)}
-            aria-label="Add new source"
-          >
-            <svg
-              className="svg-icon-sm"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+            <button
+              type="button"
+              className="secondary-btn icon-header-btn"
+              onClick={handleTriggerGlobalHarvest}
+              disabled={globalHarvesting}
+              title="Run full PM2 harvest"
+              aria-label="Refresh All Sources"
             >
-              <line x1="12" y1="5" x2="12" y2="19" />
-              <line x1="5" y1="12" x2="19" y2="12" />
-            </svg>
-            <span>Add</span>
-          </button>
+              <svg
+                className={`svg-icon-sm ${globalHarvesting ? "spin-icon" : ""}`}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 21h5v-5" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              className="secondary-btn icon-header-btn"
+              onClick={handleUnpauseAll}
+              disabled={!sources.some((s) => !s.enabled)}
+              title={
+                sources.some((s) => !s.enabled)
+                  ? "Unpause all paused sources"
+                  : "No paused sources"
+              }
+              aria-label="Unpause All Sources"
+            >
+              <svg
+                className="svg-icon-sm"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="6" y="4" width="4" height="16" />
+                <rect x="14" y="4" width="4" height="16" />
+              </svg>
+            </button>
+
+            <button
+              type="button"
+              className="primary-btn header-add-btn"
+              onClick={() => setIsAddModalOpen(true)}
+              aria-label="Add new source"
+            >
+              <svg
+                className="svg-icon-sm"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+              <span>Add</span>
+            </button>
+          </div>
+
+          {/* Row 2: Clean OPML Export & Import */}
+          <div className="sources-header-opml-row">
+            {retaggingAll && retagProgress && (
+              <span className="sources-retag-progress-text">
+                Retagging {retagProgress.current}/{retagProgress.total}…
+              </span>
+            )}
+            <button
+              type="button"
+              className="secondary-btn header-opml-btn"
+              onClick={handleExportOpml}
+              title="Export all feeds as OPML XML"
+              aria-label="Export OPML"
+            >
+              <svg
+                className="svg-icon-xs"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <span>Export OPML</span>
+            </button>
+
+            <button
+              type="button"
+              className="secondary-btn header-opml-btn"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isImportingOpml}
+              title="Import feeds from an OPML XML file"
+              aria-label="Import OPML"
+            >
+              <svg
+                className="svg-icon-xs"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span>{isImportingOpml ? "Importing…" : "Import OPML"}</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -774,6 +963,10 @@ export function GathererSection({
                   onVoteDown={handleVoteDown}
                   onRefresh={handleRefreshSingleSource}
                   isRefreshing={refreshingId === src.id}
+                  onRetag={handleRetagSource}
+                  isRetagging={retaggingIds.has(src.id)}
+                  onAddTag={handleAddSourceTag}
+                  onRemoveTag={handleRemoveSourceTag}
                   onToggle={handleToggle}
                   onDelete={handleDelete}
                   onNavigateToFeedWithTag={onNavigateToFeedWithTag}

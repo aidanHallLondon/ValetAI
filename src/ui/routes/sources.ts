@@ -1,5 +1,6 @@
 import { Router, Request, Response } from "express";
 import { exec } from "node:child_process";
+import { z } from "zod";
 import { CONFIG } from "../../config";
 import {
   db,
@@ -7,6 +8,13 @@ import {
   parseSourceRecord,
   getSetting,
 } from "../../db";
+import {
+  tagSingleSource,
+  tagAllSources,
+  addManualSourceTag,
+  removeSourceTag,
+} from "../../agent/source_tagger";
+import { syncClassifierIncremental } from "../../agent/hierarchical_classifier";
 
 export const sourcesRouter = Router();
 
@@ -377,6 +385,11 @@ sourcesRouter.post("/", async (req: Request, res: Response) => {
       });
 
     const source = parseSourceRecord(insertedRow);
+    // Automatically tag newly added source in the background
+    void tagSingleSource(source.id).catch((err) =>
+      console.warn(`[Source Tagger] Auto-tag failed for source #${source.id}:`, err)
+    );
+    void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => {});
     const pm2Result = await triggerGathererRestart();
 
     res.status(201).json({
@@ -392,6 +405,88 @@ sourcesRouter.post("/", async (req: Request, res: Response) => {
           ? "A data source with this URL already exists."
           : message,
     });
+  }
+});
+
+const ManualTagSchema = z.object({
+  tag: z.string().trim().min(1).max(40),
+});
+
+/**
+ * POST /api/sources/retag-all
+ * Retags all sources via the Source Tagger bot while preserving sticky manual tags.
+ */
+sourcesRouter.post("/retag-all", async (_req: Request, res: Response) => {
+  try {
+    const result = await tagAllSources();
+    res.json(result);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * POST /api/sources/:id/retag
+ * Retags a single source while preserving sticky manual tags.
+ */
+sourcesRouter.post("/:id/retag", async (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid source ID" });
+    return;
+  }
+  try {
+    const tags = await tagSingleSource(id);
+    const updated = db.prepare("SELECT * FROM sources WHERE id = ?").get(id);
+    res.json({ tags, source: updated ? parseSourceRecord(updated) : null });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * POST /api/sources/:id/tags
+ * Adds a sticky manual tag to a source.
+ */
+sourcesRouter.post("/:id/tags", (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: "Invalid source ID" });
+    return;
+  }
+  const parsed = ManualTagSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+  try {
+    const tags = addManualSourceTag(id, parsed.data.tag);
+    res.json({ tags });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * DELETE /api/sources/:id/tags/:tag
+ * Removes a tag from a source.
+ */
+sourcesRouter.delete("/:id/tags/:tag", (req: Request, res: Response) => {
+  const id = Number(req.params.id);
+  const tag = decodeURIComponent(String(req.params.tag || ""));
+  if (!Number.isInteger(id) || id <= 0 || !tag.trim()) {
+    res.status(400).json({ error: "Invalid source ID or tag" });
+    return;
+  }
+  try {
+    const tags = removeSourceTag(id, tag);
+    res.json({ tags });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
   }
 });
 
@@ -591,6 +686,7 @@ sourcesRouter.delete("/:id", (req: Request, res: Response) => {
     return;
   }
 
+  void syncClassifierIncremental().catch(() => {});
   res.json({ deleted: true, id });
 });
 
@@ -782,6 +878,7 @@ sourcesRouter.post("/opml/import", async (req: Request, res: Response) => {
     // If new feeds were added, trigger Gatherer restart
     if (importedCount > 0) {
       void triggerGathererRestart();
+      void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => {});
     }
 
     res.json({

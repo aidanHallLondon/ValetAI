@@ -1,6 +1,7 @@
 export type SettingsTab =
   | "about-me"
   | "gatherer"
+  | "classifier"
   | "algorithm"
   | "tags"
   | "db"
@@ -31,6 +32,8 @@ export function getSettingsBreadcrumb(tab: SettingsTab): SettingsBreadcrumb {
       return { section: "Profile", title: "About me" };
     case "gatherer":
       return { section: "Data", title: "Sources" };
+    case "classifier":
+      return { section: "Scoring", title: "Classifier" };
     case "algorithm":
     case "tags":
       return { section: "Scoring", title: "Algorithm" };

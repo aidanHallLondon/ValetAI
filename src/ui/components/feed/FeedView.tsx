@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import type { HydratedContentRecord } from "../../../db/schema";
-import { FeedCard } from "./FeedCard";
+import type {
+  ClassifierNode,
+  ClassifierPublicState,
+} from "../../../agent/hierarchical_classifier";
+import { FeedCard, type FeedCardExtraTag } from "./FeedCard";
 import { LayoutSwitcher, FeedLayoutMode } from "../common/LayoutSwitcher";
 import { FeedFilterBar } from "./FeedFilterBar";
 import {
@@ -21,7 +25,7 @@ import {
 
 export interface DynamicFilterTag {
   id: string;
-  type: "source" | "entity" | "tokenset";
+  type: "source" | "entity" | "tokenset" | "category";
   value: string;
   label: string;
   tokens?: string[];
@@ -66,7 +70,31 @@ interface FeedViewProps {
     value: string;
     tokens?: string[];
     unreadOnly?: boolean;
+    additive?: boolean;
   } | null;
+  classifierState?: ClassifierPublicState | null;
+  activeCategoryIds?: string[];
+  onCategoryTagClick?: (nodeId: string, label: string, event?: React.MouseEvent) => void;
+  isCategoriesMode?: boolean;
+  onNavigateToFeedFilter?: (
+    type: "source" | "entity" | "category",
+    value: string,
+    additive: boolean
+  ) => void;
+}
+
+function findClassifierNodeAncestry(
+  nodes: ClassifierNode[],
+  targetId: string,
+  ancestors: ClassifierNode[] = []
+): ClassifierNode[] | null {
+  for (const n of nodes) {
+    const chain = [...ancestors, n];
+    if (n.id === targetId) return chain;
+    const found = findClassifierNodeAncestry(n.children, targetId, chain);
+    if (found) return found;
+  }
+  return null;
 }
 
 export function FeedView({
@@ -80,7 +108,40 @@ export function FeedView({
   onChangeMode,
   onOpenSettings,
   initialTagFilter = null,
+  classifierState: propClassifierState,
+  activeCategoryIds = [],
+  onCategoryTagClick,
+  isCategoriesMode = false,
+  onNavigateToFeedFilter,
 }: FeedViewProps) {
+  const [internalClassifierState, setInternalClassifierState] =
+    useState<ClassifierPublicState | null>(null);
+
+  useEffect(() => {
+    if (propClassifierState !== undefined) return;
+    let active = true;
+    const loadState = async () => {
+      try {
+        const res = await fetch("/api/classifier/state");
+        if (!res.ok) return;
+        const data = (await res.json()) as ClassifierPublicState;
+        if (active) setInternalClassifierState(data);
+      } catch {}
+    };
+    loadState();
+    const handleUpdated = (e: Event) => {
+      const custom = e as CustomEvent<ClassifierPublicState>;
+      if (custom.detail) setInternalClassifierState(custom.detail);
+      else loadState();
+    };
+    window.addEventListener("valet-classifier-updated", handleUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("valet-classifier-updated", handleUpdated);
+    };
+  }, [propClassifierState]);
+
+  const effectiveClassifierState = propClassifierState ?? internalClassifierState;
   const [portalTarget, setPortalTarget] = useState<HTMLElement | null>(() => {
     if (typeof document !== "undefined") {
       return document.getElementById("header-feed-toolbar-portal");
@@ -231,50 +292,150 @@ export function FeedView({
     [preferences, onUpdatePreferences, showToast]
   );
 
-  // Tag click handlers from cards: Injects into single unified filter bar
-  const handleFilterBySource = useCallback((sourceName: string) => {
-    setDynamicTags((prev) => {
-      const exists = prev.some(
-        (t) => t.type === "source" && t.value.toLowerCase() === sourceName.toLowerCase()
-      );
-      if (exists) {
-        return prev.filter(
-          (t) => !(t.type === "source" && t.value.toLowerCase() === sourceName.toLowerCase())
-        );
+  // Tag click handlers from cards:
+  // On Categories page, navigate to Feed and set/add the filter instead of filtering in-place.
+  const handleFilterBySource = useCallback(
+    (sourceName: string, event?: React.MouseEvent, forceAdditive?: boolean) => {
+      const additive =
+        forceAdditive ?? Boolean(event?.shiftKey || event?.ctrlKey || event?.metaKey);
+      if (isCategoriesMode && onNavigateToFeedFilter) {
+        onNavigateToFeedFilter("source", sourceName, additive);
+        return;
       }
-      return [
-        ...prev,
-        {
-          id: `source-${sourceName}`,
-          type: "source",
-          value: sourceName,
-          label: sourceName,
-        },
-      ];
-    });
-  }, []);
+      setDynamicTags((prev) => {
+        const lower = sourceName.toLowerCase();
+        const sameType = prev.filter((t) => t.type === "source");
+        const otherType = prev.filter((t) => t.type !== "source");
+        const exists = sameType.some((t) => t.value.toLowerCase() === lower);
 
-  const handleFilterByEntity = useCallback((entity: string) => {
-    setDynamicTags((prev) => {
-      const exists = prev.some(
-        (t) => t.type === "entity" && t.value.toLowerCase() === entity.toLowerCase()
-      );
-      if (exists) {
-        return prev.filter(
-          (t) => !(t.type === "entity" && t.value.toLowerCase() === entity.toLowerCase())
-        );
+        if (additive) {
+          if (exists) {
+            return prev.filter(
+              (t) => !(t.type === "source" && t.value.toLowerCase() === lower)
+            );
+          }
+          return [
+            ...prev,
+            {
+              id: `source-${sourceName}`,
+              type: "source",
+              value: sourceName,
+              label: sourceName,
+            },
+          ];
+        }
+
+        if (exists && sameType.length === 1) {
+          return otherType;
+        }
+        return [
+          ...otherType,
+          {
+            id: `source-${sourceName}`,
+            type: "source",
+            value: sourceName,
+            label: sourceName,
+          },
+        ];
+      });
+    },
+    [isCategoriesMode, onNavigateToFeedFilter]
+  );
+
+  const handleFilterByEntity = useCallback(
+    (entity: string, event?: React.MouseEvent, forceAdditive?: boolean) => {
+      const additive =
+        forceAdditive ?? Boolean(event?.shiftKey || event?.ctrlKey || event?.metaKey);
+      if (isCategoriesMode && onNavigateToFeedFilter) {
+        onNavigateToFeedFilter("entity", entity, additive);
+        return;
       }
-      return [
-        ...prev,
-        {
-          id: `entity-${entity}`,
-          type: "entity",
-          value: entity,
-          label: entity,
-        },
-      ];
-    });
-  }, []);
+      setDynamicTags((prev) => {
+        const lower = entity.toLowerCase();
+        const sameType = prev.filter((t) => t.type === "entity");
+        const otherType = prev.filter((t) => t.type !== "entity");
+        const exists = sameType.some((t) => t.value.toLowerCase() === lower);
+
+        if (additive) {
+          if (exists) {
+            return prev.filter(
+              (t) => !(t.type === "entity" && t.value.toLowerCase() === lower)
+            );
+          }
+          return [
+            ...prev,
+            {
+              id: `entity-${entity}`,
+              type: "entity",
+              value: entity,
+              label: entity,
+            },
+          ];
+        }
+
+        if (exists && sameType.length === 1) {
+          return otherType;
+        }
+        return [
+          ...otherType,
+          {
+            id: `entity-${entity}`,
+            type: "entity",
+            value: entity,
+            label: entity,
+          },
+        ];
+      });
+    },
+    [isCategoriesMode, onNavigateToFeedFilter]
+  );
+
+  const handleFilterByCategory = useCallback(
+    (categoryLabel: string, additive: boolean) => {
+      if (isCategoriesMode && onNavigateToFeedFilter) {
+        onNavigateToFeedFilter("category", categoryLabel, additive);
+        return;
+      }
+      const lower = categoryLabel.toLowerCase();
+      setDynamicTags((prev) => {
+        const catTags = prev.filter((t) => t.type === "category");
+        const nonCatTags = prev.filter((t) => t.type !== "category");
+        const exists = catTags.some((t) => t.value.toLowerCase() === lower);
+
+        if (additive) {
+          if (exists) {
+            return prev.filter(
+              (t) => !(t.type === "category" && t.value.toLowerCase() === lower)
+            );
+          }
+          return [
+            ...prev,
+            {
+              id: `category-${categoryLabel}`,
+              type: "category",
+              value: categoryLabel,
+              label: categoryLabel,
+            },
+          ];
+        }
+
+        // Normal tap: if this is already the sole active category filter, remove it; otherwise set it alone
+        if (exists && catTags.length === 1) {
+          return nonCatTags;
+        }
+        return [
+          ...nonCatTags,
+          {
+            id: `category-${categoryLabel}`,
+            type: "category",
+            value: categoryLabel,
+            label: categoryLabel,
+          },
+        ];
+      });
+    },
+    [isCategoriesMode, onNavigateToFeedFilter]
+  );
 
   const handleFilterByTokenSet = useCallback((tokens: string[], label?: string) => {
     const normTokens = tokens.map((t) => t.trim()).filter(Boolean);
@@ -301,23 +462,54 @@ export function FeedView({
   }, []);
 
   useEffect(() => {
-    if (initialTagFilter) {
-      if (initialTagFilter.type === "source") {
-        handleFilterBySource(initialTagFilter.value);
-      } else if (initialTagFilter.type === "entity") {
-        handleFilterByEntity(initialTagFilter.value);
-      } else if (initialTagFilter.type === "tokenset") {
-        handleFilterByTokenSet(
-          initialTagFilter.tokens || initialTagFilter.value.split("+"),
-          initialTagFilter.value
+    if (!initialTagFilter) return;
+    const additive = Boolean(initialTagFilter.additive);
+    const applyFilterTag = (newTag: DynamicFilterTag) => {
+      setDynamicTags((prev) => {
+        const lower = newTag.value.toLowerCase();
+        const exists = prev.some(
+          (t) => t.type === newTag.type && t.value.toLowerCase() === lower
         );
-      }
-      if (initialTagFilter.unreadOnly) {
-        setUnreadOnly(true);
-        setIncludeReadContent(false);
-      }
+        if (additive) {
+          return exists ? prev : [...prev, newTag];
+        }
+        const otherTypes = prev.filter((t) => t.type !== newTag.type);
+        return [...otherTypes, newTag];
+      });
+    };
+
+    if (initialTagFilter.type === "source") {
+      applyFilterTag({
+        id: `source-${initialTagFilter.value}`,
+        type: "source",
+        value: initialTagFilter.value,
+        label: initialTagFilter.value,
+      });
+    } else if (initialTagFilter.type === "entity") {
+      applyFilterTag({
+        id: `entity-${initialTagFilter.value}`,
+        type: "entity",
+        value: initialTagFilter.value,
+        label: initialTagFilter.value,
+      });
+    } else if (initialTagFilter.type === "category") {
+      applyFilterTag({
+        id: `category-${initialTagFilter.value}`,
+        type: "category",
+        value: initialTagFilter.value,
+        label: initialTagFilter.value,
+      });
+    } else if (initialTagFilter.type === "tokenset") {
+      handleFilterByTokenSet(
+        initialTagFilter.tokens || initialTagFilter.value.split("+"),
+        initialTagFilter.value
+      );
     }
-  }, [initialTagFilter, handleFilterBySource, handleFilterByEntity, handleFilterByTokenSet]);
+    if (initialTagFilter.unreadOnly) {
+      setUnreadOnly(true);
+      setIncludeReadContent(false);
+    }
+  }, [initialTagFilter, handleFilterByTokenSet]);
 
   const handleRemoveDynamicTag = (tagToRemove: DynamicFilterTag) => {
     setDynamicTags((prev) => prev.filter((t) => t.id !== tagToRemove.id));
@@ -583,6 +775,18 @@ export function FeedView({
         if (!matchesAnySet) return false;
       }
 
+      // 3b2. Dynamic Category filters from single unified bar
+      const activeCategoryFilters = dynamicTags
+        .filter((t) => t.type === "category")
+        .map((t) => t.value.toLowerCase());
+      if (activeCategoryFilters.length > 0) {
+        const paths = effectiveClassifierState?.assignments?.[item.id] || [];
+        const matchesCategory = paths.some((p) =>
+          p.pathLabels.some((lbl) => activeCategoryFilters.includes(lbl.toLowerCase()))
+        );
+        if (!matchesCategory) return false;
+      }
+
       // 3c. Keyword Search Query Filter
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -736,6 +940,7 @@ export function FeedView({
           const { nextPrefs } = recordVectorVote(preferences, tokens, dir);
           onUpdatePreferences(nextPrefs);
         }}
+        isCategoriesMode={isCategoriesMode}
       />
     </section>
   );
@@ -783,6 +988,82 @@ export function FeedView({
               return null;
             }
 
+            const activeCategoryTagSet = new Set(
+              dynamicTags
+                .filter((t) => t.type === "category")
+                .map((t) => t.value.toLowerCase())
+            );
+            const activeCategoryIdSet = new Set(activeCategoryIds);
+
+            const extraTags: FeedCardExtraTag[] = [];
+            const paths = effectiveClassifierState?.assignments?.[item.id] || [];
+            if (paths.length > 0 && effectiveClassifierState) {
+              const splitMap = new Map<
+                string,
+                { label: string; nodeId: string; pathTooltip: string; score: number }
+              >();
+              for (const p of paths) {
+                const chain = findClassifierNodeAncestry(effectiveClassifierState.tree, p.nodeId);
+                if (chain && chain.length > 0) {
+                  chain.forEach((node, idx) => {
+                    const pathSoFar = chain
+                      .slice(0, idx + 1)
+                      .map((c) => c.label)
+                      .join(" › ");
+                    const existing = splitMap.get(node.id);
+                    if (!existing || p.score > existing.score) {
+                      splitMap.set(node.id, {
+                        label: node.label,
+                        nodeId: node.id,
+                        pathTooltip: `${pathSoFar} — ${Math.round(p.score * 100)}% (${p.score.toFixed(2)})`,
+                        score: p.score,
+                      });
+                    }
+                  });
+                } else {
+                  p.pathLabels.forEach((lbl, idx) => {
+                    const key = `lbl:${lbl.toLowerCase()}`;
+                    const pathSoFar = p.pathLabels.slice(0, idx + 1).join(" › ");
+                    const existing = splitMap.get(key);
+                    if (!existing || p.score > existing.score) {
+                      splitMap.set(key, {
+                        label: lbl,
+                        nodeId: p.nodeId,
+                        pathTooltip: `${pathSoFar} — ${Math.round(p.score * 100)}% (${p.score.toFixed(2)})`,
+                        score: p.score,
+                      });
+                    }
+                  });
+                }
+              }
+
+              for (const t of splitMap.values()) {
+                const isActive = onCategoryTagClick
+                  ? activeCategoryIdSet.has(t.nodeId)
+                  : activeCategoryTagSet.has(t.label.toLowerCase()) ||
+                    (isCategoriesMode && activeCategoryIdSet.has(t.nodeId));
+                extraTags.push({
+                  label: t.label,
+                  active: isActive,
+                  tooltip: isCategoriesMode
+                    ? `${t.pathTooltip} (click to filter feed; Shift/Ctrl+click to add/toggle)`
+                    : isActive
+                    ? `Active filter "${t.label}" — ${t.pathTooltip} (click to clear; Shift/Ctrl+click to toggle)`
+                    : `${t.pathTooltip} (click to filter feed; Shift/Ctrl+click to add/toggle)`,
+                  onClick: (e) => {
+                    if (onCategoryTagClick) {
+                      onCategoryTagClick(t.nodeId, t.label, e);
+                    } else {
+                      handleFilterByCategory(
+                        t.label,
+                        Boolean(e?.shiftKey || e?.ctrlKey || e?.metaKey)
+                      );
+                    }
+                  },
+                });
+              }
+            }
+
             return (
               <FeedCard
                 key={item.id}
@@ -790,6 +1071,7 @@ export function FeedView({
                 preferences={preferences}
                 scoreData={scoreData}
                 layoutMode={layoutMode}
+                extraTags={extraTags}
                 rating={
                   getArticleVote(preferences, item.id) === "up"
                     ? "hot"

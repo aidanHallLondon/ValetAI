@@ -763,3 +763,46 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Full-bleed Storybook Panel & Open-in-New-Window FAB */
+.storybook-panel-container {
+  position: relative;
+  width: 100%;
+  height: calc(100vh - 118px);
+  min-height: 600px;
+  border-radius: var(--primitive-radius-lg);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-background);
+}
+
+.storybook-iframe-fill {
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+  background: var(--surface-background);
+}
+
+.storybook-open-fab {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 40;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent-default);
+  color: var(--color-accent-text-on-btn);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  text-decoration: none;
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.storybook-open-fab:hover {
+  transform: translateY(-2px);
+  opacity: 0.94;
+}

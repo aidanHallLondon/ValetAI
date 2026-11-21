@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useRef, useCallback } from "react";
+import React, { useEffect, useState, useRef, useCallback, useMemo } from "react";
 import type { HydratedContentRecord, StoryChildArticle } from "../../../db/schema";
+import type { SoftPathAssignment } from "../../../agent/hierarchical_classifier";
 import { formatHumanAge, formatDateTime } from "../../utils/time";
 import { FeedCard } from "../feed/FeedCard";
 import { SourceBadge } from "../common/SourceBadge";
@@ -45,6 +46,7 @@ export function ReaderPage({
   } | null>(null);
   const [lastPrompt, setLastPrompt] = useState<string | null>(null);
   const [lastResponse, setLastResponse] = useState<string | null>(null);
+  const [classifierPaths, setClassifierPaths] = useState<SoftPathAssignment[]>([]);
   const [isRetrying, setIsRetrying] = useState(false);
 
   const fetchDetails = useCallback(async (id: number) => {
@@ -57,6 +59,7 @@ export function ReaderPage({
         setActiveBotRequest(data.activeBotRequest || null);
         setLastPrompt(data.last_prompt || data.item.last_prompt || null);
         setLastResponse(data.last_response || data.item.last_response || null);
+        setClassifierPaths(Array.isArray(data.classifierPaths) ? data.classifierPaths : []);
       }
     } catch { }
   }, []);
@@ -65,11 +68,32 @@ export function ReaderPage({
     if (!item) {
       setActiveItem(null);
       setActiveBotRequest(null);
+      setClassifierPaths([]);
       return;
     }
     setActiveItem(item);
+    setClassifierPaths([]);
     fetchDetails(item.id);
   }, [item?.id, fetchDetails]);
+
+  const hierarchicalTags = useMemo(() => {
+    const tagMap = new Map<string, { label: string; tooltip: string; score: number }>();
+    for (const p of classifierPaths) {
+      p.pathLabels.forEach((label, idx) => {
+        const key = label.toLowerCase();
+        const pathSoFar = p.pathLabels.slice(0, idx + 1).join(" › ");
+        const existing = tagMap.get(key);
+        if (!existing || p.score > existing.score) {
+          tagMap.set(key, {
+            label,
+            tooltip: `${pathSoFar} — ${Math.round(p.score * 100)}% confidence (${p.score.toFixed(2)})`,
+            score: p.score,
+          });
+        }
+      });
+    }
+    return Array.from(tagMap.values());
+  }, [classifierPaths]);
 
   // Polling while a bot is actively running
   useEffect(() => {
@@ -454,8 +478,22 @@ export function ReaderPage({
           </section>
         )}
 
-        {/* Reader Footer: Entities & Topics and Debug Timings moved here */}
+        {/* Reader Footer: Hierarchical Topics, Entities & Topics, and Debug Timings */}
         <footer className="reader-footer">
+          {/* Hierarchical Classifier Topics */}
+          {hierarchicalTags.length > 0 && (
+            <div className="reader-footer-entities">
+              <h3 className="reader-footer-label">Hierarchical Topics</h3>
+              <div className="tags-container">
+                {hierarchicalTags.map((tag) => (
+                  <span key={tag.label} className="entity-chip-btn" title={tag.tooltip}>
+                    {tag.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Entities & Topics */}
           {analysis && analysis.keyEntities && analysis.keyEntities.length > 0 && (
             <div className="reader-footer-entities">
