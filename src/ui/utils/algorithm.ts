@@ -112,7 +112,8 @@ export const getTemperatureLabel = (w: number, muted = false) => formatWeightLab
 export function getTokenWeight(prefs: AlgorithmPreferences | undefined, key: string): number {
   if (!prefs) return 0;
   const weights = prefs.tokenWeights || prefs.tagTemperatures || {};
-  return weights[key] || 0;
+  const norm = normalizeTokenKey(key);
+  return weights[norm] ?? weights[key] ?? 0;
 }
 
 /**
@@ -121,7 +122,8 @@ export function getTokenWeight(prefs: AlgorithmPreferences | undefined, key: str
 export function isTokenMuted(prefs: AlgorithmPreferences | undefined, key: string): boolean {
   if (!prefs) return false;
   const muted = prefs.tokenMuted || prefs.tagMuted || {};
-  return Boolean(muted[key]);
+  const norm = normalizeTokenKey(key);
+  return Boolean(muted[norm] ?? muted[key]);
 }
 
 /**
@@ -160,11 +162,60 @@ export function getWeightVisualClass(weight: number, isMuted = false): string {
 
 export const getTemperatureThermalClass = getWeightVisualClass;
 
+const JUNK_ENTITY_STOPWORDS = new Set([
+  "a", "an", "the", "and", "or", "but", "nor", "for", "yet", "so", "not", "no",
+  "if", "then", "else", "when", "where", "while", "why", "how", "what", "which",
+  "who", "whom", "whose", "this", "that", "these", "those", "here", "there",
+  "i", "you", "he", "she", "it", "we", "they", "me", "him", "her", "us", "them",
+  "my", "your", "his", "its", "our", "their", "is", "am", "are", "was", "were",
+  "be", "been", "being", "have", "has", "had", "do", "does", "did", "will",
+  "would", "could", "should", "can", "may", "might", "must", "shall",
+  "in", "on", "at", "to", "from", "by", "with", "about", "against", "between",
+  "into", "through", "during", "before", "after", "above", "below", "over",
+  "under", "again", "further", "once", "rather", "quite", "very", "too", "just",
+  "only", "own", "same", "than", "more", "most", "some", "any", "all", "both",
+  "each", "few", "many", "much", "other", "another", "such", "new", "old",
+  "first", "last", "says", "said", "told", "also", "still", "even", "now",
+  "news", "live", "update", "updates", "watch", "read", "video", "report",
+]);
+
+/**
+ * Filters out stopword/junk entity tokens and source-name duplicates from keyEntities.
+ */
+export function filterCleanEntities(
+  entities: string[] | undefined,
+  sourceName?: string | null
+): string[] {
+  if (!Array.isArray(entities) || entities.length === 0) return [];
+  const srcLower = (sourceName || "").trim().toLowerCase();
+  const seen = new Set<string>();
+  const cleaned: string[] = [];
+
+  for (const raw of entities) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim().replace(/^['"“”‘’]+|['"“”‘’]+$/g, "");
+    const lower = trimmed.toLowerCase();
+    if (trimmed.length < 2 || trimmed.length > 32 || /^\d+$/.test(trimmed)) continue;
+    if (trimmed.split(/\s+/).length > 4) continue;
+    if (JUNK_ENTITY_STOPWORDS.has(lower)) continue;
+    if (srcLower && (lower === srcLower || srcLower.startsWith(`${lower} `) || lower === `${srcLower} news`)) {
+      continue;
+    }
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    cleaned.push(trimmed);
+  }
+  return cleaned;
+}
+
 /**
  * Extracts a normalized, deduplicated list of tags for an article:
  * Source name + Category + Key entities.
  */
-export function extractArticleTags(item: HydratedContentRecord): string[] {
+export function extractArticleTags(
+  item: HydratedContentRecord,
+  extraCategoryLabels: string[] = []
+): string[] {
   const tags: string[] = [];
   if (item.source_name && item.source_name.trim()) {
     tags.push(normalizeTokenKey(item.source_name));
@@ -172,14 +223,18 @@ export function extractArticleTags(item: HydratedContentRecord): string[] {
   if (item.analysis?.category && item.analysis.category.trim()) {
     tags.push(normalizeTokenKey(item.analysis.category));
   }
-  if (item.analysis?.keyEntities && Array.isArray(item.analysis.keyEntities)) {
-    for (const ent of item.analysis.keyEntities) {
-      if (ent && ent.trim()) {
-        const norm = normalizeTokenKey(ent);
-        if (!tags.includes(norm)) {
-          tags.push(norm);
-        }
+  for (const cat of extraCategoryLabels) {
+    if (cat && cat.trim()) {
+      const norm = normalizeTokenKey(cat);
+      if (!tags.includes(norm)) {
+        tags.push(norm);
       }
+    }
+  }
+  for (const ent of filterCleanEntities(item.analysis?.keyEntities, item.source_name)) {
+    const norm = normalizeTokenKey(ent);
+    if (!tags.includes(norm)) {
+      tags.push(norm);
     }
   }
   return tags.sort();
@@ -342,7 +397,8 @@ export function weightToSourceMultiplier(weight: number): number {
  */
 export function calculateArticleEffectiveScore(
   item: HydratedContentRecord,
-  prefs: AlgorithmPreferences
+  prefs: AlgorithmPreferences,
+  options?: { categoryLabels?: string[]; tasteScore?: number }
 ): ArticleScoreResult {
   const tokenWeights = prefs.tokenWeights || prefs.tagTemperatures || {};
   const tokenMuted = prefs.tokenMuted || prefs.tagMuted || {};
@@ -352,8 +408,8 @@ export function calculateArticleEffectiveScore(
   const analysis = item.analysis;
   const aiScore = Math.max(5, analysis?.relevanceScore ?? 50);
 
-  // Extract all tag keys from this article
-  const allTokenKeys = extractArticleTags(item);
+  // Extract all tag keys from this article (including hierarchical classifier categories)
+  const allTokenKeys = extractArticleTags(item, options?.categoryLabels || []);
 
   // Check if any tag on this article is explicitly blocked/muted
   const isMuted = allTokenKeys.some((k) => tokenMuted[k] === true);
@@ -436,8 +492,14 @@ export function calculateArticleEffectiveScore(
     Math.max(0.15, Math.min(3.0, 1.0 + vectorDelta)).toFixed(2)
   );
 
+  // Semantic taste multiplier from reads, votes, swipes, and category centroids
+  const tasteScore = options?.tasteScore ?? 0;
+  const tasteMultiplier = Number(
+    Math.max(0.5, Math.min(1.6, 1.0 + tasteScore * 0.6)).toFixed(2)
+  );
+
   // 3. Multiplicative Base Value
-  const rawBase = aiScore * sourceMultiplier * vectorMultiplier;
+  const rawBase = aiScore * sourceMultiplier * vectorMultiplier * tasteMultiplier;
   const baseValue = Number(rawBase.toFixed(1));
 
   // 4. Time Gravity Decay (Gentle 12-hour half-life curve)
@@ -464,7 +526,10 @@ export function calculateArticleEffectiveScore(
     `   - AI Relevance: ${aiScore}`,
     `   - Source (${item.source_name || "Unknown"}): ${sourceMultiplier.toFixed(2)}× (Weight: ${sourceWeight >= 0 ? "+" : ""}${sourceWeight})`,
     `   - Concept / Vectors: ${vectorMultiplier.toFixed(2)}× (${vectorMultiplier >= 1 ? "+" : ""}${Math.round((vectorMultiplier - 1) * 100)}%)`,
-    `• Base Value: ${aiScore} × ${sourceMultiplier.toFixed(2)} × ${vectorMultiplier.toFixed(2)} = ${baseValue}`,
+    ...(tasteScore !== 0
+      ? [`   - Semantic Taste: ${tasteMultiplier.toFixed(2)}× (similarity: ${tasteScore >= 0 ? "+" : ""}${tasteScore.toFixed(2)})`]
+      : []),
+    `• Base Value: ${aiScore} × ${sourceMultiplier.toFixed(2)} × ${vectorMultiplier.toFixed(2)} × ${tasteMultiplier.toFixed(2)} = ${baseValue}`,
     `• Time Gravity (12h Half-Life):`,
     `   - Age: ${ageHours < 1 ? `${Math.round(ageHours * 60)}m` : `${ageHours.toFixed(1)}h`} (decay: ${decayFactor.toFixed(2)}×)`,
     `• Final: ${baseValue} / ${decayFactor.toFixed(2)} = ${rankScore.toFixed(2)}`,

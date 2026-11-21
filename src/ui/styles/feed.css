@@ -271,9 +271,9 @@
   cursor: pointer;
   padding: 4px 8px;
   border-radius: var(--primitive-radius-sm);
-  margin-left: auto;
   transition: all 0.15s ease;
   text-decoration: underline;
+  flex-shrink: 0;
 }
 
 .clear-all-unified-btn:hover {
@@ -281,12 +281,20 @@
   background: var(--surface-elevated);
 }
 
+/* Right-pinned controls group in Filter Toolbar */
+.filter-bar-right-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--primitive-space-3, 12px);
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
 /* Toggles Container in Filter Toolbar */
 .filter-bar-toggles {
   display: inline-flex;
   align-items: center;
   gap: var(--primitive-space-3, 12px);
-  margin-left: auto;
 }
 
 .feed-filter-toggle {
@@ -738,10 +746,11 @@
 
 .feed-card-bottom-row {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-end;
   justify-content: space-between;
   width: 100%;
-  gap: 10px;
+  gap: 8px 10px;
 }
 
 .feed-card-tags {
@@ -750,11 +759,16 @@
   gap: 6px;
   align-items: center;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 220px;
+}
+
+.feed-card-grid .feed-card-tags {
+  flex: 1 1 100%;
 }
 
 .feed-card-bottom-row .vote-buttons-group {
   margin-left: auto;
+  align-self: flex-end;
 }
 
 .footer-grid-top-row {
@@ -1306,6 +1320,10 @@
   font-weight: 500;
   cursor: pointer;
   transition: all 0.12s ease;
+  max-width: 200px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .entity-chip-btn:hover {

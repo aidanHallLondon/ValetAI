@@ -183,12 +183,25 @@ export async function synthesizeAssistantDirective(
     }
   }
 
-  // 2. Gather Votes & Algorithm Preferences
-  const rawPrefs = getSetting<any>("algorithmPreferences", {});
+  // 2. Gather Votes & Algorithm Preferences (reads feedPreferences with fallback)
+  const rawPrefs = getSetting<any>(
+    "feedPreferences",
+    getSetting<any>("algorithmPreferences", {})
+  );
   const articleVotes: Record<number, "up" | "down"> = rawPrefs.articleVotes || {};
+  const tokenWeights: Record<string, number> =
+    rawPrefs.tokenWeights || rawPrefs.tagTemperatures || {};
   let upvoteCount = 0;
   let downvoteCount = 0;
   const votedItemsSummary: string[] = [];
+
+  for (const [token, weight] of Object.entries(tokenWeights)) {
+    if (typeof weight === "number" && weight !== 0) {
+      votedItemsSummary.push(
+        `- [TOPIC/TAG ${weight > 0 ? `+${weight}` : weight}] ${token}`
+      );
+    }
+  }
 
   for (const [idStr, dir] of Object.entries(articleVotes)) {
     const id = Number(idStr);

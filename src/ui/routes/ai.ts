@@ -12,6 +12,7 @@ import {
   checkUserPreferencesWithSupervisor,
   synthesizeAssistantDirective,
 } from "../../agent/assistant";
+import { computeArticleTasteScores } from "../../agent/taste_profile";
 
 export const aiRouter = Router();
 
@@ -240,7 +241,56 @@ aiRouter.post("/preferences", (req: Request, res: Response) => {
     mutedTopics,
   };
   setSetting("feedPreferences", preferences);
+
+  // Trigger background refresh of About Me learned summary when user votes change (rate-limited)
+  if (process.env.NODE_ENV !== "test") {
+    void triggerAutoSummaryRefreshIfNeeded();
+  }
+
   res.json({ success: true, preferences });
+});
+
+let lastSummaryRefreshAt = 0;
+let isSummaryRefreshRunning = false;
+
+async function triggerAutoSummaryRefreshIfNeeded(): Promise<void> {
+  if (isSummaryRefreshRunning) return;
+  const now = Date.now();
+  // Rate limit to at most once every 2 minutes to avoid spamming local LLM on rapid clicks
+  if (now - lastSummaryRefreshAt < 120_000) return;
+  if (getSetting<boolean>("backgroundProcessingPaused", false)) return;
+
+  isSummaryRefreshRunning = true;
+  lastSummaryRefreshAt = now;
+  try {
+    const result = await synthesizeAssistantDirective();
+    if (result?.masterDirective) {
+      const currentSettings = getSetting<ModelSettings>("modelSettings", {} as any);
+      setSetting("modelSettings", {
+        ...currentSettings,
+        assistantMasterDirective: result.masterDirective,
+      });
+      setSetting("assistantMasterDirective", result.masterDirective);
+    }
+  } catch {
+    // Silent fallback if local LLM is offline
+  } finally {
+    isSummaryRefreshRunning = false;
+  }
+}
+
+/**
+ * GET /api/preferences/taste-scores
+ * Returns semantic taste similarity scores [-1, 1] computed from read history,
+ * article votes, swipes, and voted category centroids.
+ */
+aiRouter.get("/preferences/taste-scores", (_req: Request, res: Response) => {
+  try {
+    res.json({ scores: computeArticleTasteScores() });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
 });
 
 /**

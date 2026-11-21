@@ -97,7 +97,20 @@ export function App() {
     []
   );
 
-  // Global tag and source temperature preferences
+  // Global tag and source temperature preferences + semantic taste scores
+  const [tasteScores, setTasteScores] = useState<Record<number, number>>({});
+
+  const fetchTasteScores = useCallback(async () => {
+    try {
+      const res = await fetch("/api/preferences/taste-scores");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.scores && typeof data.scores === "object") {
+        setTasteScores(data.scores);
+      }
+    } catch {}
+  }, []);
+
   const [preferences, setPreferences] = useState<TagPreferencesState>(() => {
     try {
       const stored = localStorage.getItem("valet-feed-preferences");
@@ -154,17 +167,22 @@ export function App() {
     } catch {}
   }, []);
 
-  const handleUpdatePreferences = useCallback((newPrefs: TagPreferencesState) => {
-    setPreferences(newPrefs);
-    try {
-      localStorage.setItem("valet-feed-preferences", JSON.stringify(newPrefs));
-    } catch {}
-    fetch("/api/preferences", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newPrefs),
-    }).catch(() => {});
-  }, []);
+  const handleUpdatePreferences = useCallback(
+    (newPrefs: TagPreferencesState) => {
+      setPreferences(newPrefs);
+      try {
+        localStorage.setItem("valet-feed-preferences", JSON.stringify(newPrefs));
+      } catch {}
+      fetch("/api/preferences", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newPrefs),
+      })
+        .then(() => fetchTasteScores())
+        .catch(() => {});
+    },
+    [fetchTasteScores]
+  );
 
   const fetchItems = useCallback(async () => {
     try {
@@ -213,6 +231,7 @@ export function App() {
     void fetchSources();
     void fetchTelemetry();
     void fetchPreferences();
+    void fetchTasteScores();
 
     const interval = setInterval(() => {
       void fetchItems();
@@ -223,7 +242,7 @@ export function App() {
     }, CONFIG.UI.POLL_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [fetchItems, fetchSources, fetchTelemetry, fetchPreferences, view]);
+  }, [fetchItems, fetchSources, fetchTelemetry, fetchPreferences, fetchTasteScores, view]);
 
   const handleMarkRead = (id: number, isRead = true) => {
     fetch(`/api/content/${id}/read`, {
@@ -235,6 +254,7 @@ export function App() {
         setItems((prev) =>
           prev.map((it) => (it.id === id ? { ...it, is_read: isRead } : it))
         );
+        void fetchTasteScores();
       })
       .catch(() => {});
   };
@@ -385,6 +405,7 @@ export function App() {
           <FeedView
             items={items}
             preferences={preferences}
+            tasteScores={tasteScores}
             onUpdatePreferences={handleUpdatePreferences}
             onSelectItem={handleSelectItem}
             onMarkRead={handleMarkRead}
@@ -406,6 +427,7 @@ export function App() {
             <CategoriesView
               items={items}
               preferences={preferences}
+              tasteScores={tasteScores}
               onUpdatePreferences={handleUpdatePreferences}
               onSelectItem={handleSelectItem}
               onMarkRead={handleMarkRead}

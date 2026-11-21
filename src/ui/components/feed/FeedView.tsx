@@ -76,6 +76,7 @@ interface FeedViewProps {
   activeCategoryIds?: string[];
   onCategoryTagClick?: (nodeId: string, label: string, event?: React.MouseEvent) => void;
   isCategoriesMode?: boolean;
+  tasteScores?: Record<number, number>;
   onNavigateToFeedFilter?: (
     type: "source" | "entity" | "category",
     value: string,
@@ -112,6 +113,7 @@ export function FeedView({
   activeCategoryIds = [],
   onCategoryTagClick,
   isCategoriesMode = false,
+  tasteScores = {},
   onNavigateToFeedFilter,
 }: FeedViewProps) {
   const [internalClassifierState, setInternalClassifierState] =
@@ -726,7 +728,15 @@ export function FeedView({
   // Calculate effective scores and filter items
   const processedItems = useMemo(() => {
     const scored = candidateItems.map((item) => {
-      const scoreData = calculateArticleEffectiveScore(item, preferences);
+      const paths = effectiveClassifierState?.assignments?.[item.id] || [];
+      const categoryLabels = Array.from(
+        new Set(paths.flatMap((p) => p.pathLabels))
+      );
+      const tasteScore = tasteScores[item.id] ?? 0;
+      const scoreData = calculateArticleEffectiveScore(item, preferences, {
+        categoryLabels,
+        tasteScore,
+      });
       return { item, scoreData };
     });
 
@@ -832,7 +842,17 @@ export function FeedView({
       const timeB = new Date(b.item.published_at || b.item.created_at).getTime();
       return timeB - timeA;
     });
-  }, [candidateItems, preferences, dynamicTags, activeMode, unreadOnly, includeReadContent, searchQuery]);
+  }, [
+    candidateItems,
+    preferences,
+    dynamicTags,
+    activeMode,
+    unreadOnly,
+    includeReadContent,
+    searchQuery,
+    effectiveClassifierState,
+    tasteScores,
+  ]);
 
   // Active visible card order as displayed to the user for sequential reader navigation
   const orderedItems = useMemo(() => {

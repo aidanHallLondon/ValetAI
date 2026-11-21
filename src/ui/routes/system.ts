@@ -14,9 +14,130 @@ import {
 } from "../../db";
 import fs from "node:fs";
 import path from "node:path";
+import { exec } from "node:child_process";
+import { promisify } from "node:util";
 import { triggerGathererRestart } from "./sources";
 
+const execAsync = promisify(exec);
+
 export const systemRouter = Router();
+
+interface ProcessHealthItem {
+  name: "ui" | "agent" | "gatherer";
+  running: boolean;
+  status: string;
+  mode: "pm2" | "dev" | "none";
+}
+
+let cachedProcessHealth: {
+  ts: number;
+  payload: {
+    processes: ProcessHealthItem[];
+    allHealthy: boolean;
+    downProcesses: string[];
+  };
+} | null = null;
+
+/**
+ * GET /api/system/processes
+ * Checks whether ui, agent, and gatherer are running via PM2 or direct dev commands.
+ */
+systemRouter.get("/system/processes", async (_req: Request, res: Response) => {
+  try {
+    const now = Date.now();
+    if (cachedProcessHealth && now - cachedProcessHealth.ts < 5_000) {
+      res.json(cachedProcessHealth.payload);
+      return;
+    }
+
+    let pm2Apps: Array<{
+      name?: string;
+      pm2_env?: { status?: string; cron_restart?: string };
+    }> = [];
+    try {
+      const { stdout } = await execAsync("pm2 jlist", { timeout: 1500 });
+      const parsed = JSON.parse(stdout);
+      if (Array.isArray(parsed)) pm2Apps = parsed;
+    } catch {
+      // PM2 not running or unavailable
+    }
+
+    let psOutput = "";
+    try {
+      const { stdout } = await execAsync("ps -eo args", { timeout: 1500 });
+      psOutput = stdout;
+    } catch {
+      // Ignore ps failure
+    }
+
+    const checkProc = (
+      name: "ui" | "agent" | "gatherer",
+      scriptPattern: string,
+      allowCronStopped = false
+    ): ProcessHealthItem => {
+      if (name === "ui") {
+        // UI server is responding to this request
+        const pm2Ui = pm2Apps.find((a) => a.name === "ui");
+        return {
+          name: "ui",
+          running: true,
+          status: "online",
+          mode: pm2Ui ? "pm2" : "dev",
+        };
+      }
+
+      const pm2Entry = pm2Apps.find((a) => a.name === name);
+      if (pm2Entry) {
+        const pm2Status = pm2Entry.pm2_env?.status || "unknown";
+        const isScheduledCron =
+          allowCronStopped &&
+          pm2Status === "stopped" &&
+          Boolean(pm2Entry.pm2_env?.cron_restart);
+        const running = pm2Status === "online" || isScheduledCron;
+        return {
+          name,
+          running,
+          status: isScheduledCron ? "scheduled (cron)" : pm2Status,
+          mode: "pm2",
+        };
+      }
+
+      if (psOutput.includes(scriptPattern)) {
+        return {
+          name,
+          running: true,
+          status: "online (dev)",
+          mode: "dev",
+        };
+      }
+
+      return {
+        name,
+        running: false,
+        status: "not running",
+        mode: "none",
+      };
+    };
+
+    const processes: ProcessHealthItem[] = [
+      checkProc("ui", "src/ui/index.ts"),
+      checkProc("agent", "src/agent/index.ts"),
+      checkProc("gatherer", "src/gatherer/index.ts", true),
+    ];
+
+    const downProcesses = processes.filter((p) => !p.running).map((p) => p.name);
+    const payload = {
+      processes,
+      allHealthy: downProcesses.length === 0,
+      downProcesses,
+    };
+    cachedProcessHealth = { ts: now, payload };
+    res.json(payload);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ error: "Failed to inspect process status", details: message });
+  }
+});
 
 /**
  * POST /api/system/maintenance/clean-orphans

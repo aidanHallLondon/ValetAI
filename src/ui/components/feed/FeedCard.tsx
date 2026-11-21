@@ -6,6 +6,7 @@ import { extractArticleNarrative } from "../../utils/articleNarrative";
 import {
   TagPreferencesState,
   calculateArticleEffectiveScore,
+  filterCleanEntities,
   getArticleVote,
   ArticleScoreResult,
 } from "../../utils/algorithm";
@@ -99,8 +100,11 @@ export function FeedCard({
     ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`
     : null;
 
-  // Extract key entity tags for the footer
-  const cardTags = (analysis?.keyEntities || []).slice(0, 4);
+  // Extract clean key entity tags for the footer (excluding stopwords and duplicates of extraTags)
+  const extraTagSet = new Set(extraTags.map((t) => t.label.trim().toLowerCase()));
+  const cardTags = filterCleanEntities(analysis?.keyEntities, item.source_name)
+    .filter((ent) => !extraTagSet.has(ent.toLowerCase()))
+    .slice(0, 4);
 
   // Swipe / Drag gesture handling
   const [dragOffset, setDragOffset] = useState<number>(0);

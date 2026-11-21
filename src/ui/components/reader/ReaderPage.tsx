@@ -4,7 +4,11 @@ import type { SoftPathAssignment } from "../../../agent/hierarchical_classifier"
 import { formatHumanAge, formatDateTime } from "../../utils/time";
 import { FeedCard } from "../feed/FeedCard";
 import { SourceBadge } from "../common/SourceBadge";
-import { TagPreferencesState, DEFAULT_PREFERENCES } from "../../utils/algorithm";
+import {
+  TagPreferencesState,
+  DEFAULT_PREFERENCES,
+  filterCleanEntities,
+} from "../../utils/algorithm";
 import { BotAvatar } from "../common/BotAvatar";
 import { AGENT_BOTS } from "../../utils/agents";
 import { AgentLiveRequestCard } from "./AgentLiveRequestCard";
@@ -495,18 +499,25 @@ export function ReaderPage({
           )}
 
           {/* Entities & Topics */}
-          {analysis && analysis.keyEntities && analysis.keyEntities.length > 0 && (
-            <div className="reader-footer-entities">
-              <h3 className="reader-footer-label">Entities & Topics</h3>
-              <div className="tags-container">
-                {analysis.keyEntities.map((ent) => (
-                  <span key={ent} className="entity-chip-btn">
-                    {ent}
-                  </span>
-                ))}
+          {(() => {
+            const cleanEntities = filterCleanEntities(
+              analysis?.keyEntities,
+              displayItem.source_name
+            );
+            if (cleanEntities.length === 0) return null;
+            return (
+              <div className="reader-footer-entities">
+                <h3 className="reader-footer-label">Entities &amp; Topics</h3>
+                <div className="tags-container">
+                  {cleanEntities.map((ent) => (
+                    <span key={ent} className="entity-chip-btn">
+                      {ent}
+                    </span>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {/* Debug Processing Timings Banner in Footer */}
           {displayItem.processing_time_ms ? (

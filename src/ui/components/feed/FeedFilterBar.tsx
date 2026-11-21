@@ -120,46 +120,6 @@ export function FeedFilterBar({
         {urgentCount > 0 && <span className="pill-temp-indicator">{urgentCount}</span>}
       </button>
 
-      {/* Read and Raw Standard Toggles */}
-      <div className="filter-bar-toggles">
-        <Toggle
-          id="feed-toggle-read"
-          size="sm"
-          checked={includeReadContent !== undefined ? includeReadContent : !unreadOnly}
-          onChange={() => {
-            if (onToggleIncludeRead) {
-              onToggleIncludeRead();
-            } else if (unreadOnly) {
-              onUnsetUnreadOnly();
-            }
-          }}
-          label={
-            <span className="feed-toggle-label-text">
-              Read
-              {readCount !== undefined && readCount > 0 && (
-                <span className="feed-toggle-counter">({readCount})</span>
-              )}
-            </span>
-          }
-          className="feed-filter-toggle"
-        />
-        <Toggle
-          id="feed-toggle-raw"
-          size="sm"
-          checked={includeRawContent}
-          onChange={onToggleIncludeRaw}
-          label={
-            <span className="feed-toggle-label-text">
-              Raw
-              {rawCount !== undefined && rawCount > 0 && (
-                <span className="feed-toggle-counter">({rawCount})</span>
-              )}
-            </span>
-          }
-          className="feed-filter-toggle"
-        />
-      </div>
-
       {/* Dynamic Active Filter Pills (hidden on Categories page) */}
       {!isCategoriesMode && dynamicTags.map((tag) => {
         const isTokenSet = tag.type === "tokenset";
@@ -287,35 +247,7 @@ export function FeedFilterBar({
         </span>
       ))}
 
-      {/* Search Input (hidden on Categories page) */}
-      {!isCategoriesMode && typeof onSearchChange === "function" && (
-        <div className="feed-search-input-wrapper">
-          <span className="feed-search-icon" aria-hidden="true">
-            🔍
-          </span>
-          <input
-            type="search"
-            className="feed-search-input"
-            placeholder="Search feed..."
-            value={searchQuery || ""}
-            onChange={(e) => onSearchChange(e.target.value)}
-            aria-label="Search articles by keyword"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="feed-search-clear-btn"
-              onClick={() => onSearchChange("")}
-              aria-label="Clear search"
-              title="Clear search"
-            >
-              ✕
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Explicit "Clear all" CTA (hidden on Categories page) */}
+      {/* Explicit "Clear all" CTA (stays in left/middle zone so right controls never shift) */}
       {!isCategoriesMode && hasAnyFiltersActive && (
         <button
           type="button"
@@ -326,6 +258,76 @@ export function FeedFilterBar({
           Clear all
         </button>
       )}
+
+      {/* Right-pinned controls: Read, Raw, Search (never shift when filters/Clear all toggle) */}
+      <div className="filter-bar-right-group">
+        <div className="filter-bar-toggles">
+          <Toggle
+            id="feed-toggle-read"
+            size="sm"
+            checked={includeReadContent !== undefined ? includeReadContent : !unreadOnly}
+            onChange={() => {
+              if (onToggleIncludeRead) {
+                onToggleIncludeRead();
+              } else if (unreadOnly) {
+                onUnsetUnreadOnly();
+              }
+            }}
+            label={
+              <span className="feed-toggle-label-text">
+                Read
+                {readCount !== undefined && readCount > 0 && (
+                  <span className="feed-toggle-counter">({readCount})</span>
+                )}
+              </span>
+            }
+            className="feed-filter-toggle"
+          />
+          <Toggle
+            id="feed-toggle-raw"
+            size="sm"
+            checked={includeRawContent}
+            onChange={onToggleIncludeRaw}
+            label={
+              <span className="feed-toggle-label-text">
+                Raw
+                {rawCount !== undefined && rawCount > 0 && (
+                  <span className="feed-toggle-counter">({rawCount})</span>
+                )}
+              </span>
+            }
+            className="feed-filter-toggle"
+          />
+        </div>
+
+        {/* Search Input (hidden on Categories page) */}
+        {!isCategoriesMode && typeof onSearchChange === "function" && (
+          <div className="feed-search-input-wrapper">
+            <span className="feed-search-icon" aria-hidden="true">
+              🔍
+            </span>
+            <input
+              type="search"
+              className="feed-search-input"
+              placeholder="Search feed..."
+              value={searchQuery || ""}
+              onChange={(e) => onSearchChange(e.target.value)}
+              aria-label="Search articles by keyword"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="feed-search-clear-btn"
+                onClick={() => onSearchChange("")}
+                aria-label="Clear search"
+                title="Clear search"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import React from "react";
 import { PauseToggle } from "../common/PauseToggle";
+import { ProcessStatusBadge } from "../common/ProcessStatusBadge";
 import { HeaderTokenBadge } from "../common/HeaderTokenBadge";
 import { FontSizeToggle } from "../common/FontSizeToggle";
 import { ThemeToggle } from "../common/ThemeToggle";
@@ -184,8 +185,9 @@ export function AppHeader({
           </button>
         </div>
 
-        {/* Accessible Quick Tools: Pause/Resume, Font, Theme */}
+        {/* Accessible Quick Tools: Process Warning, Pause/Resume, Font, Theme */}
         <div className="header-right">
+          <ProcessStatusBadge />
           <PauseToggle />
           <FontSizeToggle />
           <ThemeToggle />
