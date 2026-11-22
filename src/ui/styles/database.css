@@ -20,12 +20,12 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--primitive-radius-full);
   font-size: var(--font-size-caption);
-  color: var(--text-secondary);
+  color: var(--color-foreground-secondary);
   font-weight: var(--primitive-font-weight-medium);
 }
 
 .master-process-btn {
-  background: linear-gradient(135deg, var(--color-primary), var(--color-primary-hover));
+  background: linear-gradient(135deg, var(--color-accent-default), var(--color-accent-hover));
   font-weight: var(--primitive-font-weight-semibold);
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
   display: inline-flex;
@@ -69,13 +69,13 @@
   border-left: 3px solid var(--color-accent-default);
   border-radius: var(--primitive-radius-sm);
   font-size: var(--font-size-body-sm);
-  color: var(--text-primary);
+  color: var(--color-foreground-primary);
 }
 
 .feedback-dismiss-btn {
   background: transparent;
   border: none;
-  color: var(--text-tertiary);
+  color: var(--color-foreground-muted);
   cursor: pointer;
   padding: 2px 6px;
   font-size: 0.85rem;
@@ -102,7 +102,7 @@
 }
 
 .compact-table-row:hover {
-  background: var(--surface-card-hover);
+  background: var(--surface-interactive);
 }
 
 /* Compact Single-Line Article Row with Source Icon */
@@ -201,7 +201,7 @@
 .stage-hold-run-btn:hover:not(:disabled) {
   border-color: var(--color-accent-default);
   color: var(--color-accent-default);
-  background: var(--surface-card-hover);
+  background: var(--surface-interactive);
 }
 
 .stage-hold-run-btn.holding {
@@ -431,7 +431,7 @@
 }
 
 .icon-action-btn:hover:not(:disabled) {
-  background: var(--surface-card-hover);
+  background: var(--surface-interactive);
   color: var(--color-accent-default);
   border-color: var(--color-accent-default);
 }
@@ -474,7 +474,7 @@
 }
 
 .library-total-badge {
-  background: var(--surface-default);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--primitive-radius-full);
   font-size: 0.72rem;
@@ -522,13 +522,13 @@
 }
 
 .library-action-btn.secondary {
-  background: var(--surface-default);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   color: var(--color-foreground-primary);
 }
 
 .library-action-btn.secondary:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   border-color: var(--border-strong);
 }
 
@@ -590,7 +590,7 @@
 
 .bot-stage-header-btn:hover,
 .bot-stage-header-btn.active-menu {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   border-color: var(--border-subtle);
 }
 
@@ -671,7 +671,7 @@
   gap: 6px;
   width: 100%;
   padding: 5px 8px;
-  background: var(--surface-default);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
   font-size: 0.72rem;
@@ -683,7 +683,7 @@
 }
 
 .popover-action-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   border-color: var(--color-accent-default);
   color: var(--color-accent-default);
 }
@@ -734,7 +734,7 @@
 }
 
 .popover-filter-choice:hover {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   color: var(--color-foreground-primary);
 }
 
@@ -983,9 +983,9 @@
 }
 
 .timing-banner-value {
-  color: var(--color-primary);
+  color: var(--color-accent-default);
   font-weight: var(--primitive-font-weight-bold, 700);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-code);
   font-size: 0.85rem;
 }
 
@@ -1015,7 +1015,7 @@
 
 .timing-stage-chip strong {
   color: var(--color-foreground-primary);
-  font-family: var(--font-family-mono, monospace);
+  font-family: var(--font-family-code);
   font-weight: 600;
 }
 

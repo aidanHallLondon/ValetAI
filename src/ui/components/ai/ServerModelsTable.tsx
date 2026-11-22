@@ -146,7 +146,7 @@ export function ServerModelsTable({
                                   padding: "2px 7px",
                                   borderRadius: "4px",
                                   background: "var(--surface-elevated)",
-                                  border: `1px solid ${b.color}45`,
+                                  border: `1px solid color-mix(in srgb, ${b.color} 35%, transparent)`,
                                   color: b.color,
                                 }}
                                 title={`${b.name}: ${b.role}`}

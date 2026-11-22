@@ -306,9 +306,9 @@ export function TokenCostView({ isEmbedded = false, onClose, initialData }: Toke
                   return (
                     <React.Fragment key={modelName}>
                       {/* Row 1: Tokens used */}
-                      <tr className="usage-metric-row tokens-row" style={{ borderTop: "2px solid var(--border-subtle, #e2e8f0)" }}>
-                        <td rowSpan={3} style={{ verticalAlign: "top", background: "var(--surface-elevated, #f8fafc)" }}>
-                          <div style={{ fontWeight: 600, fontSize: "0.9rem", color: "var(--color-foreground-primary, #0f172a)", wordBreak: "break-word" }}>
+                      <tr className="usage-metric-row tokens-row" style={{ borderTop: "2px solid var(--border-subtle)" }}>
+                        <td rowSpan={3} style={{ verticalAlign: "top", background: "var(--surface-elevated)" }}>
+                          <div style={{ fontWeight: 600, fontSize: "0.9rem", color: "var(--color-foreground-primary)", wordBreak: "break-word" }}>
                             {modelName}
                           </div>
                           <div style={{ marginTop: "6px", display: "flex", alignItems: "center", gap: "6px" }}>
@@ -343,7 +343,7 @@ export function TokenCostView({ isEmbedded = false, onClose, initialData }: Toke
                           )}
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          <div style={{ fontWeight: 700, color: "var(--color-primary, #2563eb)" }}>
+                          <div style={{ fontWeight: 700, color: "var(--color-accent-default)" }}>
                             {formatTokenNumber(stats.totalTokens)}
                           </div>
                           <div className="muted" style={{ fontSize: "0.72rem" }}>

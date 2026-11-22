@@ -9,12 +9,12 @@ export interface NotificationBannerProps {
   className?: string;
 }
 
-export const NotificationBanner: React.FC<NotificationBannerProps> = ({
+export function NotificationBanner({
   variant = "info",
   message,
   onDismiss,
   className = "",
-}) => {
+}: NotificationBannerProps) {
   return (
     <div
       className={`notification-banner ${variant} ${className}`.trim()}
@@ -47,5 +47,5 @@ export const NotificationBanner: React.FC<NotificationBannerProps> = ({
       )}
     </div>
   );
-};
+}
 

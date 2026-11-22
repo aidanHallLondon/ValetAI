@@ -108,7 +108,12 @@ export async function startUiServer(
   if (process.env.NODE_ENV === "production" && fs.existsSync(distPath)) {
     app.use(express.static(distPath));
     app.get("*", (_req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      try {
+        res.sendFile(path.join(distPath, "index.html"));
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        res.status(500).json({ error: message });
+      }
     });
   } else {
     const { createServer: createViteServer } = await import("vite");

@@ -11,7 +11,7 @@
   font-size: var(--font-size-caption);
   font-weight: var(--primitive-font-weight-medium);
   cursor: pointer;
-  background: var(--surface-default);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   color: var(--color-foreground-secondary);
   transition: all 0.15s ease;
@@ -19,7 +19,7 @@
 }
 
 .header-pause-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   border-color: var(--border-strong);
   color: var(--color-foreground-primary);
 }
@@ -89,7 +89,7 @@
   font-size: var(--font-size-caption);
   font-weight: var(--primitive-font-weight-medium);
   cursor: pointer;
-  background: var(--surface-default);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   color: var(--color-foreground-primary);
   transition: all 0.15s ease;
@@ -97,7 +97,7 @@
 }
 
 .header-token-badge:hover {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   border-color: var(--color-accent-default);
   box-shadow: 0 0 8px rgba(59, 130, 246, 0.18);
 }
@@ -188,7 +188,7 @@
 
 .token-close-btn:hover {
   color: var(--color-foreground-primary);
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
 }
 
 /* Stat Grid */
@@ -206,7 +206,7 @@
 }
 
 .token-stat-box {
-  background: var(--surface-default);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--primitive-radius-md);
   padding: var(--primitive-space-3) var(--primitive-space-4);
@@ -272,7 +272,7 @@
   padding: 1.5rem;
   text-align: center;
   color: var(--color-foreground-muted);
-  background: var(--surface-default);
+  background: var(--surface-card);
   border-radius: var(--primitive-radius-md);
   font-size: var(--font-size-caption);
 }
@@ -284,7 +284,7 @@
 .model-name-cell code {
   font-size: 0.75rem;
   padding: 2px 5px;
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   border-radius: 4px;
   color: var(--color-foreground-primary);
 }
@@ -305,7 +305,7 @@
 }
 
 .preset-chip {
-  background: var(--surface-default);
+  background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--primitive-radius-full);
   font-size: 0.72rem;
@@ -316,7 +316,7 @@
 }
 
 .preset-chip:hover {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
   border-color: var(--color-accent-default);
   color: var(--color-foreground-primary);
 }

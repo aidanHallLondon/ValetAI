@@ -7,16 +7,16 @@ export interface MetricCardProps extends React.HTMLAttributes<HTMLDivElement> {
   icon?: React.ReactNode;
 }
 
-export const MetricCard: React.FC<MetricCardProps> = ({
+export function MetricCard({
   label,
   value,
   subtext,
   icon,
   className = "",
   ...props
-}) => {
+}: MetricCardProps) {
   return (
-    <div className={`valet-metric-card ${className}`.trim()} {...props}>
+    <div className={`metric-card valet-metric-card ${className}`.trim()} {...props}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <span className="valet-metric-label">{label}</span>
         {icon && <span>{icon}</span>}
@@ -25,5 +25,5 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       {subtext && <span className="valet-metric-subtext">{subtext}</span>}
     </div>
   );
-};
+}
 

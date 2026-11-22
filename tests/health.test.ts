@@ -70,5 +70,28 @@ describe("Health Check Endpoints", () => {
     const resumeData = await resumeRes.json();
     expect(resumeData.paused).toBe(false);
   });
+
+  it("GET /api/system/processes returns process health list and flags", async () => {
+    const res = await fetch(`${baseUrl}/api/system/processes`);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(Array.isArray(data.processes)).toBe(true);
+    expect(data.processes.length).toBe(3);
+    expect(typeof data.allHealthy).toBe("boolean");
+    expect(Array.isArray(data.downProcesses)).toBe(true);
+  });
+
+  it("GET /api/preferences/taste-scores returns bounded taste scores object", async () => {
+    const res = await fetch(`${baseUrl}/api/preferences/taste-scores`);
+    expect(res.status).toBe(200);
+    const data = await res.json();
+    expect(data.scores).toBeDefined();
+    expect(typeof data.scores).toBe("object");
+    for (const val of Object.values(data.scores as Record<string, number>)) {
+      expect(typeof val).toBe("number");
+      expect(val).toBeGreaterThanOrEqual(-1);
+      expect(val).toBeLessThanOrEqual(1);
+    }
+  });
 });
 

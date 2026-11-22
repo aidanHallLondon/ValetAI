@@ -21,7 +21,7 @@ export interface PromptAuditResult {
   tokensFound: string[];
 }
 
-interface PromptAuditorWidgetProps {
+export interface PromptAuditorWidgetProps {
   prompt: string;
   promptType:
     | "scout-system"

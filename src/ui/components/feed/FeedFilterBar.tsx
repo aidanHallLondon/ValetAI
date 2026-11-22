@@ -42,8 +42,8 @@ export interface FeedFilterBarProps {
 }
 
 /**
- * Filter toolbar for the article stream. Features system mode pills (All, Favourites, Urgent),
- * Read and Raw inclusion toggles, active entity/source filter chips with in-pill steering, and unread toggles.
+ * Renders the filter toolbar for the article stream.
+ * Displays mode pills, read and raw switches, and entity filter chips.
  */
 export function FeedFilterBar({
   isAllActive,

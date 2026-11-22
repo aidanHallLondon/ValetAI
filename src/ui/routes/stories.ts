@@ -9,20 +9,20 @@ export const storiesRouter = Router();
  * Toggles or sets the follow state of a story thread.
  */
 storiesRouter.post("/:id/follow", (req: Request, res: Response) => {
-  const storyId = Number(req.params.id);
-  if (!Number.isInteger(storyId) || storyId <= 0) {
-    res.status(400).json({ error: "Invalid story ID" });
-    return;
-  }
-
-  const isFollowed =
-    req.body?.is_followed !== undefined
-      ? req.body.is_followed
-        ? 1
-        : 0
-      : null;
-
   try {
+    const storyId = Number(req.params.id);
+    if (!Number.isInteger(storyId) || storyId <= 0) {
+      res.status(400).json({ error: "Invalid story ID" });
+      return;
+    }
+
+    const isFollowed =
+      req.body?.is_followed !== undefined
+        ? req.body.is_followed
+          ? 1
+          : 0
+        : null;
+
     const current = db
       .prepare("SELECT is_followed FROM stories WHERE id = ?")
       .get(storyId) as { is_followed: number } | undefined;

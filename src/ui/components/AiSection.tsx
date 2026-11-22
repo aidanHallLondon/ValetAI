@@ -33,7 +33,7 @@ export type AiSectionSubTab =
   | "agent-assistant"
   | "agent-auditor";
 
-interface AiSectionProps {
+export interface AiSectionProps {
   telemetry: any;
   onRefreshTelemetry: () => Promise<void>;
   subTab?: AiSectionSubTab;
@@ -110,7 +110,7 @@ export function getBotsUsingModel(
       id: "scout",
       name: "Scout",
       emoji: "🎯",
-      color: "#0284c7",
+      color: "var(--color-agent-scout)",
       role: "Fast Feed Gatekeeper & Triage",
     });
   }
@@ -123,7 +123,7 @@ export function getBotsUsingModel(
         id: "scout",
         name: "Scout (Fallback)",
         emoji: "🎯",
-        color: "#0284c7",
+        color: "var(--color-agent-scout)",
         role: "Triage Gatekeeper (Fallback to Thinking LLM)",
       });
     }
@@ -131,35 +131,35 @@ export function getBotsUsingModel(
       id: "reader",
       name: "Reader",
       emoji: "📖",
-      color: "#3b82f6",
+      color: "var(--color-agent-reader)",
       role: "Analytical Intelligence & Executive Summaries",
     });
     list.push({
       id: "organiser",
       name: "Organiser",
       emoji: "🧵",
-      color: "#10b981",
+      color: "var(--color-agent-organiser)",
       role: "Story Synthesis & Cluster Narratives",
     });
     list.push({
       id: "curator",
       name: "Curator",
       emoji: "🗂️",
-      color: "#8b5cf6",
+      color: "var(--color-agent-curator)",
       role: "Knowledge Ontologist & Archivist",
     });
     list.push({
       id: "assistant",
       name: "Assistant",
       emoji: "🤵",
-      color: "#6366f1",
+      color: "var(--color-agent-assistant)",
       role: "Personal Preferences & Executive Guidance",
     });
     list.push({
       id: "supervisor",
       name: "Supervisor",
       emoji: "🛡️",
-      color: "#f59e0b",
+      color: "var(--color-agent-supervisor)",
       role: "Prompt Quality Sentinel & Validator",
     });
   }
@@ -170,7 +170,7 @@ export function getBotsUsingModel(
       id: "tools",
       name: "Tools / Vector RAG",
       emoji: "📐",
-      color: "#059669",
+      color: "var(--color-status-success)",
       role: "Vector Search, Deduplication & Semantic Indexing",
     });
   }
@@ -983,7 +983,7 @@ export function AiSection({
             avatarNode={<div style={{ fontSize: "2.2rem", lineHeight: 1 }}>🖥️</div>}
             title="Server Configuration"
             roleDescription="Local Inference Server & Endpoints"
-            badgeColor="#2563eb"
+            badgeColor="var(--color-accent-default)"
             subtitle="Configure common connection settings for your local AI backend (LM Studio, vLLM, or Ollama OpenAI-compatible APIs). Models share these settings by default or define custom endpoints."
           />
 
@@ -1145,7 +1145,7 @@ export function AiSection({
                         cursor: "pointer",
                         fontWeight: 600,
                         fontSize: "0.82rem",
-                        color: "var(--color-foreground-primary, #1e293b)",
+                        color: "var(--color-foreground-primary)",
                         userSelect: "none",
                       }}
                     >
@@ -1179,12 +1179,12 @@ export function AiSection({
                       ) : analystTestResult ? (
                         analystTestResult.ok ? (
                           <>
-                            <span style={{ color: "#047857", fontWeight: 700 }}>✓</span>
+                            <span style={{ color: "var(--color-status-success)", fontWeight: 700 }}>✓</span>
                             <span>Passed</span>
                           </>
                         ) : (
                           <>
-                            <span style={{ color: "#b91c1c", fontWeight: 700 }}>✗</span>
+                            <span style={{ color: "var(--color-status-danger)", fontWeight: 700 }}>✗</span>
                             <span>Failed</span>
                           </>
                         )
@@ -1200,7 +1200,7 @@ export function AiSection({
 
                 {/* Assigned Bots using Thinking LLM */}
                 <div className="model-assigned-bots-box">
-                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary, #475569)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                     Assigned Bots:
                   </span>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
@@ -1208,7 +1208,10 @@ export function AiSection({
                       <span
                         key={b.id}
                         className="bot-assigned-pill"
-                        style={{ border: `1px solid ${b.color}45`, color: b.color }}
+                        style={{
+                          border: `1px solid color-mix(in srgb, ${b.color} 35%, transparent)`,
+                          color: b.color,
+                        }}
                         title={`${b.name}: ${b.role}`}
                       >
                         <span>{b.emoji}</span>
@@ -1290,7 +1293,7 @@ export function AiSection({
                   </div>
                   <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap", marginTop: "6px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary, #475569)" }}>
+                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
                         Input Price:
                       </label>
                       <div className="input-with-affix" style={{ width: "auto" }}>
@@ -1320,7 +1323,7 @@ export function AiSection({
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary, #475569)" }}>
+                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
                         Output Price:
                       </label>
                       <div className="input-with-affix" style={{ width: "auto" }}>
@@ -1384,7 +1387,7 @@ export function AiSection({
                         cursor: "pointer",
                         fontWeight: 600,
                         fontSize: "0.82rem",
-                        color: "var(--color-foreground-primary, #1e293b)",
+                        color: "var(--color-foreground-primary)",
                         userSelect: "none",
                       }}
                     >
@@ -1422,12 +1425,12 @@ export function AiSection({
                       ) : fastTestResult ? (
                         fastTestResult.ok ? (
                           <>
-                            <span style={{ color: "#047857", fontWeight: 700 }}>✓</span>
+                            <span style={{ color: "var(--color-status-success)", fontWeight: 700 }}>✓</span>
                             <span>Passed</span>
                           </>
                         ) : (
                           <>
-                            <span style={{ color: "#b91c1c", fontWeight: 700 }}>✗</span>
+                            <span style={{ color: "var(--color-status-danger)", fontWeight: 700 }}>✗</span>
                             <span>Failed</span>
                           </>
                         )
@@ -1443,13 +1446,16 @@ export function AiSection({
 
                 {/* Assigned Bots using Fast LLM */}
                 <div className="model-assigned-bots-box">
-                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary, #475569)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                     Assigned Bots:
                   </span>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                     <span
                       className="bot-assigned-pill"
-                      style={{ border: "1px solid #0284c745", color: "#0284c7" }}
+                      style={{
+                        border: "1px solid color-mix(in srgb, var(--color-agent-scout) 35%, transparent)",
+                        color: "var(--color-agent-scout)",
+                      }}
                       title="Scout: Fast Feed Gatekeeper & Triage"
                     >
                       <span>🎯</span>
@@ -1519,7 +1525,7 @@ export function AiSection({
                     />
                   )}
                   {!form.scoutModel && (
-                    <p className="field-hint" style={{ color: "#0284c7", marginTop: "4px" }}>
+                    <p className="field-hint" style={{ color: "var(--color-accent-default)", marginTop: "4px" }}>
                       ℹ️ Fast model is empty: Scout will automatically fall back on Thinking LLM (<strong>{form.llmModel}</strong>).
                     </p>
                   )}
@@ -1553,7 +1559,7 @@ export function AiSection({
                     </div>
                     <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap", marginTop: "6px" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary, #475569)" }}>
+                        <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
                           Input Price:
                         </label>
                         <div className="input-with-affix" style={{ width: "auto" }}>
@@ -1583,7 +1589,7 @@ export function AiSection({
                       </div>
 
                       <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary, #475569)" }}>
+                        <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
                           Output Price:
                         </label>
                         <div className="input-with-affix" style={{ width: "auto" }}>
@@ -1649,7 +1655,7 @@ export function AiSection({
                         cursor: "pointer",
                         fontWeight: 600,
                         fontSize: "0.82rem",
-                        color: "var(--color-foreground-primary, #1e293b)",
+                        color: "var(--color-foreground-primary)",
                         userSelect: "none",
                       }}
                     >
@@ -1689,12 +1695,12 @@ export function AiSection({
                       ) : embedTestResult ? (
                         embedTestResult.ok ? (
                           <>
-                            <span style={{ color: "#047857", fontWeight: 700 }}>✓</span>
+                            <span style={{ color: "var(--color-status-success)", fontWeight: 700 }}>✓</span>
                             <span>Passed</span>
                           </>
                         ) : (
                           <>
-                            <span style={{ color: "#b91c1c", fontWeight: 700 }}>✗</span>
+                            <span style={{ color: "var(--color-status-danger)", fontWeight: 700 }}>✗</span>
                             <span>Failed</span>
                           </>
                         )
@@ -1710,13 +1716,16 @@ export function AiSection({
 
                 {/* Assigned Subsystems using Embedding Model */}
                 <div className="model-assigned-bots-box">
-                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary, #475569)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
                     Assigned Subsystems:
                   </span>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                     <span
                       className="bot-assigned-pill"
-                      style={{ border: "1px solid #05966945", color: "#059669" }}
+                      style={{
+                        border: "1px solid color-mix(in srgb, var(--color-agent-organiser) 35%, transparent)",
+                        color: "var(--color-agent-organiser)",
+                      }}
                       title="Tools & Vector RAG: Semantic Vector Search, Deduplication & RAG Retrieval"
                     >
                       <span>📐</span>
@@ -1797,7 +1806,7 @@ export function AiSection({
                   </div>
                   <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap", marginTop: "6px" }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary, #475569)" }}>
+                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
                         Embedding Price:
                       </label>
                       <div className="input-with-affix" style={{ width: "auto" }}>

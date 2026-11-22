@@ -442,7 +442,7 @@ code {
 }
 
 .crumb-separator {
-  color: var(--color-foreground-subtle);
+  color: var(--color-foreground-muted);
   font-size: 0.82rem;
 }
 

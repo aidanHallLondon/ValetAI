@@ -141,7 +141,7 @@ export function SuggestedSourceRow({
           {/* Match reason */}
           <span
             className="fetch-time"
-            style={{ color: "var(--color-accent-default, #0ea5e9)", fontWeight: 500 }}
+            style={{ color: "var(--color-accent-default)", fontWeight: 500 }}
           >
             💡 {sug.matchReason}
           </span>

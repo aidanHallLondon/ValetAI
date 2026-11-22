@@ -10,7 +10,7 @@ export interface ToggleProps {
   className?: string;
 }
 
-export const Toggle: React.FC<ToggleProps> = ({
+export function Toggle({
   checked,
   onChange,
   label,
@@ -18,13 +18,13 @@ export const Toggle: React.FC<ToggleProps> = ({
   id,
   size = "md",
   className = "",
-}) => {
+}: ToggleProps) {
   const toggleId = id || (typeof label === "string" ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
 
   return (
     <label
       htmlFor={toggleId}
-      className={`valet-toggle-wrapper valet-toggle-${size} ${disabled ? "is-disabled" : ""} ${className}`.trim()}
+      className={`toggle-wrapper valet-toggle-wrapper valet-toggle-${size} ${disabled ? "is-disabled" : ""} ${className}`.trim()}
     >
       <button
         type="button"
@@ -40,5 +40,5 @@ export const Toggle: React.FC<ToggleProps> = ({
       {label && <span className="valet-form-label">{label}</span>}
     </label>
   );
-};
+}
 

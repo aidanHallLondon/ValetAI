@@ -1,7 +1,25 @@
-import { db } from "../db";
-import type { ProcessedAnalysis } from "../db/schema";
+import { z } from "zod";
+import { db, ProcessedAnalysisSchema, type ProcessedAnalysis } from "../db";
 import { cosineSimilarity } from "./story_clusterer";
 import { getActivePromptVersions } from "./prompt_versioning";
+
+const CuratedShelfSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  icon: z.string(),
+  description: z.string(),
+  articleCount: z.number(),
+  topEntities: z.array(z.string()),
+  sampleArticles: z.array(z.object({ id: z.number(), title: z.string() })),
+});
+
+const TaxonomyCuratorResultSchema = z.object({
+  totalArticlesAnalyzed: z.number(),
+  totalVectorsScanned: z.number(),
+  totalEntitiesConsolidated: z.number(),
+  shelves: z.array(CuratedShelfSchema),
+  lastCuratedAt: z.string(),
+});
 
 /**
  * Defines a curated category shelf with article counts and entities.
@@ -125,7 +143,8 @@ export function curateTaxonomy(): TaxonomyCuratorResult {
     let analysis: ProcessedAnalysis | null = null;
     if (row.analysis_json) {
       try {
-        analysis = JSON.parse(row.analysis_json);
+        const parsed = ProcessedAnalysisSchema.safeParse(JSON.parse(row.analysis_json));
+        if (parsed.success) analysis = parsed.data;
       } catch {}
     }
 
@@ -317,7 +336,10 @@ export function getCuratedTaxonomy(): TaxonomyCuratorResult {
       | { value: string }
       | undefined;
     if (row && row.value) {
-      return JSON.parse(row.value);
+      const parsed = TaxonomyCuratorResultSchema.safeParse(JSON.parse(row.value));
+      if (parsed.success) {
+        return parsed.data;
+      }
     }
   } catch {}
 

@@ -18,8 +18,8 @@ export interface PipelineControlBarProps {
 }
 
 /**
- * Control toolbar for the library pipeline table, displaying queue counters,
- * batch processing actions (Stop All, Refresh Issues, Rerun All), and status filters.
+ * Renders the control toolbar for the library pipeline table.
+ * Displays queue counters, batch actions, and status filters.
  */
 export function PipelineControlBar({
   viewMode,

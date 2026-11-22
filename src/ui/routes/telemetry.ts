@@ -115,37 +115,42 @@ export function getBotTimingStats(): Record<string, {
  * Returns consolidated status for the Command Center (DB, AI models, Gatherer).
  */
 telemetryRouter.get("/", async (_req: Request, res: Response) => {
-  const { getDatabaseTelemetry } = await import("../../db");
+  try {
+    const { getDatabaseTelemetry } = await import("../../db");
 
-  const modelSettings: ModelSettings = getSetting("modelSettings", DEFAULT_MODEL_SETTINGS);
+    const modelSettings: ModelSettings = getSetting("modelSettings", DEFAULT_MODEL_SETTINGS);
 
-  const metadataResult = await fetchServerModelMetadata(modelSettings.llmBaseUrl);
-  const loadedModelIds = metadataResult.models.map((m) => m.id);
+    const metadataResult = await fetchServerModelMetadata(modelSettings.llmBaseUrl);
+    const loadedModelIds = metadataResult.models.map((m) => m.id);
 
-  const dbTelemetry = getDatabaseTelemetry();
+    const dbTelemetry = getDatabaseTelemetry();
 
-  res.json({
-    db: dbTelemetry,
-    ai: {
-      online: metadataResult.online,
-      url: modelSettings.llmBaseUrl,
-      settings: modelSettings,
-      models: metadataResult.models,
-      expectedEmbeddingModel: modelSettings.embeddingModel,
-      expectedLlmModel: modelSettings.llmModel,
-      hasEmbeddingLoaded: loadedModelIds.includes(modelSettings.embeddingModel),
-      hasLlmLoaded: loadedModelIds.includes(modelSettings.llmModel),
-      error: metadataResult.error,
-    },
-    gatherer: {
-      cron: "*/15 * * * *",
-      timeoutMs: CONFIG.GATHERER.FETCH_TIMEOUT_MS,
-      maxTextLength: CONFIG.GATHERER.MAX_TEXT_LENGTH,
-    },
-    system: {
-      isPaused: getSetting<boolean>("backgroundProcessingPaused", false),
-    },
-  });
+    res.json({
+      db: dbTelemetry,
+      ai: {
+        online: metadataResult.online,
+        url: modelSettings.llmBaseUrl,
+        settings: modelSettings,
+        models: metadataResult.models,
+        expectedEmbeddingModel: modelSettings.embeddingModel,
+        expectedLlmModel: modelSettings.llmModel,
+        hasEmbeddingLoaded: loadedModelIds.includes(modelSettings.embeddingModel),
+        hasLlmLoaded: loadedModelIds.includes(modelSettings.llmModel),
+        error: metadataResult.error,
+      },
+      gatherer: {
+        cron: "*/15 * * * *",
+        timeoutMs: CONFIG.GATHERER.FETCH_TIMEOUT_MS,
+        maxTextLength: CONFIG.GATHERER.MAX_TEXT_LENGTH,
+      },
+      system: {
+        isPaused: getSetting<boolean>("backgroundProcessingPaused", false),
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
 });
 
 /**
@@ -153,51 +158,56 @@ telemetryRouter.get("/", async (_req: Request, res: Response) => {
  * Returns token consumption summary and estimated costs based on pricing settings.
  */
 telemetryRouter.get("/tokens", (_req: Request, res: Response) => {
-  const summary = getTokenUsageSummary();
-  const pricing = getSetting<PricingSettings>("pricingSettings", DEFAULT_PRICING);
-  const perModelRates = pricing.perModelRates || {};
+  try {
+    const summary = getTokenUsageSummary();
+    const pricing = getSetting<PricingSettings>("pricingSettings", DEFAULT_PRICING);
+    const perModelRates = pricing.perModelRates || {};
 
-  let totalEstimatedCost = 0;
-  const modelCosts: Record<
-    string,
-    { promptCost: number; completionCost: number; totalCost: number; inRate: number; outRate: number }
-  > = {};
+    let totalEstimatedCost = 0;
+    const modelCosts: Record<
+      string,
+      { promptCost: number; completionCost: number; totalCost: number; inRate: number; outRate: number }
+    > = {};
 
-  for (const [model, stats] of Object.entries(summary.byModel)) {
-    let promptCost = 0;
-    let completionCost = 0;
-    const modelRate = perModelRates[model];
+    for (const [model, stats] of Object.entries(summary.byModel)) {
+      let promptCost = 0;
+      let completionCost = 0;
+      const modelRate = perModelRates[model];
 
-    let inRate = 0;
-    let outRate = 0;
+      let inRate = 0;
+      let outRate = 0;
 
-    if (stats.type === "embedding") {
-      inRate = modelRate?.inputPricePerMillion ?? pricing.embeddingPricePerMillion;
-      promptCost = (stats.totalTokens / 1_000_000) * inRate;
-    } else {
-      inRate = modelRate?.inputPricePerMillion ?? pricing.llmInputPricePerMillion;
-      outRate = modelRate?.outputPricePerMillion ?? pricing.llmOutputPricePerMillion;
-      promptCost = (stats.promptTokens / 1_000_000) * inRate;
-      completionCost = (stats.completionTokens / 1_000_000) * outRate;
+      if (stats.type === "embedding") {
+        inRate = modelRate?.inputPricePerMillion ?? pricing.embeddingPricePerMillion;
+        promptCost = (stats.totalTokens / 1_000_000) * inRate;
+      } else {
+        inRate = modelRate?.inputPricePerMillion ?? pricing.llmInputPricePerMillion;
+        outRate = modelRate?.outputPricePerMillion ?? pricing.llmOutputPricePerMillion;
+        promptCost = (stats.promptTokens / 1_000_000) * inRate;
+        completionCost = (stats.completionTokens / 1_000_000) * outRate;
+      }
+      const modelTotal = promptCost + completionCost;
+      modelCosts[model] = {
+        promptCost,
+        completionCost,
+        totalCost: modelTotal,
+        inRate,
+        outRate,
+      };
+      totalEstimatedCost += modelTotal;
     }
-    const modelTotal = promptCost + completionCost;
-    modelCosts[model] = {
-      promptCost,
-      completionCost,
-      totalCost: modelTotal,
-      inRate,
-      outRate,
-    };
-    totalEstimatedCost += modelTotal;
-  }
 
-  res.json({
-    summary,
-    pricing,
-    totalEstimatedCost,
-    modelCosts,
-    lastResetAt: getSetting<string | null>("tokenResetAt", null),
-  });
+    res.json({
+      summary,
+      pricing,
+      totalEstimatedCost,
+      modelCosts,
+      lastResetAt: getSetting<string | null>("tokenResetAt", null),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
 });
 
 /**
@@ -205,7 +215,12 @@ telemetryRouter.get("/tokens", (_req: Request, res: Response) => {
  * Returns rolling execution timing statistics for all bots.
  */
 telemetryRouter.get("/bot-timings", (_req: Request, res: Response) => {
-  res.json({ stats: getBotTimingStats() });
+  try {
+    res.json({ stats: getBotTimingStats() });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
 });
 
 /**
@@ -213,24 +228,30 @@ telemetryRouter.get("/bot-timings", (_req: Request, res: Response) => {
  * Resets the rolling benchmark average for a specific bot or all bots.
  */
 telemetryRouter.post("/reset-bot-timing", (req: Request, res: Response) => {
-  const { bot } = req.body || {};
-  const resetAt = getSetting<Record<string, string>>("botTimingResetAt", {});
-  const now = new Date().toISOString();
+  try {
+    const { bot } = req.body || {};
+    const resetAt = getSetting<Record<string, string>>("botTimingResetAt", {});
+    const now = new Date().toISOString();
 
-  if (bot === "all") {
-    resetAt.scout = now;
-    resetAt.reader = now;
-    resetAt.organiser = now;
-    resetAt.curator = now;
-  } else if (bot && ["scout", "reader", "organiser", "curator"].includes(bot)) {
-    resetAt[bot] = now;
-  } else {
-    return res.status(400).json({ error: "Invalid bot specified" });
+    if (bot === "all") {
+      resetAt.scout = now;
+      resetAt.reader = now;
+      resetAt.organiser = now;
+      resetAt.curator = now;
+    } else if (bot && ["scout", "reader", "organiser", "curator"].includes(bot)) {
+      resetAt[bot] = now;
+    } else {
+      res.status(400).json({ error: "Invalid bot specified" });
+      return;
+    }
+
+    setSetting("botTimingResetAt", resetAt);
+    console.log(`[Telemetry] Reset timing benchmarks for bot: ${bot}`);
+    res.json({ success: true, bot, resetAt: now, stats: getBotTimingStats() });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
   }
-
-  setSetting("botTimingResetAt", resetAt);
-  console.log(`[Telemetry] Reset timing benchmarks for bot: ${bot}`);
-  res.json({ success: true, bot, resetAt: now, stats: getBotTimingStats() });
 });
 
 /**
@@ -238,7 +259,12 @@ telemetryRouter.post("/reset-bot-timing", (req: Request, res: Response) => {
  * Clears historical token telemetry from SQLite.
  */
 telemetryRouter.post("/tokens/reset", (_req: Request, res: Response) => {
-  resetTokenUsage();
-  res.json({ success: true });
+  try {
+    resetTokenUsage();
+    res.json({ success: true });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
 });
 

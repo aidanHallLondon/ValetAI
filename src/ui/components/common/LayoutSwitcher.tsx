@@ -18,12 +18,8 @@ export interface LayoutSwitcherProps {
 }
 
 /**
- * 3-mode segmented layout switcher for the article feed.
- *
- * Toggles between:
- * - list: Editorial stream view with inline summary
- * - grid: Card grid with hero image and summary
- * - compact: Dense grid showing title and meta only
+ * Renders a 3-mode segmented layout switcher for the article feed.
+ * Toggles between list, grid, and compact layout views.
  */
 export function LayoutSwitcher({
   layoutMode,
@@ -32,7 +28,7 @@ export function LayoutSwitcher({
 }: LayoutSwitcherProps) {
   return (
     <div
-      className={`layout-switcher-group compact-switcher ${className}`.trim()}
+      className={`layout-switcher layout-switcher-group compact-switcher ${className}`.trim()}
       role="group"
       aria-label="Reading layout mode"
     >

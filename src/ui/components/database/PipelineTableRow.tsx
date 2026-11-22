@@ -215,7 +215,7 @@ export function PipelineTableRow({
           ) : scoutDiscarded ? (
             <span
               className="bot-status-disc discarded"
-              style={{ backgroundColor: "var(--color-status-danger, #ef4444)", opacity: 0.85 }}
+              style={{ backgroundColor: "var(--color-status-danger)", opacity: 0.85 }}
               title={`${AGENT_BOTS.scout.name}: Discarded (${item.scout_score ?? 0}/100 - ${item.scout_reason || "Excluded"})`}
             >
               ⛔
@@ -447,7 +447,7 @@ export function PipelineTableRow({
         {item.status === "triage_discarded" ? (
           <span
             className="single-pipeline-check triage-discarded"
-            style={{ color: "#94a3b8", fontSize: "0.85rem" }}
+            style={{ color: "var(--color-foreground-muted)", fontSize: "0.85rem" }}
             title={`⛔ Discarded by Scout Triage: ${item.scout_reason || "Low relevance / excluded topic"}`}
           >
             ⛔

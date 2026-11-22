@@ -38,6 +38,7 @@
   --primitive-dark-neutral-850: #101622;
   --primitive-dark-neutral-800: #141c2b;
   --primitive-dark-neutral-750: #1a2436;
+  --primitive-dark-neutral-725: #1e293b;
   --primitive-dark-neutral-700: #202c42;
   --primitive-dark-neutral-600: #2f3e5c;
   --primitive-dark-neutral-500: #4a5c80;
@@ -67,6 +68,8 @@
   --primitive-accent-sky-light: #0369a1; /* Sky 700: Delivers 5.93:1 contrast with pure white button text */
   --primitive-accent-sky-hover-dark: #7dd3fc;
   --primitive-accent-sky-hover-light: #075985; /* Sky 800 */
+  --primitive-accent-subtle-dark: rgba(56, 189, 248, 0.14);
+  --primitive-accent-subtle-light: rgba(3, 105, 161, 0.1);
 
   /* Button text contrast: Dark background uses near-black text on bright cyan (#38bdf8); Light uses pure white on deep sky (#0369a1)
      USAGE SCOPE: EXCLUSIVE TO PRIMARY ACTION BUTTONS. Do not use on general canvas/card surfaces.
@@ -175,7 +178,7 @@
   --surface-elevated: var(--primitive-dark-neutral-700);
   --surface-interactive: var(--primitive-dark-neutral-750);
   --surface-overlay: var(--primitive-dark-neutral-950);
-  --surface-dialog: #1e293b;
+  --surface-dialog: var(--primitive-dark-neutral-725);
 
   /* Foreground Text Colors (Strictly WCAG AA compliant >= 4.5:1)
      See Storybook: Tokens/Colors › ThemeComparison
@@ -195,6 +198,7 @@
      See Storybook: Tokens/Colors › ThemeComparison */
   --color-accent-default: var(--primitive-accent-sky-dark);
   --color-accent-hover: var(--primitive-accent-sky-hover-dark);
+  --color-accent-subtle: var(--primitive-accent-subtle-dark);
 
   /* Status Tokens
      See Storybook: Tokens/Colors › StatusPalette */
@@ -308,7 +312,7 @@ html[data-theme="light"],
   --surface-elevated: var(--primitive-light-neutral-200);
   --surface-interactive: var(--primitive-light-neutral-200);
   --surface-overlay: var(--primitive-light-neutral-50);
-  --surface-dialog: #ffffff;
+  --surface-dialog: var(--primitive-light-neutral-50);
 
   /* Foreground Text Colors */
   --color-foreground-primary: var(--primitive-light-neutral-950);
@@ -323,6 +327,7 @@ html[data-theme="light"],
   /* Brand Accents */
   --color-accent-default: var(--primitive-accent-sky-light);
   --color-accent-hover: var(--primitive-accent-sky-hover-light);
+  --color-accent-subtle: var(--primitive-accent-subtle-light);
 
   /* Status Tokens */
   --color-status-success: var(--primitive-success-light);
@@ -383,7 +388,7 @@ html[data-theme="dark"],
   --surface-elevated: var(--primitive-dark-neutral-700);
   --surface-interactive: var(--primitive-dark-neutral-750);
   --surface-overlay: var(--primitive-dark-neutral-950);
-  --surface-dialog: #1e293b;
+  --surface-dialog: var(--primitive-dark-neutral-725);
 
   /* Foreground Text Colors */
   --color-foreground-primary: var(--primitive-dark-neutral-100);
@@ -398,6 +403,7 @@ html[data-theme="dark"],
   /* Brand Accents */
   --color-accent-default: var(--primitive-accent-sky-dark);
   --color-accent-hover: var(--primitive-accent-sky-hover-dark);
+  --color-accent-subtle: var(--primitive-accent-subtle-dark);
 
   /* Status Tokens */
   --color-status-success: var(--primitive-success-dark);
@@ -454,7 +460,7 @@ html[data-theme="dark"],
     --surface-elevated: var(--primitive-light-neutral-200);
     --surface-interactive: var(--primitive-light-neutral-200);
     --surface-overlay: var(--primitive-light-neutral-50);
-    --surface-dialog: #ffffff;
+    --surface-dialog: var(--primitive-light-neutral-50);
 
     --color-foreground-primary: var(--primitive-light-neutral-950);
     --color-foreground-secondary: var(--primitive-light-neutral-700);
@@ -466,6 +472,7 @@ html[data-theme="dark"],
 
     --color-accent-default: var(--primitive-accent-sky-light);
     --color-accent-hover: var(--primitive-accent-sky-hover-light);
+    --color-accent-subtle: var(--primitive-accent-subtle-light);
 
     --color-status-success: var(--primitive-success-light);
     --color-status-success-bg: var(--primitive-success-bg-light);

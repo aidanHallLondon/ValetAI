@@ -265,92 +265,97 @@ sourcesRouter.get("/suggestions", (_req: Request, res: Response) => {
  * Inspects a source URL to auto-populate title/name, feed type, and favicon.
  */
 sourcesRouter.get("/inspect", async (req: Request, res: Response) => {
-  const urlParam = req.query.url;
-  if (typeof urlParam !== "string" || !urlParam) {
-    res.status(400).json({ error: "Missing url parameter" });
-    return;
-  }
-
   try {
-    const targetUrl = new URL(urlParam);
-    const origin = targetUrl.origin;
-    const defaultFavicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(targetUrl.hostname)}&sz=64`;
-
-    const response = await fetch(targetUrl.toString(), {
-      headers: {
-        "User-Agent": CONFIG.GATHERER.USER_AGENT,
-        Accept: CONFIG.GATHERER.ACCEPT_HEADER,
-      },
-      signal: AbortSignal.timeout(6000),
-    });
-
-    if (!response.ok) {
-      res.json({
-        name: targetUrl.hostname.replace(/^www\./, ""),
-        type: "web",
-        favicon: defaultFavicon,
-      });
+    const urlParam = req.query.url;
+    if (typeof urlParam !== "string" || !urlParam) {
+      res.status(400).json({ error: "Missing url parameter" });
       return;
     }
 
-    const contentType = response.headers.get("content-type") || "";
-    const text = await response.text();
-
-    let detectedType: "web" | "rss" | "json" = "web";
-    let detectedName = "";
-    let detectedDescription = "";
-    let detectedSiteUrl = origin;
-
-    if (contentType.includes("json") || text.trim().startsWith("{") || text.trim().startsWith("[")) {
-      detectedType = "json";
-      detectedName = targetUrl.hostname.replace(/^www\./, "") + " API";
-    } else if (
-      contentType.includes("xml") ||
-      contentType.includes("rss") ||
-      contentType.includes("atom") ||
-      text.includes("<rss") ||
-      text.includes("<feed")
-    ) {
-      detectedType = "rss";
-      const { parseFeedMetadata } = await import("../../gatherer/index");
-      const meta = parseFeedMetadata(text, targetUrl.toString());
-      if (meta.title) detectedName = meta.title;
-      if (meta.description) detectedDescription = meta.description;
-      if (meta.link) detectedSiteUrl = meta.link;
-    } else {
-      detectedType = "web";
-      const { parseHtmlMetadata } = await import("../../gatherer/index");
-      const meta = parseHtmlMetadata(text, targetUrl.toString());
-      if (meta.title) detectedName = meta.title;
-      if (meta.description) detectedDescription = meta.description;
-      if (meta.link) detectedSiteUrl = meta.link;
-    }
-
-    if (!detectedName) {
-      detectedName = targetUrl.hostname
-        .replace(/^www\./, "")
-        .split(".")[0];
-      detectedName = detectedName.charAt(0).toUpperCase() + detectedName.slice(1);
-    }
-
-    res.json({
-      name: detectedName,
-      type: detectedType,
-      description: detectedDescription || undefined,
-      siteUrl: detectedSiteUrl || undefined,
-      favicon: defaultFavicon,
-    });
-  } catch (err) {
     try {
-      const u = new URL(urlParam);
+      const targetUrl = new URL(urlParam);
+      const origin = targetUrl.origin;
+      const defaultFavicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(targetUrl.hostname)}&sz=64`;
+
+      const response = await fetch(targetUrl.toString(), {
+        headers: {
+          "User-Agent": CONFIG.GATHERER.USER_AGENT,
+          Accept: CONFIG.GATHERER.ACCEPT_HEADER,
+        },
+        signal: AbortSignal.timeout(6000),
+      });
+
+      if (!response.ok) {
+        res.json({
+          name: targetUrl.hostname.replace(/^www\./, ""),
+          type: "web",
+          favicon: defaultFavicon,
+        });
+        return;
+      }
+
+      const contentType = response.headers.get("content-type") || "";
+      const text = await response.text();
+
+      let detectedType: "web" | "rss" | "json" = "web";
+      let detectedName = "";
+      let detectedDescription = "";
+      let detectedSiteUrl = origin;
+
+      if (contentType.includes("json") || text.trim().startsWith("{") || text.trim().startsWith("[")) {
+        detectedType = "json";
+        detectedName = targetUrl.hostname.replace(/^www\./, "") + " API";
+      } else if (
+        contentType.includes("xml") ||
+        contentType.includes("rss") ||
+        contentType.includes("atom") ||
+        text.includes("<rss") ||
+        text.includes("<feed")
+      ) {
+        detectedType = "rss";
+        const { parseFeedMetadata } = await import("../../gatherer/index");
+        const meta = parseFeedMetadata(text, targetUrl.toString());
+        if (meta.title) detectedName = meta.title;
+        if (meta.description) detectedDescription = meta.description;
+        if (meta.link) detectedSiteUrl = meta.link;
+      } else {
+        detectedType = "web";
+        const { parseHtmlMetadata } = await import("../../gatherer/index");
+        const meta = parseHtmlMetadata(text, targetUrl.toString());
+        if (meta.title) detectedName = meta.title;
+        if (meta.description) detectedDescription = meta.description;
+        if (meta.link) detectedSiteUrl = meta.link;
+      }
+
+      if (!detectedName) {
+        detectedName = targetUrl.hostname
+          .replace(/^www\./, "")
+          .split(".")[0];
+        detectedName = detectedName.charAt(0).toUpperCase() + detectedName.slice(1);
+      }
+
       res.json({
-        name: u.hostname.replace(/^www\./, ""),
-        type: "web",
-        favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u.hostname)}&sz=64`,
+        name: detectedName,
+        type: detectedType,
+        description: detectedDescription || undefined,
+        siteUrl: detectedSiteUrl || undefined,
+        favicon: defaultFavicon,
       });
     } catch {
-      res.status(400).json({ error: "Invalid URL" });
+      try {
+        const u = new URL(urlParam);
+        res.json({
+          name: u.hostname.replace(/^www\./, ""),
+          type: "web",
+          favicon: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(u.hostname)}&sz=64`,
+        });
+      } catch {
+        res.status(400).json({ error: "Invalid URL" });
+      }
     }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
   }
 });
 
@@ -359,17 +364,17 @@ sourcesRouter.get("/inspect", async (req: Request, res: Response) => {
  * Adds a new data source and triggers Gatherer restart.
  */
 sourcesRouter.post("/", async (req: Request, res: Response) => {
-  const parsedInput = CreateSourceInputSchema.safeParse(req.body);
-  if (!parsedInput.success) {
-    res.status(400).json({
-      error: parsedInput.error.errors.map((e) => e.message).join(", "),
-    });
-    return;
-  }
-
-  const { name, url, type, description, site_url } = parsedInput.data;
-
   try {
+    const parsedInput = CreateSourceInputSchema.safeParse(req.body);
+    if (!parsedInput.success) {
+      res.status(400).json({
+        error: parsedInput.error.errors.map((e) => e.message).join(", "),
+      });
+      return;
+    }
+
+    const { name, url, type, description, site_url } = parsedInput.data;
+
     const insertedRow = db
       .prepare(
         `INSERT INTO sources (name, url, type, enabled, description, site_url, last_fetch_count)
@@ -431,12 +436,12 @@ sourcesRouter.post("/retag-all", async (_req: Request, res: Response) => {
  * Retags a single source while preserving sticky manual tags.
  */
 sourcesRouter.post("/:id/retag", async (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid source ID" });
-    return;
-  }
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid source ID" });
+      return;
+    }
     const tags = await tagSingleSource(id);
     const updated = db.prepare("SELECT * FROM sources WHERE id = ?").get(id);
     res.json({ tags, source: updated ? parseSourceRecord(updated) : null });
@@ -451,17 +456,17 @@ sourcesRouter.post("/:id/retag", async (req: Request, res: Response) => {
  * Adds a sticky manual tag to a source.
  */
 sourcesRouter.post("/:id/tags", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid source ID" });
-    return;
-  }
-  const parsed = ManualTagSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.message });
-    return;
-  }
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid source ID" });
+      return;
+    }
+    const parsed = ManualTagSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.message });
+      return;
+    }
     const tags = addManualSourceTag(id, parsed.data.tag);
     res.json({ tags });
   } catch (error) {
@@ -475,13 +480,13 @@ sourcesRouter.post("/:id/tags", (req: Request, res: Response) => {
  * Removes a tag from a source.
  */
 sourcesRouter.delete("/:id/tags/:tag", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  const tag = decodeURIComponent(String(req.params.tag || ""));
-  if (!Number.isInteger(id) || id <= 0 || !tag.trim()) {
-    res.status(400).json({ error: "Invalid source ID or tag" });
-    return;
-  }
   try {
+    const id = Number(req.params.id);
+    const tag = decodeURIComponent(String(req.params.tag || ""));
+    if (!Number.isInteger(id) || id <= 0 || !tag.trim()) {
+      res.status(400).json({ error: "Invalid source ID or tag" });
+      return;
+    }
     const tags = removeSourceTag(id, tag);
     res.json({ tags });
   } catch (error) {
@@ -495,27 +500,32 @@ sourcesRouter.delete("/:id/tags/:tag", (req: Request, res: Response) => {
  * Enables or disables an existing data source.
  */
 sourcesRouter.patch("/:id/toggle", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid source ID" });
-    return;
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid source ID" });
+      return;
+    }
+
+    const updated = db
+      .prepare(
+        `UPDATE sources
+         SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END
+         WHERE id = @id
+         RETURNING *`
+      )
+      .get({ id });
+
+    if (!updated) {
+      res.status(404).json({ error: "Source not found" });
+      return;
+    }
+
+    res.json({ source: parseSourceRecord(updated) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
   }
-
-  const updated = db
-    .prepare(
-      `UPDATE sources
-       SET enabled = CASE WHEN enabled = 1 THEN 0 ELSE 1 END
-       WHERE id = @id
-       RETURNING *`
-    )
-    .get({ id });
-
-  if (!updated) {
-    res.status(404).json({ error: "Source not found" });
-    return;
-  }
-
-  res.json({ source: parseSourceRecord(updated) });
 });
 
 /**
@@ -523,148 +533,153 @@ sourcesRouter.patch("/:id/toggle", (req: Request, res: Response) => {
  * Immediately harvests content from a single specific source.
  */
 sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid source ID" });
-    return;
-  }
-
-  const sourceRow = db.prepare("SELECT * FROM sources WHERE id = ?").get(id);
-  if (!sourceRow) {
-    res.status(404).json({ error: "Source not found" });
-    return;
-  }
-
-  const source = parseSourceRecord(sourceRow);
-  const tFetchStart = Date.now();
-  let httpStatus: number | null = null;
-
   try {
-    const {
-      extractReadableText,
-      parseRssFeed,
-      computeContentHash,
-      parseFeedMetadata,
-      parseHtmlMetadata,
-    } = await import("../../gatherer/index");
-    const response = await fetch(source.url, {
-      headers: {
-        "User-Agent": CONFIG.GATHERER.USER_AGENT,
-        Accept: CONFIG.GATHERER.ACCEPT_HEADER,
-      },
-      signal: AbortSignal.timeout(CONFIG.GATHERER.FETCH_TIMEOUT_MS),
-    });
-
-    httpStatus = response.status;
-    const latencyMs = Date.now() - tFetchStart;
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status} ${response.statusText}`);
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid source ID" });
+      return;
     }
 
-    const contentType = response.headers.get("content-type") ?? "text/plain";
-    const rawBody = await response.text();
-
-    const isRss =
-      source.type === "rss" ||
-      contentType.includes("xml") ||
-      rawBody.includes("<rss") ||
-      rawBody.includes("<feed");
-
-    let extractedDescription: string | null = null;
-    let extractedSiteUrl: string | null = null;
-
-    if (isRss) {
-      const meta = parseFeedMetadata(rawBody, source.url);
-      if (meta.description) extractedDescription = meta.description;
-      if (meta.link) extractedSiteUrl = meta.link;
-    } else {
-      const meta = parseHtmlMetadata(rawBody, source.url);
-      if (meta.description) extractedDescription = meta.description;
-      if (meta.link) extractedSiteUrl = meta.link;
+    const sourceRow = db.prepare("SELECT * FROM sources WHERE id = ?").get(id);
+    if (!sourceRow) {
+      res.status(404).json({ error: "Source not found" });
+      return;
     }
 
-    const checkDuplicateStmt = db.prepare(
-      "SELECT id FROM content WHERE content_hash = ? LIMIT 1"
-    );
+    const source = parseSourceRecord(sourceRow);
+    const tFetchStart = Date.now();
+    let httpStatus: number | null = null;
 
-    const insertStmt = db.prepare(`
-      INSERT INTO content (source_id, source_url, raw_text, content_hash, image_url, published_at, status)
-      VALUES (@source_id, @source_url, @raw_text, @content_hash, @image_url, @published_at, 'pending')
-    `);
+    try {
+      const {
+        extractReadableText,
+        parseRssFeed,
+        computeContentHash,
+        parseFeedMetadata,
+        parseHtmlMetadata,
+      } = await import("../../gatherer/index");
+      const response = await fetch(source.url, {
+        headers: {
+          "User-Agent": CONFIG.GATHERER.USER_AGENT,
+          Accept: CONFIG.GATHERER.ACCEPT_HEADER,
+        },
+        signal: AbortSignal.timeout(CONFIG.GATHERER.FETCH_TIMEOUT_MS),
+      });
 
-    let inserted = 0;
-    if (isRss) {
-      const items = parseRssFeed(rawBody, source.url);
-      for (const item of items.slice(0, 8)) {
-        const hash = computeContentHash(item.text, item.title);
-        if (!checkDuplicateStmt.get(hash)) {
-          insertStmt.run({
-            source_id: source.id,
-            source_url: item.url || source.url,
-            raw_text: item.text,
-            content_hash: hash,
-            image_url: item.imageUrl || null,
-            published_at: item.publishedAt || new Date().toISOString(),
-          });
-          inserted++;
+      httpStatus = response.status;
+      const latencyMs = Date.now() - tFetchStart;
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} ${response.statusText}`);
+      }
+
+      const contentType = response.headers.get("content-type") ?? "text/plain";
+      const rawBody = await response.text();
+
+      const isRss =
+        source.type === "rss" ||
+        contentType.includes("xml") ||
+        rawBody.includes("<rss") ||
+        rawBody.includes("<feed");
+
+      let extractedDescription: string | null = null;
+      let extractedSiteUrl: string | null = null;
+
+      if (isRss) {
+        const meta = parseFeedMetadata(rawBody, source.url);
+        if (meta.description) extractedDescription = meta.description;
+        if (meta.link) extractedSiteUrl = meta.link;
+      } else {
+        const meta = parseHtmlMetadata(rawBody, source.url);
+        if (meta.description) extractedDescription = meta.description;
+        if (meta.link) extractedSiteUrl = meta.link;
+      }
+
+      const checkDuplicateStmt = db.prepare(
+        "SELECT id FROM content WHERE content_hash = ? LIMIT 1"
+      );
+
+      const insertStmt = db.prepare(`
+        INSERT INTO content (source_id, source_url, raw_text, content_hash, image_url, published_at, status)
+        VALUES (@source_id, @source_url, @raw_text, @content_hash, @image_url, @published_at, 'pending')
+      `);
+
+      let inserted = 0;
+      if (isRss) {
+        const items = parseRssFeed(rawBody, source.url);
+        for (const item of items.slice(0, 8)) {
+          const hash = computeContentHash(item.text, item.title);
+          if (!checkDuplicateStmt.get(hash)) {
+            insertStmt.run({
+              source_id: source.id,
+              source_url: item.url || source.url,
+              raw_text: item.text,
+              content_hash: hash,
+              image_url: item.imageUrl || null,
+              published_at: item.publishedAt || new Date().toISOString(),
+            });
+            inserted++;
+          }
+        }
+      } else {
+        const text = extractReadableText(rawBody, contentType, source.type);
+        if (text) {
+          const hash = computeContentHash(text);
+          if (!checkDuplicateStmt.get(hash)) {
+            insertStmt.run({
+              source_id: source.id,
+              source_url: source.url,
+              raw_text: text,
+              content_hash: hash,
+              image_url: null,
+              published_at: new Date().toISOString(),
+            });
+            inserted++;
+          }
         }
       }
-    } else {
-      const text = extractReadableText(rawBody, contentType, source.type);
-      if (text) {
-        const hash = computeContentHash(text);
-        if (!checkDuplicateStmt.get(hash)) {
-          insertStmt.run({
-            source_id: source.id,
-            source_url: source.url,
-            raw_text: text,
-            content_hash: hash,
-            image_url: null,
-            published_at: new Date().toISOString(),
-          });
-          inserted++;
-        }
-      }
-    }
 
-    db.prepare(`
-      UPDATE sources
-      SET last_fetched_at = datetime('now'),
-          last_fetch_count = @inserted,
-          last_fetch_latency_ms = @latencyMs,
-          last_http_status = @httpStatus,
-          fetch_error_count = 0,
-          last_error_message = NULL,
-          description = COALESCE(@description, description),
-          site_url = COALESCE(@siteUrl, site_url)
-      WHERE id = @id
-    `).run({
-      id: source.id,
-      inserted,
-      latencyMs,
-      httpStatus,
-      description: extractedDescription,
-      siteUrl: extractedSiteUrl,
-    });
-    res.json({ success: true, refreshed: true, inserted });
-  } catch (err) {
-    const latencyMs = Date.now() - tFetchStart;
-    const message = err instanceof Error ? err.message : String(err);
-    db.prepare(`
-      UPDATE sources
-      SET last_fetched_at = datetime('now'),
-          last_fetch_latency_ms = @latencyMs,
-          last_http_status = @httpStatus,
-          fetch_error_count = fetch_error_count + 1,
-          last_error_message = @errorMessage
-      WHERE id = @id
-    `).run({
-      id: source.id,
-      latencyMs,
-      httpStatus,
-      errorMessage: message,
-    });
+      db.prepare(`
+        UPDATE sources
+        SET last_fetched_at = datetime('now'),
+            last_fetch_count = @inserted,
+            last_fetch_latency_ms = @latencyMs,
+            last_http_status = @httpStatus,
+            fetch_error_count = 0,
+            last_error_message = NULL,
+            description = COALESCE(@description, description),
+            site_url = COALESCE(@siteUrl, site_url)
+        WHERE id = @id
+      `).run({
+        id: source.id,
+        inserted,
+        latencyMs,
+        httpStatus,
+        description: extractedDescription,
+        siteUrl: extractedSiteUrl,
+      });
+      res.json({ success: true, refreshed: true, inserted });
+    } catch (err) {
+      const latencyMs = Date.now() - tFetchStart;
+      const message = err instanceof Error ? err.message : String(err);
+      db.prepare(`
+        UPDATE sources
+        SET last_fetched_at = datetime('now'),
+            last_fetch_latency_ms = @latencyMs,
+            last_http_status = @httpStatus,
+            fetch_error_count = fetch_error_count + 1,
+            last_error_message = @errorMessage
+        WHERE id = @id
+      `).run({
+        id: source.id,
+        latencyMs,
+        httpStatus,
+        errorMessage: message,
+      });
+      res.status(500).json({ error: message });
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });
   }
 });
@@ -674,20 +689,25 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
  * Removes a data source from the database.
  */
 sourcesRouter.delete("/:id", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid source ID" });
-    return;
-  }
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid source ID" });
+      return;
+    }
 
-  const info = db.prepare(`DELETE FROM sources WHERE id = @id`).run({ id });
-  if (info.changes === 0) {
-    res.status(404).json({ error: "Source not found" });
-    return;
-  }
+    const info = db.prepare(`DELETE FROM sources WHERE id = @id`).run({ id });
+    if (info.changes === 0) {
+      res.status(404).json({ error: "Source not found" });
+      return;
+    }
 
-  void syncClassifierIncremental().catch(() => {});
-  res.json({ deleted: true, id });
+    void syncClassifierIncremental().catch(() => {});
+    res.json({ deleted: true, id });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
 });
 
 /**

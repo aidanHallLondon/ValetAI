@@ -41,7 +41,7 @@ function SectionLoadingFallback() {
   );
 }
 
-export interface SettingsProps {
+export interface CommandCenterProps {
   sources: SourceRecord[];
   items: HydratedContentRecord[];
   telemetry: any;
@@ -64,9 +64,9 @@ export interface SettingsProps {
   initialTagFilter?: string | null;
 }
 
-// Backwards compatibility alias
+// Backwards compatibility aliases
 export type CommandCenterTab = SettingsTab;
-export type CommandCenterProps = SettingsProps;
+export type SettingsProps = CommandCenterProps;
 
 export function CommandCenter({
   sources,
@@ -84,7 +84,7 @@ export function CommandCenter({
   onSelectTab: propOnSelectTab,
   initialTab = "gatherer",
   initialTagFilter = null,
-}: SettingsProps) {
+}: CommandCenterProps) {
   const [internalActiveTab, setInternalActiveTab] = useState<SettingsTab>(initialTab);
   const activeTab = propActiveTab ?? internalActiveTab;
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(initialTagFilter);

@@ -18,7 +18,7 @@ export interface FeedCardExtraTag {
   onClick?: (event?: React.MouseEvent) => void;
 }
 
-interface FeedCardProps {
+export interface FeedCardProps {
   item: HydratedContentRecord;
   preferences: TagPreferencesState;
   scoreData?: ArticleScoreResult;

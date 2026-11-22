@@ -1,6 +1,6 @@
-import { db } from "../db";
+import { db, ProcessedAnalysisSchema, type ProcessedAnalysis } from "../db";
 import { CONFIG } from "../config";
-import type { HydratedContentRecord, ProcessedAnalysis } from "../db/schema";
+import type { HydratedContentRecord } from "../db/schema";
 import { getActivePromptVersions } from "./prompt_versioning";
 
 /**
@@ -74,7 +74,10 @@ export function clusterArticleIntoStory(contentId: number): number {
   let analysis: ProcessedAnalysis | null = null;
   if (contentRow.analysis_json) {
     try {
-      analysis = JSON.parse(contentRow.analysis_json as string);
+      const parsed = ProcessedAnalysisSchema.safeParse(
+        JSON.parse(contentRow.analysis_json as string)
+      );
+      if (parsed.success) analysis = parsed.data;
     } catch {}
   }
 
@@ -115,7 +118,8 @@ export function clusterArticleIntoStory(contentId: number): number {
     let repAnalysis: ProcessedAnalysis | null = null;
     if (story.analysis_json) {
       try {
-        repAnalysis = JSON.parse(story.analysis_json);
+        const parsedRep = ProcessedAnalysisSchema.safeParse(JSON.parse(story.analysis_json));
+        if (parsedRep.success) repAnalysis = parsedRep.data;
       } catch {}
     }
 

@@ -14,7 +14,7 @@ import { AddSourceModal } from "./sources/AddSourceModal";
 import { SuggestedSourcesList } from "./sources/SuggestedSourcesList";
 import { useToast } from "../context/ToastContext";
 
-interface GathererSectionProps {
+export interface GathererSectionProps {
   sources: SourceRecord[];
   items?: HydratedContentRecord[];
   onRefreshSources: () => Promise<void>;

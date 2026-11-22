@@ -6,7 +6,7 @@ import {
 } from "../utils/algorithm";
 import { ConceptVoteRow } from "./algorithm/ConceptVoteRow";
 
-interface AlgorithmSectionProps {
+export interface AlgorithmSectionProps {
   items: HydratedContentRecord[];
   sources: SourceRecord[];
   preferences: AlgorithmPreferences;

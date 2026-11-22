@@ -76,18 +76,18 @@
 }
 
 .valet-btn-secondary:hover:not(:disabled) {
-  background: var(--surface-hover);
-  border-color: var(--border-default);
+  background: var(--surface-interactive);
+  border-color: var(--border-subtle);
 }
 
 .valet-btn-outline {
   background: transparent;
   color: var(--color-foreground-primary);
-  border-color: var(--border-default);
+  border-color: var(--border-subtle);
 }
 
 .valet-btn-outline:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
 }
 
 .valet-btn-ghost {
@@ -97,7 +97,7 @@
 }
 
 .valet-btn-ghost:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
 }
 
 .valet-btn-danger {
@@ -228,7 +228,7 @@
 }
 
 .valet-card-interactive:hover {
-  border-color: var(--border-default);
+  border-color: var(--border-subtle);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
 }
 
@@ -505,7 +505,7 @@
 
 .valet-modal-title {
   margin: 0;
-  font-size: var(--font-size-body-lg);
+  font-size: var(--font-size-title-sm);
   font-weight: var(--primitive-font-weight-semibold);
   color: var(--color-foreground-primary);
 }
@@ -524,7 +524,7 @@
 
 .valet-modal-close-btn:hover {
   color: var(--color-foreground-primary);
-  background: var(--surface-hover);
+  background: var(--surface-interactive);
 }
 
 .valet-modal-body {
@@ -605,4 +605,24 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* ==========================================================================
+   Combined Component: ProcessStatusBadge (.process-status-badge)
+   ========================================================================== */
+.process-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--primitive-space-1);
+  height: 32px;
+  padding: var(--primitive-space-1) var(--primitive-space-2);
+  border-radius: var(--primitive-radius-full);
+  background: var(--color-status-warning-bg);
+  border: 1px solid var(--color-status-warning-border);
+  color: var(--color-status-warning);
+  font-size: var(--font-size-caption);
+  font-weight: var(--primitive-font-weight-semibold);
+  cursor: default;
+  white-space: nowrap;
+  user-select: none;
 }

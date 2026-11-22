@@ -18,7 +18,7 @@ export interface BadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
   icon?: React.ReactNode;
 }
 
-export const Badge: React.FC<BadgeProps> = ({
+export function Badge({
   variant = "default",
   size = "md",
   dot = false,
@@ -26,13 +26,13 @@ export const Badge: React.FC<BadgeProps> = ({
   children,
   className = "",
   ...props
-}) => {
+}: BadgeProps) {
   const variantClass = `valet-badge-${variant}`;
   const sizeClass = `valet-badge-${size}`;
 
   return (
     <span
-      className={`valet-badge ${variantClass} ${sizeClass} ${className}`.trim()}
+      className={`badge valet-badge ${variantClass} ${sizeClass} ${className}`.trim()}
       {...props}
     >
       {dot && <span className="valet-badge-dot" aria-hidden="true" />}
@@ -40,5 +40,5 @@ export const Badge: React.FC<BadgeProps> = ({
       {children}
     </span>
   );
-};
+}
 

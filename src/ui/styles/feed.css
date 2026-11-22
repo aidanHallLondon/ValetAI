@@ -193,7 +193,7 @@
 .filter-pill-btn.pill-secondary:hover {
   background: var(--surface-interactive);
   color: var(--color-foreground-primary);
-  border-color: var(--border-default);
+  border-color: var(--border-subtle);
 }
 
 /* Primary Styling: selected preset mode or active dynamic tag */
@@ -421,7 +421,7 @@
 .pill-toggle.is-active .pill-toggle-counter,
 .include-raw-toggle-btn.active .include-raw-counter {
   background: var(--color-accent-default);
-  color: var(--color-accent-text-on-btn, #06101e);
+  color: var(--color-accent-text-on-btn);
 }
 
 /* Raw Content Pill on Feed Cards */
@@ -607,7 +607,7 @@
 /* Read Cards: Diminished appearance like disabled styling */
 .feed-card.is-read {
   opacity: 0.58;
-  background: var(--surface-default);
+  background: var(--surface-subtle);
   border-color: var(--border-subtle);
   box-shadow: none;
   filter: grayscale(20%);
@@ -627,7 +627,7 @@
 }
 
 .feed-card.is-read .feed-card-summary {
-  color: var(--color-foreground-subtle);
+  color: var(--color-foreground-muted);
 }
 
 .feed-card.is-read img {
@@ -645,7 +645,7 @@
 }
 
 [data-theme="dark"] .feed-card.is-cluster {
-  border: 1.5px solid var(--primitive-dark-neutral-600);
+  border: 1.5px solid var(--border-strong);
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
 }
 
@@ -1187,7 +1187,7 @@
 }
 
 .source-badge.is-cluster {
-  background: var(--color-accent-subtle, rgba(14, 116, 144, 0.12));
+  background: var(--color-accent-subtle);
   border: 1px solid var(--color-accent-default);
   color: var(--color-accent-default);
   font-weight: 700;
@@ -1195,7 +1195,7 @@
 
 .source-badge.is-cluster.is-interactive:hover {
   background: var(--color-accent-default);
-  color: var(--color-accent-text-on-btn, #ffffff);
+  color: var(--color-accent-text-on-btn);
 }
 
 .source-badge-cluster-icon {
@@ -1257,7 +1257,7 @@
   background: rgba(56, 189, 248, 0.12);
   border: 1px solid rgba(56, 189, 248, 0.35);
   color: var(--color-accent-default);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--font-family-code);
   font-size: 0.76rem;
   font-weight: 600;
   padding: 1px 6px;

@@ -2,7 +2,11 @@ import React, { useState, useEffect } from "react";
 
 export type FontSizeScale = "standard" | "medium" | "large";
 
-export function FontSizeToggle() {
+export interface FontSizeToggleProps {
+  className?: string;
+}
+
+export function FontSizeToggle({ className = "" }: FontSizeToggleProps = {}) {
   const [scale, setScale] = useState<FontSizeScale>(() => {
     try {
       const stored = localStorage.getItem("valet-font-scale");
@@ -46,7 +50,7 @@ export function FontSizeToggle() {
   return (
     <button
       type="button"
-      className="font-size-toggle secondary-btn rotating-tool-btn"
+      className={`font-size-toggle secondary-btn rotating-tool-btn ${className}`.trim()}
       onClick={rotateScale}
       title={`Font Size: ${info.label} (Click to switch to ${info.next})`}
       aria-label={`Current font size: ${info.label}. Switch to ${info.next}`}

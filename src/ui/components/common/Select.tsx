@@ -18,7 +18,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     const selectId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
 
     return (
-      <div className="valet-form-field">
+      <div className="select-wrapper valet-form-field">
         {label && (
           <label htmlFor={selectId} className="valet-form-label">
             {label}

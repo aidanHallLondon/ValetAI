@@ -5,4 +5,6 @@ Move completed tasks to `docs/completed.md`.
 
 ---
 
-All queued sprint items are complete. Add new tasks here.
+## Architecture Backlog
+
+- [ ] **Decouple UI-to-Agent Triggers:** Route UI triggers for `assistant`, `classifier`, `story_clusterer`, `source_tagger`, and `taxonomy_curator` through an async SQLite job queue.

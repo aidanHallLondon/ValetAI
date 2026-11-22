@@ -1,9 +1,10 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { embed, generateText } from "ai";
+import { z } from "zod";
 import { CONFIG } from "../config";
 import { syncClassifierIncremental } from "./hierarchical_classifier";
-import { stripHtmlAndEntities } from "../gatherer";
-import { stripHeadlineRepetition } from "../ui/utils/articleNarrative";
+import { stripHtmlAndEntities } from "../utils/text";
+import { stripHeadlineRepetition } from "../utils/articleNarrative";
 import {
   db,
   getSetting,
@@ -300,11 +301,21 @@ export async function triageSingleContentItem(
       .replace(/```/g, "")
       .trim();
 
+    const ScoutTriageOutputSchema = z.object({
+      pass: z.boolean().optional(),
+      reason: z.string().optional(),
+      category: z.string().optional(),
+      relevanceScore: z.coerce.number().optional(),
+    });
+
     const scoutMatch = scoutOutput.match(/\{[\s\S]*\}/);
-    let parsedScout: any = null;
+    let parsedScout: z.infer<typeof ScoutTriageOutputSchema> | null = null;
     if (scoutMatch) {
       try {
-        parsedScout = JSON.parse(scoutMatch[0]);
+        const validated = ScoutTriageOutputSchema.safeParse(JSON.parse(scoutMatch[0]));
+        if (validated.success) {
+          parsedScout = validated.data;
+        }
       } catch {
         parsedScout = null;
       }

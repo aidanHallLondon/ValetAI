@@ -12,11 +12,9 @@ export interface PillToggleProps {
 }
 
 /**
- * Combined Component: PillToggle
- * Generic, domain-agnostic composite toggle rendered as a pill with an active status dot,
- * text label, and optional numeric counter badge.
+ * Renders a generic pill toggle with a status dot, label, and optional counter.
  */
-export const PillToggle: React.FC<PillToggleProps> = ({
+export function PillToggle({
   checked,
   onChange,
   label,
@@ -25,7 +23,7 @@ export const PillToggle: React.FC<PillToggleProps> = ({
   id,
   disabled = false,
   className = "",
-}) => {
+}: PillToggleProps) {
   const toggleId = id || `pill-toggle-${label.toLowerCase().replace(/\s+/g, "-")}`;
 
   return (
@@ -58,5 +56,5 @@ export const PillToggle: React.FC<PillToggleProps> = ({
       )}
     </label>
   );
-};
+}
 

@@ -182,9 +182,10 @@ export interface ClassifierPublicState {
   stats: ClassifierStats;
 }
 
-interface ArticleVectorItem {
+export interface ArticleVectorItem {
   id: number;
   source_id: number | null;
+  source_url: string | null;
   title: string;
   summary: string;
   source_name: string;
@@ -195,10 +196,12 @@ interface ArticleVectorItem {
   vector: Float32Array;
 }
 
-interface InternalNode extends ClassifierNode {
+export interface InternalNode extends ClassifierNode {
   centroid: Float32Array;
   children: InternalNode[];
 }
+
+export const STORY_LINK_THRESHOLD = 0.78;
 
 // ============================================================================
 // Pure Vector & Clustering Math (exported for unit testing)
@@ -539,7 +542,7 @@ function loadArticleVectors(includeOnlyCompleted: boolean): ArticleVectorItem[] 
   const statusFilter = includeOnlyCompleted ? "WHERE c.status = 'completed'" : "";
   const rows = db
     .prepare(
-      `SELECT c.id, c.source_id, c.raw_text, c.analysis_json, c.created_at, c.published_at,
+      `SELECT c.id, c.source_id, c.source_url, c.raw_text, c.analysis_json, c.created_at, c.published_at,
               COALESCE(s.name, 'Direct Ingestion') as source_name, ce.embedding
        FROM content c
        INNER JOIN content_embeddings ce ON ce.content_id = c.id
@@ -550,6 +553,7 @@ function loadArticleVectors(includeOnlyCompleted: boolean): ArticleVectorItem[] 
     .all() as Array<{
     id: number;
     source_id: number | null;
+    source_url: string | null;
     raw_text: string;
     analysis_json: string | null;
     created_at: string;
@@ -585,6 +589,7 @@ function loadArticleVectors(includeOnlyCompleted: boolean): ArticleVectorItem[] 
     items.push({
       id: row.id,
       source_id: row.source_id,
+      source_url: row.source_url,
       title,
       summary,
       source_name: row.source_name,
@@ -1276,6 +1281,9 @@ function applySoftAssignments(
 // Public Control API
 // ============================================================================
 
+/**
+ * Loads the persisted classifier snapshot and returns the current run state.
+ */
 export function getClassifierState(): ClassifierPublicState {
   loadClassifierSnapshotFromDb();
   if (
@@ -1291,6 +1299,9 @@ export function getClassifierState(): ClassifierPublicState {
   return state;
 }
 
+/**
+ * Starts a hierarchical classification run across vectorized articles.
+ */
 export function startClassifierRun(
   partialParams?: Partial<ClassifierParams>
 ): ClassifierPublicState {
@@ -1437,7 +1448,7 @@ function discoverTightMicroClusters(
   const n = memberArticles.length;
   const visited = new Uint8Array(n);
   const components: number[][] = [];
-  const LINK_THRESHOLD = 0.78;
+  const LINK_THRESHOLD = STORY_LINK_THRESHOLD;
 
   for (let i = 0; i < n; i++) {
     if (visited[i]) continue;
@@ -1631,7 +1642,7 @@ function mapSourceTagToIptcMacro(tag: string): string | null {
 
 /**
  * Integrates locale and domain source profiles directly into the unified tree:
- * - Locale tags (e.g. "Shropshire News") go under "Regional & Local News".
+ * - Locale tags (e.g. "Shropshire News") go under "Local".
  * - Domain tags (e.g. "Technology", "Design") attach as fallback nodes under their IPTC macro category.
  */
 function integrateSourceProfilesIntoTree(
@@ -1793,6 +1804,366 @@ let cachedLocaleMap = new Map<number, InternalNode[]>();
 let cachedDomainMap = new Map<number, InternalNode[]>();
 let cachedLlmRescueMap = new Map<number, string[]>();
 
+/**
+ * Computes an additive URL section boost for matching IPTC sport nodes.
+ */
+export function computeUrlTopicBoost(
+  sourceUrl: string | null | undefined,
+  nodeId: string
+): number {
+  if (!sourceUrl) return 0;
+  let pathname: string;
+  try {
+    pathname = new URL(sourceUrl).pathname.toLowerCase();
+  } catch {
+    return 0;
+  }
+  const normPath = pathname.endsWith("/") ? pathname : `${pathname}/`;
+
+  if (
+    normPath.includes("/sport/football/") ||
+    normPath.includes("/football/") ||
+    normPath.includes("/soccer/")
+  ) {
+    return nodeId === "iptc-sport-football" ? 0.08 : 0;
+  }
+  if (normPath.includes("/sport/rugby/") || normPath.includes("/rugby/")) {
+    return nodeId === "iptc-sport-rugby" ? 0.08 : 0;
+  }
+  if (normPath.includes("/sport/cricket/") || normPath.includes("/cricket/")) {
+    return nodeId === "iptc-sport-cricket" ? 0.08 : 0;
+  }
+  if (
+    normPath.includes("/sport/formula1/") ||
+    normPath.includes("/sport/motorsport/") ||
+    normPath.includes("/motorsport/")
+  ) {
+    return nodeId === "iptc-sport-motorsport" ? 0.08 : 0;
+  }
+  if (
+    normPath.includes("/sport/tennis/") ||
+    normPath.includes("/sport/golf/") ||
+    normPath.includes("/sport/athletics/") ||
+    normPath.includes("/sport/boxing/") ||
+    normPath.includes("/sport/olympics/")
+  ) {
+    return nodeId === "iptc-sport-tennis-golf" ? 0.08 : 0;
+  }
+  if (normPath.includes("/sport/") || normPath.includes("/sports/")) {
+    return nodeId.startsWith("iptc-sport-") ? 0.05 : 0;
+  }
+  return 0;
+}
+
+/**
+ * Checks whether a node is an eligible Level-2 IPTC topic for semantic scoring.
+ */
+export function isEligibleIptcLevel2Node(
+  node: Pick<ClassifierNode, "id" | "parentId" | "depth">
+): boolean {
+  return (
+    node.depth === 2 &&
+    node.parentId !== "regional-local" &&
+    node.parentId !== "source-domains" &&
+    node.parentId !== "emergent-uncat" &&
+    !node.id.includes("-src-")
+  );
+}
+
+/**
+ * Synchronizes canonical IPTC and Local labels and removes spurious regional sub-clusters.
+ */
+export function syncCanonicalTreeLabels(nodes: ClassifierNode[]): boolean {
+  const canonicalLabelById = new Map<string, string>();
+  for (const macro of IPTC_MEDIA_TOPICS) {
+    canonicalLabelById.set(macro.id, macro.label);
+    for (const child of macro.children) {
+      canonicalLabelById.set(child.id, child.label);
+    }
+  }
+
+  let changed = false;
+  const visit = (node: ClassifierNode, underRegional: boolean): void => {
+    if (node.id === "regional-local" && node.label !== "Local") {
+      node.label = "Local";
+      changed = true;
+    }
+    const canonicalLabel = canonicalLabelById.get(node.id);
+    if (canonicalLabel && node.label !== canonicalLabel) {
+      node.label = canonicalLabel;
+      changed = true;
+    }
+    const isRegionalBranch = underRegional || node.parentId === "regional-local";
+    if (isRegionalBranch && node.children.length > 0) {
+      node.children = [];
+      changed = true;
+      return;
+    }
+    for (const child of node.children) {
+      visit(child, node.id === "regional-local");
+    }
+  };
+
+  for (const root of nodes) {
+    visit(root, false);
+  }
+  return changed;
+}
+
+function getNodePathLabels(
+  node: InternalNode,
+  nodeById: Map<string, InternalNode>
+): string[] {
+  const labels: string[] = [];
+  let curr: InternalNode | undefined = node;
+  while (curr) {
+    labels.unshift(curr.label);
+    curr = curr.parentId ? nodeById.get(curr.parentId) : undefined;
+  }
+  return labels;
+}
+
+function rebuildSourceNodeMapsFromTree(tree: InternalNode[]): void {
+  cachedLocaleMap = new Map();
+  cachedDomainMap = new Map();
+
+  const allNodes = flattenNodes(tree);
+  const localeByLabel = new Map<string, InternalNode>();
+  const domainByLabel = new Map<string, InternalNode>();
+
+  for (const node of allNodes) {
+    if (node.parentId === "regional-local") {
+      localeByLabel.set(node.label.trim().toLowerCase(), node);
+    } else if (node.parentId === "source-domains" || node.id.includes("-src-")) {
+      const lower = node.label.trim().toLowerCase();
+      domainByLabel.set(lower, node);
+      if (lower.startsWith("general ")) {
+        domainByLabel.set(lower.slice("general ".length), node);
+      }
+    }
+  }
+
+  if (localeByLabel.size === 0 && domainByLabel.size === 0) return;
+
+  try {
+    const rows = db
+      .prepare("SELECT id, tags_json, locale FROM sources")
+      .all() as Array<{ id: number; tags_json: string | null; locale: string | null }>;
+
+    for (const src of rows) {
+      const tags = parseSourceTags(src.tags_json);
+      if (tags.length === 0) continue;
+
+      const locNodes: InternalNode[] = [];
+      const domNodes: InternalNode[] = [];
+      const seenLoc = new Set<string>();
+      const seenDom = new Set<string>();
+
+      for (const entry of tags) {
+        const lowerTag = entry.tag.trim().toLowerCase();
+        const isLocaleTag =
+          Boolean(entry.isLocale) ||
+          Boolean(src.locale && lowerTag.includes(src.locale.trim().toLowerCase()));
+
+        if (isLocaleTag) {
+          const matchedLocale = localeByLabel.get(lowerTag);
+          if (matchedLocale && !seenLoc.has(matchedLocale.id)) {
+            seenLoc.add(matchedLocale.id);
+            locNodes.push(matchedLocale);
+          }
+        } else {
+          const matchedDomain =
+            domainByLabel.get(`general ${lowerTag}`) || domainByLabel.get(lowerTag);
+          if (matchedDomain && !seenDom.has(matchedDomain.id)) {
+            seenDom.add(matchedDomain.id);
+            domNodes.push(matchedDomain);
+          }
+        }
+      }
+
+      if (locNodes.length > 0) cachedLocaleMap.set(src.id, locNodes);
+      if (domNodes.length > 0) cachedDomainMap.set(src.id, domNodes);
+    }
+  } catch {
+    // Ignore when sources table is unavailable in isolated unit tests
+  }
+}
+
+export interface ClassifyArticleOptions {
+  level2IptcNodes: InternalNode[];
+  nodeById: Map<string, InternalNode>;
+  localeNodes: InternalNode[];
+  domainNodes: InternalNode[];
+  rescueNodeIds: string[];
+  emergentStoryNodes: InternalNode[];
+  softThreshold: number;
+  maxPathsPerArticle: number;
+  softAssignment: boolean;
+  allowCentroidStoryMatch?: boolean;
+}
+
+/**
+ * Classifies one article vector against eligible IPTC topics and scoped source nodes.
+ */
+export function classifyArticleAgainstTree(
+  article: {
+    id: number;
+    source_id: number | null;
+    source_url?: string | null;
+    rawVector: Float32Array;
+  },
+  options: ClassifyArticleOptions
+): SoftPathAssignment[] {
+  const {
+    level2IptcNodes,
+    nodeById,
+    localeNodes,
+    domainNodes,
+    rescueNodeIds,
+    emergentStoryNodes,
+    softThreshold,
+    maxPathsPerArticle,
+    softAssignment,
+    allowCentroidStoryMatch = false,
+  } = options;
+
+  const maxPaths = softAssignment ? Math.max(1, maxPathsPerArticle) : 1;
+
+  const scored: Array<{ node: InternalNode; score: number }> = [];
+  for (const node of level2IptcNodes) {
+    if (node.centroid.length !== article.rawVector.length) continue;
+    const rawSim = dotProduct(article.rawVector, node.centroid);
+    const boost = computeUrlTopicBoost(article.source_url, node.id);
+    scored.push({ node, score: Math.min(1, rawSim + boost) });
+  }
+  scored.sort((a, b) => b.score - a.score);
+
+  const topScore = scored[0]?.score ?? 0;
+  const eligible = scored.filter(
+    (s, idx) =>
+      s.score >= softThreshold && (s.score >= topScore - 0.035 || idx === 0)
+  );
+
+  // Enforce at most one sub-sport tag so Premier League articles do not pick up sibling sports.
+  const chosen: Array<{ node: InternalNode; score: number }> = [];
+  let hasSportChoice = false;
+  for (const candidate of eligible) {
+    const isSportNode =
+      candidate.node.parentId === "iptc-sport" ||
+      candidate.node.id.startsWith("iptc-sport-");
+    if (isSportNode && hasSportChoice) continue;
+    chosen.push(candidate);
+    if (isSportNode) hasSportChoice = true;
+    if (chosen.length >= maxPaths) break;
+  }
+
+  const articlePaths: SoftPathAssignment[] = [];
+  const seenNodeIds = new Set<string>();
+
+  chosen.forEach((c, idx) => {
+    let targetNode = c.node;
+    let targetScore = c.score;
+    if (c.node.children.length > 0) {
+      const directStory = c.node.children.find((st) =>
+        st.directArticleIds.includes(article.id)
+      );
+      if (directStory) {
+        targetNode = directStory;
+        targetScore =
+          directStory.centroid.length === article.rawVector.length
+            ? dotProduct(article.rawVector, directStory.centroid)
+            : c.score;
+      } else if (allowCentroidStoryMatch) {
+        let bestStory: { node: InternalNode; score: number } | null = null;
+        for (const st of c.node.children) {
+          if (/^Cluster \d+$/i.test(st.label)) continue;
+          if (st.centroid.length !== article.rawVector.length) continue;
+          const stScore = dotProduct(article.rawVector, st.centroid);
+          if (
+            stScore >= STORY_LINK_THRESHOLD &&
+            (!bestStory || stScore > bestStory.score)
+          ) {
+            bestStory = { node: st, score: stScore };
+          }
+        }
+        if (bestStory) {
+          targetNode = bestStory.node;
+          targetScore = bestStory.score;
+        }
+      }
+    }
+
+    if (!seenNodeIds.has(targetNode.id)) {
+      seenNodeIds.add(targetNode.id);
+      articlePaths.push({
+        nodeId: targetNode.id,
+        pathLabels: getNodePathLabels(targetNode, nodeById),
+        score: Number(targetScore.toFixed(4)),
+        isPrimary: idx === 0,
+      });
+    }
+  });
+
+  // Attach regional/locale nodes strictly from matching source profile
+  if (article.source_id) {
+    for (const ln of localeNodes) {
+      if (seenNodeIds.has(ln.id)) continue;
+      seenNodeIds.add(ln.id);
+      articlePaths.push({
+        nodeId: ln.id,
+        pathLabels: getNodePathLabels(ln, nodeById),
+        score: 1,
+        isPrimary: articlePaths.length === 0,
+      });
+    }
+
+    // Fall back to domain node only when no IPTC topic matched
+    if (chosen.length === 0) {
+      for (const dn of domainNodes) {
+        if (seenNodeIds.has(dn.id)) continue;
+        seenNodeIds.add(dn.id);
+        articlePaths.push({
+          nodeId: dn.id,
+          pathLabels: getNodePathLabels(dn, nodeById),
+          score: 1,
+          isPrimary: articlePaths.length === 0,
+        });
+      }
+    }
+  }
+
+  // Attach cached LLM rescue placement or emergent story cluster only if still unplaced
+  if (articlePaths.length === 0) {
+    for (const rescueId of rescueNodeIds) {
+      const rn = nodeById.get(rescueId);
+      if (!rn || seenNodeIds.has(rn.id)) continue;
+      seenNodeIds.add(rn.id);
+      articlePaths.push({
+        nodeId: rn.id,
+        pathLabels: getNodePathLabels(rn, nodeById),
+        score: 0.75,
+        isPrimary: articlePaths.length === 0,
+      });
+    }
+  }
+
+  if (articlePaths.length === 0 && emergentStoryNodes.length > 0) {
+    const emNode = emergentStoryNodes.find((en) =>
+      en.directArticleIds.includes(article.id)
+    );
+    if (emNode) {
+      articlePaths.push({
+        nodeId: emNode.id,
+        pathLabels: getNodePathLabels(emNode, nodeById),
+        score: Number(dotProduct(article.rawVector, emNode.centroid).toFixed(4)),
+        isPrimary: true,
+      });
+    }
+  }
+
+  return articlePaths;
+}
+
 function applyIptcSoftAssignments(
   articles: ArticleVectorItem[],
   tree: InternalNode[],
@@ -1807,127 +2178,40 @@ function applyIptcSoftAssignments(
     nodeById.set(n.id, n);
   }
 
-  // Only score IPTC Level-2 nodes (exclude regional/source-domain/emergent nodes from semantic competition)
-  const level2IptcNodes = allNodes.filter(
-    (n) =>
-      n.depth === 2 &&
-      n.parentId !== "regional-local" &&
-      n.parentId !== "source-domains" &&
-      n.parentId !== "emergent-uncat" &&
-      !n.id.includes("-src-")
-  );
-
+  const level2IptcNodes = allNodes.filter((n) => isEligibleIptcLevel2Node(n));
   const emergentStoryNodes = allNodes.filter((n) => n.parentId === "emergent-uncat");
-
-  const getPathLabels = (node: InternalNode): string[] => {
-    const labels: string[] = [];
-    let curr: InternalNode | undefined = node;
-    while (curr) {
-      labels.unshift(curr.label);
-      curr = curr.parentId ? nodeById.get(curr.parentId) : undefined;
-    }
-    return labels;
-  };
 
   const assignments: Record<number, SoftPathAssignment[]> = {};
   const uncategorizedIds: number[] = [];
   let multiPathCount = 0;
   let totalAssignedPaths = 0;
-  const maxPaths = softAssignment ? Math.max(1, maxPathsPerArticle) : 1;
 
   for (const article of articles) {
-    const scored = level2IptcNodes
-      .map((node) => ({
-        node,
-        score: dotProduct(article.rawVector, node.centroid),
-      }))
-      .sort((a, b) => b.score - a.score);
+    const localeNodes = article.source_id
+      ? cachedLocaleMap.get(article.source_id) || []
+      : [];
+    const domainNodes = article.source_id
+      ? cachedDomainMap.get(article.source_id) || []
+      : [];
+    const rescueNodeIds = cachedLlmRescueMap.get(article.id) || [];
 
-    const topScore = scored[0]?.score ?? 0;
-    const eligible = scored.filter(
-      (s) =>
-        s.score >= softThreshold &&
-        (s.score >= topScore - 0.035 || s.node === scored[0]?.node)
-    );
-    const chosen = eligible.slice(0, maxPaths);
-
-    const articlePaths: SoftPathAssignment[] = chosen.map((c, idx) => {
-      let targetNode = c.node;
-      let targetScore = c.score;
-      if (c.node.children.length > 0) {
-        const directStory = c.node.children.find((st) =>
-          st.directArticleIds.includes(article.id)
-        );
-        if (directStory) {
-          targetNode = directStory;
-          targetScore = dotProduct(article.rawVector, directStory.centroid);
-        }
-      }
-      targetNode.softArticleIds.push(article.id);
-      return {
-        nodeId: targetNode.id,
-        pathLabels: getPathLabels(targetNode),
-        score: Number(targetScore.toFixed(4)),
-        isPrimary: idx === 0,
-      };
+    const articlePaths = classifyArticleAgainstTree(article, {
+      level2IptcNodes,
+      nodeById,
+      localeNodes,
+      domainNodes,
+      rescueNodeIds,
+      emergentStoryNodes,
+      softThreshold,
+      maxPathsPerArticle,
+      softAssignment,
+      allowCentroidStoryMatch: false,
     });
 
-    // Attach regional/locale nodes from source profile (always included)
-    if (article.source_id) {
-      const localeNodes = cachedLocaleMap.get(article.source_id) || [];
-      for (const ln of localeNodes) {
-        ln.softArticleIds.push(article.id);
-        articlePaths.push({
-          nodeId: ln.id,
-          pathLabels: getPathLabels(ln),
-          score: 1,
-          isPrimary: articlePaths.length === 0,
-        });
-      }
-
-      // If no IPTC match was found, fall back to the source's domain node (e.g. General Technology)
-      if (chosen.length === 0) {
-        const domainNodes = cachedDomainMap.get(article.source_id) || [];
-        for (const dn of domainNodes) {
-          dn.softArticleIds.push(article.id);
-          articlePaths.push({
-            nodeId: dn.id,
-            pathLabels: getPathLabels(dn),
-            score: 1,
-            isPrimary: articlePaths.length === 0,
-          });
-        }
-      }
-    }
-
-    // Attach emergent story cluster or cached LLM rescue placement if still unplaced
-    if (articlePaths.length === 0) {
-      const rescueNodeIds = cachedLlmRescueMap.get(article.id) || [];
-      for (let rIdx = 0; rIdx < rescueNodeIds.length; rIdx++) {
-        const rn = nodeById.get(rescueNodeIds[rIdx]);
-        if (!rn) continue;
-        rn.softArticleIds.push(article.id);
-        articlePaths.push({
-          nodeId: rn.id,
-          pathLabels: getPathLabels(rn),
-          score: 0.75,
-          isPrimary: rIdx === 0,
-        });
-      }
-    }
-
-    if (articlePaths.length === 0 && emergentStoryNodes.length > 0) {
-      const emNode = emergentStoryNodes.find((en) =>
-        en.directArticleIds.includes(article.id)
-      );
-      if (emNode) {
-        emNode.softArticleIds.push(article.id);
-        articlePaths.push({
-          nodeId: emNode.id,
-          pathLabels: getPathLabels(emNode),
-          score: Number(dotProduct(article.rawVector, emNode.centroid).toFixed(4)),
-          isPrimary: true,
-        });
+    for (const pathItem of articlePaths) {
+      const assignedNode = nodeById.get(pathItem.nodeId);
+      if (assignedNode && !assignedNode.softArticleIds.includes(article.id)) {
+        assignedNode.softArticleIds.push(article.id);
       }
     }
 
@@ -2085,7 +2369,15 @@ async function executePipeline(
     const minStorySize = Math.max(4, Math.floor(params.minClusterSize / 2));
     if (params.maxDepth >= 3) {
       for (const macro of tree) {
+        if (
+          macro.id === "regional-local" ||
+          macro.id === "source-domains" ||
+          macro.id === "emergent-uncat"
+        ) {
+          continue;
+        }
         for (const sub of macro.children) {
+          if (sub.id.includes("-src-")) continue;
           const members = sub.softArticleIds
             .map((id) => articleById.get(id))
             .filter((it): it is ArticleVectorItem => Boolean(it));
@@ -2406,6 +2698,9 @@ function finalizeStopped(): void {
   saveClassifierSnapshotToDb();
 }
 
+/**
+ * Pauses the active hierarchical classification run after the current node.
+ */
 export function pauseClassifierRun(): ClassifierPublicState {
   if (state.status === "running") {
     pauseRequested = true;
@@ -2415,6 +2710,9 @@ export function pauseClassifierRun(): ClassifierPublicState {
   return getClassifierState();
 }
 
+/**
+ * Resumes a paused hierarchical classification run.
+ */
 export function resumeClassifierRun(): ClassifierPublicState {
   if (state.status === "paused" || pauseRequested) {
     pauseRequested = false;
@@ -2424,6 +2722,9 @@ export function resumeClassifierRun(): ClassifierPublicState {
   return getClassifierState();
 }
 
+/**
+ * Stops the active hierarchical classification run.
+ */
 export function stopClassifierRun(): ClassifierPublicState {
   if (state.status === "running" || state.status === "paused") {
     stopRequested = true;
@@ -2435,6 +2736,9 @@ export function stopClassifierRun(): ClassifierPublicState {
   return getClassifierState();
 }
 
+/**
+ * Clears cached classifier trees and resets the run state to idle.
+ */
 export function resetClassifierRun(): ClassifierPublicState {
   stopRequested = true;
   pauseRequested = false;
@@ -2443,7 +2747,10 @@ export function resetClassifierRun(): ClassifierPublicState {
 
   cachedArticles = [];
   cachedTree = [];
+  cachedLocaleMap = new Map();
+  cachedDomainMap = new Map();
   cachedLlmRescueMap = new Map();
+  hasPendingCanonicalSave = false;
   state.status = "idle";
   state.stage = "idle";
   state.progress = { current: 0, total: 0, message: "Ready to start" };
@@ -2457,7 +2764,6 @@ export function resetClassifierRun(): ClassifierPublicState {
   state.assignments = {};
   state.articleMeta = {};
   state.sourceProfiles = {};
-  state.articleMeta = {};
   state.stats = {
     totalArticles: 0,
     totalVectors: 0,
@@ -2480,9 +2786,40 @@ export function rescoreSoftAssignments(
   maxPathsPerArticle?: number,
   softAssignment?: boolean
 ): ClassifierPublicState {
-  if (cachedArticles.length === 0 || cachedTree.length === 0) {
+  loadClassifierSnapshotFromDb();
+  if (cachedTree.length === 0) {
     return getClassifierState();
   }
+
+  syncCanonicalTreeLabels(cachedTree);
+  rebuildSourceNodeMapsFromTree(cachedTree);
+
+  try {
+    const freshArticles = loadArticleVectors(state.params.includeOnlyCompleted);
+    if (freshArticles.length > 0) {
+      cachedArticles = freshArticles;
+      for (const a of freshArticles) {
+        if (!state.articleMeta[a.id]) {
+          state.articleMeta[a.id] = {
+            id: a.id,
+            title: a.title,
+            summary: a.summary,
+            source_name: a.source_name,
+            source_tags: [],
+            created_at: a.created_at,
+            published_at: a.published_at,
+          };
+        }
+      }
+    }
+  } catch {
+    // Preserve in-memory cachedArticles in isolated unit tests without DB tables
+  }
+
+  if (cachedArticles.length === 0) {
+    return getClassifierState();
+  }
+
   const nextMax = maxPathsPerArticle ?? state.params.maxPathsPerArticle;
   const nextSoft = softAssignment ?? state.params.softAssignment;
   state.params = {
@@ -2515,6 +2852,7 @@ export function getArticleClassifierPaths(articleId: number): SoftPathAssignment
 
 let lastLoadedSnapshotUpdatedAt: string | null = null;
 let isIncrementalSyncRunning = false;
+let hasPendingCanonicalSave = false;
 
 function serializeCentroids(nodes: InternalNode[]): Record<string, number[]> {
   const out: Record<string, number[]> = {};
@@ -2582,6 +2920,7 @@ function saveClassifierSnapshotToDb(): void {
     });
     tx();
     lastLoadedSnapshotUpdatedAt = nowIso;
+    hasPendingCanonicalSave = false;
     state.updatedAt = nowIso;
   } catch {
     // Table may not exist in isolated unit tests without full migrations
@@ -2594,6 +2933,7 @@ function clearClassifierSnapshotInDb(): void {
     db.prepare("DELETE FROM classifier_snapshot WHERE id = 1").run();
     db.prepare("DELETE FROM classifier_article_paths").run();
     lastLoadedSnapshotUpdatedAt = null;
+    hasPendingCanonicalSave = false;
   } catch {
     // Ignore if table doesn't exist in unit tests
   }
@@ -2630,7 +2970,13 @@ function loadClassifierSnapshotFromDb(): void {
     const parsedTree = JSON.parse(snap.tree_json) as ClassifierNode[];
     const centroids = JSON.parse(snap.centroids_json || "{}") as Record<string, number[]>;
     cachedTree = hydrateInternalTree(parsedTree, centroids);
-    state.tree = parsedTree;
+    const labelsChanged = syncCanonicalTreeLabels(cachedTree);
+    if (labelsChanged) {
+      hasPendingCanonicalSave = true;
+    }
+    rebuildSourceNodeMapsFromTree(cachedTree);
+
+    state.tree = cachedTree.map(stripInternalFields);
     state.params = { ...DEFAULT_CLASSIFIER_PARAMS, ...JSON.parse(snap.params_json) };
     state.stats = JSON.parse(snap.stats_json);
     state.uncategorizedIds = JSON.parse(snap.uncategorized_json || "[]");
@@ -2639,16 +2985,48 @@ function loadClassifierSnapshotFromDb(): void {
     state.stage = state.tree.length > 0 ? "done" : "idle";
     state.updatedAt = snap.updated_at;
 
+    const allNodes = flattenNodes(cachedTree);
+    const nodeById = new Map(allNodes.map((n) => [n.id, n]));
+
     const pathRows = db
       .prepare("SELECT content_id, paths_json FROM classifier_article_paths")
       .all() as Array<{ content_id: number; paths_json: string }>;
     const assignments: Record<number, SoftPathAssignment[]> = {};
+    cachedLlmRescueMap = new Map();
+
     for (const row of pathRows) {
-      assignments[row.content_id] = JSON.parse(row.paths_json);
+      const parsedPaths = JSON.parse(row.paths_json) as SoftPathAssignment[];
+      const rescueIds: string[] = [];
+
+      for (const p of parsedPaths) {
+        let targetNode = nodeById.get(p.nodeId);
+        if (!targetNode && p.nodeId.startsWith("regional-local-")) {
+          const parentId = p.nodeId.replace(/-s\d+$/, "");
+          targetNode = nodeById.get(parentId);
+          if (targetNode) p.nodeId = targetNode.id;
+        }
+        if (targetNode) {
+          if (labelsChanged) {
+            p.pathLabels = getNodePathLabels(targetNode, nodeById);
+          }
+          if (p.score === 0.75 && isEligibleIptcLevel2Node(targetNode)) {
+            rescueIds.push(targetNode.id);
+          }
+        }
+      }
+
+      if (rescueIds.length > 0) {
+        cachedLlmRescueMap.set(row.content_id, rescueIds);
+      }
+      assignments[row.content_id] = parsedPaths;
     }
     state.assignments = assignments;
 
-    // Hydrate articleMeta for UI cards if empty
+    if (labelsChanged) {
+      recomputeTreeStatsFromAssignments();
+    }
+
+    // Hydrate articleMeta for UI cards
     const metaRows = db
       .prepare(
         `SELECT c.id, c.raw_text, c.analysis_json, c.created_at, c.published_at,
@@ -2751,7 +3129,7 @@ function recomputeTreeStatsFromAssignments(): void {
 /**
  * Incrementally syncs the hierarchical classifier tree with database changes:
  * - Prunes articles removed when a source or item is deleted.
- * - Assigns newly arrived vectorized articles against existing category centroids.
+ * - Assigns newly arrived vectorized articles against eligible IPTC centroids and scoped source profiles.
  * - Optionally triggers a full initial run if no tree exists yet and enough vectors exist.
  */
 export async function syncClassifierIncremental(
@@ -2779,6 +3157,9 @@ export async function syncClassifierIncremental(
       }
       return;
     }
+
+    const labelsChanged = syncCanonicalTreeLabels(cachedTree) || hasPendingCanonicalSave;
+    rebuildSourceNodeMapsFromTree(cachedTree);
 
     const dbArticles = loadArticleVectors(state.params.includeOnlyCompleted);
     const dbById = new Map(dbArticles.map((a) => [a.id, a]));
@@ -2811,31 +3192,13 @@ export async function syncClassifierIncremental(
     const newArticles = dbArticles.filter((a) => !knownIds.has(a.id));
 
     const allNodes = flattenNodes(cachedTree);
-    const targetNodes = allNodes.filter(
-      (n) =>
-        n.id !== "source-tags" &&
-        !n.id.startsWith("source-tag:") &&
-        n.centroid &&
-        n.centroid.length > 0 &&
-        (n.depth >= 1 || n.children.length === 0)
+    const nodeById = new Map<string, InternalNode>(allNodes.map((n) => [n.id, n]));
+    const level2IptcNodes = allNodes.filter(
+      (n) => isEligibleIptcLevel2Node(n) && n.centroid.length > 0
     );
 
-    const getPathLabels = (node: InternalNode): string[] => {
-      const nodeMap = new Map(allNodes.map((n) => [n.id, n]));
-      const labels: string[] = [];
-      let cur: InternalNode | undefined = node;
-      while (cur) {
-        labels.unshift(cur.label);
-        cur = cur.parentId ? nodeMap.get(cur.parentId) : undefined;
-      }
-      return labels;
-    };
-
     let addedCount = 0;
-    if (newArticles.length > 0 && targetNodes.length > 0) {
-      const threshold = state.params.softThreshold;
-      const maxPaths = Math.max(1, state.params.maxPathsPerArticle);
-
+    if (newArticles.length > 0 && level2IptcNodes.length > 0) {
       for (const article of newArticles) {
         state.articleMeta[article.id] = {
           id: article.id,
@@ -2853,34 +3216,36 @@ export async function syncClassifierIncremental(
           published_at: article.published_at,
         };
 
-        const scored: Array<{ node: InternalNode; score: number }> = [];
-        for (const node of targetNodes) {
-          if (node.centroid.length !== article.vector.length) continue;
-          const score = dotProduct(article.vector, node.centroid);
-          if (!state.params.softAssignment || score >= threshold) {
-            scored.push({ node, score });
-          }
-        }
-        scored.sort((a, b) => b.score - a.score);
-        const chosen = state.params.softAssignment
-          ? scored.slice(0, maxPaths)
-          : scored.slice(0, 1);
+        const localeNodes = article.source_id
+          ? cachedLocaleMap.get(article.source_id) || []
+          : [];
+        const domainNodes = article.source_id
+          ? cachedDomainMap.get(article.source_id) || []
+          : [];
 
-        if (chosen.length === 0) {
+        const articlePaths = classifyArticleAgainstTree(article, {
+          level2IptcNodes,
+          nodeById,
+          localeNodes,
+          domainNodes,
+          rescueNodeIds: [],
+          emergentStoryNodes: [],
+          softThreshold: state.params.softThreshold,
+          maxPathsPerArticle: state.params.maxPathsPerArticle,
+          softAssignment: state.params.softAssignment,
+          allowCentroidStoryMatch: true,
+        });
+
+        if (articlePaths.length === 0) {
           state.uncategorizedIds.push(article.id);
         } else {
-          state.assignments[article.id] = chosen.map((c, idx) => ({
-            nodeId: c.node.id,
-            pathLabels: getPathLabels(c.node),
-            score: Number(c.score.toFixed(4)),
-            isPrimary: idx === 0,
-          }));
+          state.assignments[article.id] = articlePaths;
         }
         addedCount += 1;
       }
     }
 
-    if (addedCount > 0 || removedCount > 0) {
+    if (addedCount > 0 || removedCount > 0 || labelsChanged) {
       recomputeTreeStatsFromAssignments();
       appendLog(
         "info",

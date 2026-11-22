@@ -4,7 +4,7 @@ import { AgentPageHeader } from "./common/AgentPageHeader";
 import { CONFIG } from "../../../config";
 import { PromptAuditorWidget } from "./common/PromptAuditorWidget";
 
-interface SupervisorAgentTabProps {
+export interface SupervisorAgentTabProps {
   onNavigateToLibrary?: () => void;
   form: {
     promptAuditorSystemPrompt?: string;
@@ -29,7 +29,7 @@ interface SupervisorAgentTabProps {
   handleSandboxRedo: () => void;
 }
 
-export const SupervisorAgentTab: React.FC<SupervisorAgentTabProps> = ({
+export function SupervisorAgentTab({
   onNavigateToLibrary,
   form,
   updateForm,
@@ -46,7 +46,7 @@ export const SupervisorAgentTab: React.FC<SupervisorAgentTabProps> = ({
   sandboxHistory,
   handleSandboxUndo,
   handleSandboxRedo,
-}) => {
+}: SupervisorAgentTabProps) {
   return (
     <div className="supervisor-agent-tab agent-page-container">
       <AgentPageHeader
@@ -267,4 +267,4 @@ export const SupervisorAgentTab: React.FC<SupervisorAgentTabProps> = ({
       </div>
     </div>
   );
-};
+}

@@ -13,7 +13,7 @@ export interface ModalProps {
   closeOnEscape?: boolean;
 }
 
-export const Modal: React.FC<ModalProps> = ({
+export function Modal({
   isOpen,
   onClose,
   title,
@@ -24,7 +24,7 @@ export const Modal: React.FC<ModalProps> = ({
   className = "",
   closeOnBackdrop = true,
   closeOnEscape = true,
-}) => {
+}: ModalProps) {
   useEffect(() => {
     if (!isOpen) return;
 
@@ -48,7 +48,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   return (
     <div
-      className="valet-modal-overlay"
+      className="modal-wrapper valet-modal-overlay"
       onClick={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) {
           onClose();
@@ -81,5 +81,5 @@ export const Modal: React.FC<ModalProps> = ({
       </div>
     </div>
   );
-};
+}
 

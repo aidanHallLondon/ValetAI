@@ -6,6 +6,8 @@ This document archives completed project tasks.
 
 ## Completed Tasks
 
+- [x] **Persistent Read and Raw Feed Toggles:** Persisted the Read toggle alongside the Raw toggle and reading layout in `localStorage`. Added cross-tab synchronization and storage utilities in `src/ui/utils/uiStorage.ts`. Prevented temporary filters and `Clear all` resets from overwriting stored Read preferences.
+- [x] **Hierarchical Classifier Incremental Sync & Regional Scoping Fix:** Stopped unrelated regional tags from matching national articles during incremental sync. Scoped `Local` and domain fallback nodes strictly to matching sources. Added URL section boosts for sport articles and enforced one sub-sport tag per article. Synchronized canonical `Local` and `Football` labels cleanly on load and rescore. Preserved LLM rescue placements across reloads and added regression tests in `tests/hierarchical_classifier.test.ts`.
 - [x] **Web Ingestion Paragraph Preservation:** Fixed paragraph preservation in web and RSS ingestion pipelines. Updated `stripHtmlAndEntities` to preserve block-level HTML tags by default. Fixed headline deduplication in `stripHeadlineRepetition` to avoid whitespace join regressions. Added `formatArticleParagraphs` to format multi-line text and chunk long monoliths into readable paragraphs in the reader.
 - [x] **Storybook Documentation Review (80% STE):** Reviewed all 55 Storybook component documentation suites. Simplified descriptions to minimal, informative text. Ensured all sentences remain under 20 words with active voice.
 - [x] **OPML Import and Export:** Added OPML format support in `src/ui/routes/sources.ts`. Users can export and import RSS feed collections directly. Added import and export controls to `GathererSection.tsx`.
@@ -324,16 +326,13 @@ This document archives completed project tasks.
   - Verified 0 TypeScript compilation errors (`npm run typecheck`).
   - Passed all 48 unit tests (`npm test`).
   - Built production UI bundle (`npm run build:ui`) and Storybook (`npm run build-storybook`).
-
-
-
-
-
-
-
-
-
-
-
-
+- [x] **Project Rules Audit and Compliance Fixes:**
+  - Updated [`rules.md`](file:///Users/aidanhall/Documents/code/ValetAI/docs/rules.md), [`README.md`](file:///Users/aidanhall/Documents/code/ValetAI/README.md), and source docstrings to meet ASD-STE100 rules.
+  - Extracted shared pure helpers to [`src/utils/text.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/utils/text.ts) and [`src/utils/articleNarrative.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/utils/articleNarrative.ts) to remove cross-process imports from [`src/agent/index.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/index.ts).
+  - Added Zod validation for LLM outputs and SQLite JSON reads across [`assistant.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/assistant.ts), [`agent/index.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/index.ts), [`story_clusterer.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/story_clusterer.ts), [`taxonomy_curator.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/taxonomy_curator.ts), and [`taste_profile.ts`](file:///Users/aidanhall/Documents/code/ValetAI/src/agent/taste_profile.ts).
+  - Wrapped all Express route handlers in `try/catch` blocks with standard JSON error payloads.
+  - Added `--color-accent-subtle` and primitive `--surface-dialog` mappings in [`tokens.css`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/tokens.css), replaced all undefined CSS variables, and purged raw hex values across stylesheets and components.
+  - Normalized [`ProcessStatusBadge.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/common/ProcessStatusBadge.tsx) and [`CategoriesView.tsx`](file:///Users/aidanhall/Documents/code/ValetAI/src/ui/components/categories/CategoriesView.tsx) with 5-layer naming parity, Storybook stories, and semantic CSS classes.
+  - Removed stale `ReaderModal` re-export and exported missing component props interfaces and kebab-case root classes.
+  - Added tests in [`tests/algorithm.test.ts`](file:///Users/aidanhall/Documents/code/ValetAI/tests/algorithm.test.ts), [`tests/taste_profile.test.ts`](file:///Users/aidanhall/Documents/code/ValetAI/tests/taste_profile.test.ts), and [`tests/health.test.ts`](file:///Users/aidanhall/Documents/code/ValetAI/tests/health.test.ts).
 

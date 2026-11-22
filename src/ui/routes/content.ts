@@ -276,15 +276,15 @@ contentRouter.get("/", (req: Request, res: Response) => {
  * Updates raw text or analysis of a specific content item.
  */
 contentRouter.put("/:id", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid content ID" });
-    return;
-  }
-
-  const { raw_text, status, analysis_json } = req.body;
-
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid content ID" });
+      return;
+    }
+
+    const { raw_text, status, analysis_json } = req.body || {};
+
     const existing = db.prepare("SELECT * FROM content WHERE id = ?").get(id);
     if (!existing) {
       res.status(404).json({ error: "Content item not found" });
@@ -320,14 +320,14 @@ contentRouter.put("/:id", (req: Request, res: Response) => {
  * Marks a content item as read or unread.
  */
 contentRouter.patch("/:id/read", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid content ID" });
-    return;
-  }
-
-  const isReadVal = req.body?.is_read === undefined ? 1 : req.body.is_read ? 1 : 0;
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid content ID" });
+      return;
+    }
+
+    const isReadVal = req.body?.is_read === undefined ? 1 : req.body.is_read ? 1 : 0;
     const updated = db
       .prepare(
         `UPDATE content
@@ -355,13 +355,13 @@ contentRouter.patch("/:id/read", (req: Request, res: Response) => {
  * Returns a single hydrated content record with full live bot running state and debug info.
  */
 contentRouter.get("/:id", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid content ID" });
-    return;
-  }
-
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid content ID" });
+      return;
+    }
+
     const row = db
       .prepare(
         `SELECT c.*, s.name AS source_name, s.type AS source_type, s.url AS source_feed_url
@@ -439,13 +439,13 @@ contentRouter.get("/:id", (req: Request, res: Response) => {
  * Command Center route: Deletes a content item and its corresponding embedding.
  */
 contentRouter.delete("/:id", (req: Request, res: Response) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: "Invalid content ID" });
-    return;
-  }
-
   try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid content ID" });
+      return;
+    }
+
     const deleteTx = db.transaction(() => {
       try {
         db.prepare("DELETE FROM content_embeddings WHERE content_id = ?").run(BigInt(id));

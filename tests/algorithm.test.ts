@@ -4,6 +4,8 @@ import {
   normalizeTagKey,
   weightToSourceMultiplier,
   calculateArticleEffectiveScore,
+  filterCleanEntities,
+  extractArticleTags,
   DEFAULT_ALGORITHM_PREFERENCES,
   type AlgorithmPreferences,
 } from "../src/ui/utils/algorithm";
@@ -121,6 +123,56 @@ describe("Article Scoring & Ranking", () => {
     const normal = calculateArticleEffectiveScore(baseItem, DEFAULT_ALGORITHM_PREFERENCES);
     const demoted = calculateArticleEffectiveScore(baseItem, demotedSourcePrefs);
     expect(demoted.effectiveScore).toBeLessThan(normal.effectiveScore);
+  });
+
+  it("filters junk stopwords, pure numbers, source duplicates, and overly long entities", () => {
+    const cleaned = filterCleanEntities(
+      [
+        "and",
+        "the",
+        "12345",
+        "TechCrunch",
+        "techcrunch news",
+        "  'OpenAI'  ",
+        "openai",
+        "This Is Way Too Many Words Here",
+        "Anthropic",
+        "a",
+      ],
+      "TechCrunch"
+    );
+    expect(cleaned).toEqual(["OpenAI", "Anthropic"]);
+  });
+
+  it("includes extraCategoryLabels when extracting normalized article tags", () => {
+    const tags = extractArticleTags(baseItem, ["AI & Robotics", "  Technology "]);
+    expect(tags).toContain("ai & robotics");
+    expect(tags).toContain("technology");
+    expect(tags).toContain("techcrunch");
+    expect(tags).toContain("openai");
+  });
+
+  it("applies positive and negative tasteScore and categoryLabels weights in ranking", () => {
+    const baseline = calculateArticleEffectiveScore(baseItem, DEFAULT_ALGORITHM_PREFERENCES);
+    const liked = calculateArticleEffectiveScore(baseItem, DEFAULT_ALGORITHM_PREFERENCES, {
+      tasteScore: 0.75,
+    });
+    const disliked = calculateArticleEffectiveScore(baseItem, DEFAULT_ALGORITHM_PREFERENCES, {
+      tasteScore: -0.75,
+    });
+    expect(liked.effectiveScore).toBeGreaterThan(baseline.effectiveScore);
+    expect(disliked.effectiveScore).toBeLessThan(baseline.effectiveScore);
+
+    const categoryBoostPrefs: AlgorithmPreferences = {
+      ...DEFAULT_ALGORITHM_PREFERENCES,
+      tokenWeights: {
+        geopolitics: 2,
+      },
+    };
+    const categoryBoosted = calculateArticleEffectiveScore(baseItem, categoryBoostPrefs, {
+      categoryLabels: ["Geopolitics"],
+    });
+    expect(categoryBoosted.effectiveScore).toBeGreaterThan(baseline.effectiveScore);
   });
 });
 

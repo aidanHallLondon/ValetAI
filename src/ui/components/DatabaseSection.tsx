@@ -33,7 +33,7 @@ import {
   type AgentVersions,
 } from "../utils/pipelineStatus";
 
-interface DatabaseSectionProps {
+export interface DatabaseSectionProps {
   items: HydratedContentRecord[];
   onRefreshItems: () => Promise<void>;
   initialAction?: "recluster" | "recurate" | "reread" | null;

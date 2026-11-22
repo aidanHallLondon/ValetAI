@@ -11,7 +11,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
 
     return (
-      <div className="valet-form-field">
+      <div className="input-wrapper valet-form-field">
         {label && (
           <label htmlFor={inputId} className="valet-form-label">
             {label}

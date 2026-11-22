@@ -21,6 +21,7 @@ export interface CategoriesViewProps {
   items: HydratedContentRecord[];
   preferences: TagPreferencesState;
   tasteScores?: Record<number, number>;
+  initialState?: ClassifierPublicState | null;
   onUpdatePreferences: (newPrefs: TagPreferencesState) => void;
   onSelectItem: (item: HydratedContentRecord, orderedItems?: HydratedContentRecord[]) => void;
   onMarkRead?: (id: number, isRead?: boolean) => void;
@@ -58,10 +59,14 @@ function findNodeAncestry(
   return null;
 }
 
+/**
+ * Renders the hierarchical category explorer and recent reading history view.
+ */
 export function CategoriesView({
   items,
   preferences,
   tasteScores = {},
+  initialState,
   onUpdatePreferences,
   onSelectItem,
   onMarkRead,
@@ -72,10 +77,13 @@ export function CategoriesView({
   onOpenClassifierSettings,
   onNavigateToFeedFilter,
 }: CategoriesViewProps) {
-  const [runState, setRunState] = useState<ClassifierPublicState | null>(null);
+  const isControlledState = initialState !== undefined;
+  const [runState, setRunState] = useState<ClassifierPublicState | null>(initialState ?? null);
   const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
   const [recentFilter, setRecentFilter] = useState<"all" | "read" | "up" | "down">("all");
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
+    initialState?.tree?.length ? new Set(initialState.tree.map((n) => n.id)) : new Set()
+  );
   const [treeFilter, setTreeFilter] = useState<string>("");
   const [customOrder, setCustomOrder] = useState<Record<string, string[]>>(() => {
     try {
@@ -115,6 +123,7 @@ export function CategoriesView({
   }, []);
 
   useEffect(() => {
+    if (isControlledState) return;
     fetchClassifierState();
     const handleUpdated = (e: Event) => {
       const custom = e as CustomEvent<ClassifierPublicState>;
@@ -126,14 +135,15 @@ export function CategoriesView({
     };
     window.addEventListener("valet-classifier-updated", handleUpdated);
     return () => window.removeEventListener("valet-classifier-updated", handleUpdated);
-  }, [fetchClassifierState]);
+  }, [fetchClassifierState, isControlledState]);
 
   // Poll while the classifier is building in the background so the tree appears automatically
   useEffect(() => {
+    if (isControlledState) return;
     if (runState?.status !== "running" && runState?.status !== "paused") return;
     const timer = setInterval(fetchClassifierState, 1500);
     return () => clearInterval(timer);
-  }, [runState?.status, fetchClassifierState]);
+  }, [runState?.status, fetchClassifierState, isControlledState]);
 
   // Responsive drawer resize & toggle listeners (matching CommandCenter)
   useEffect(() => {
@@ -473,33 +483,10 @@ export function CategoriesView({
     const dropPos = isValidDropTarget ? dropIndicator?.position : null;
 
     return (
-      <div key={node.id} className="cat-tree-branch" style={{ position: "relative" }}>
+      <div key={node.id} className="cat-tree-branch">
         {dropPos === "before" && (
-          <div
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              top: "-1px",
-              left: "6px",
-              right: "8px",
-              height: "2px",
-              background: "var(--color-accent-default)",
-              borderRadius: "2px",
-              pointerEvents: "none",
-              zIndex: 5,
-            }}
-          >
-            <span
-              style={{
-                position: "absolute",
-                left: "-3px",
-                top: "-3px",
-                width: "8px",
-                height: "8px",
-                borderRadius: "50%",
-                background: "var(--color-accent-default)",
-              }}
-            />
+          <div aria-hidden="true" className="cat-drop-line cat-drop-line-before">
+            <span className="cat-drop-dot" />
           </div>
         )}
         <button
@@ -546,12 +533,7 @@ export function CategoriesView({
             setDragState(null);
             setDropIndicator(null);
           }}
-          className={`nav-item ${depth > 0 ? "nav-sub-item" : ""} ${isSelected ? "active" : ""}`}
-          style={{
-            paddingLeft: "10px",
-            position: "relative",
-            ...(isDraggingThis ? { opacity: 0.35 } : {}),
-          }}
+          className={`nav-item cat-tree-item ${depth > 0 ? "nav-sub-item" : ""} ${isSelected ? "active" : ""} ${isDraggingThis ? "is-dragging" : ""}`.trim()}
           onClick={(e) =>
             applyCategorySelection(node.id, {
               additive: Boolean(e.shiftKey || e.ctrlKey || e.metaKey),
@@ -574,20 +556,9 @@ export function CategoriesView({
               •
             </span>
           )}
-          <span className="cat-tree-label" style={{ flex: 1, textAlign: "left" }}>
-            {node.label}
-          </span>
+          <span className="cat-tree-label">{node.label}</span>
           {!filterLower && (
-            <span
-              aria-hidden="true"
-              style={{
-                opacity: 0.3,
-                fontSize: "0.75rem",
-                letterSpacing: "-1px",
-                cursor: "grab",
-                marginLeft: "4px",
-              }}
-            >
+            <span className="cat-tree-drag-handle" aria-hidden="true">
               ⋮⋮
             </span>
           )}
@@ -595,42 +566,14 @@ export function CategoriesView({
         {dropPos === "after" && (
           <div
             aria-hidden="true"
-            style={{
-              position: "absolute",
-              bottom: hasChildren && isExpanded ? undefined : "-1px",
-              top: hasChildren && isExpanded ? "34px" : undefined,
-              left: "6px",
-              right: "8px",
-              height: "2px",
-              background: "var(--color-accent-default)",
-              borderRadius: "2px",
-              pointerEvents: "none",
-              zIndex: 5,
-            }}
+            className={`cat-drop-line ${hasChildren && isExpanded ? "cat-drop-line-after-expanded" : "cat-drop-line-after"}`}
           >
-            <span
-              style={{
-                position: "absolute",
-                left: "-3px",
-                top: "-3px",
-                width: "8px",
-                height: "8px",
-                borderRadius: "50%",
-                background: "var(--color-accent-default)",
-              }}
-            />
+            <span className="cat-drop-dot" />
           </div>
         )}
 
         {hasChildren && isExpanded && (
-          <div
-            className="nav-sub-group"
-            style={{
-              borderLeft: "1px solid var(--border-subtle)",
-              marginLeft: "16px",
-              paddingLeft: "6px",
-            }}
-          >
+          <div className="nav-sub-group cat-tree-children">
             {sortNodes(node.children, node.id).map((child) =>
               renderCategoryNode(child, node.children, node.id, depth + 1)
             )}
@@ -644,7 +587,7 @@ export function CategoriesView({
 
   return (
     <div
-      className={`command-center command-center-layout ${
+      className={`categories-view command-center command-center-layout ${
         isDrawerOpen ? "drawer-open" : "drawer-closed"
       }`}
     >
@@ -661,7 +604,7 @@ export function CategoriesView({
         aria-label="Category Tree Navigation"
       >
         <nav className="sidebar-nav">
-          <div className="hc-tree-toolbar" style={{ padding: "8px 10px" }}>
+          <div className="hc-tree-toolbar cat-tree-toolbar">
             <input
               type="search"
               className="hc-tree-search"
@@ -720,22 +663,15 @@ export function CategoriesView({
           )}
 
           {tree.length === 0 ? (
-            <div
-              style={{
-                padding: "12px 14px",
-                fontSize: "0.82rem",
-                color: "var(--color-foreground-muted)",
-              }}
-            >
-              <p style={{ margin: "0 0 8px 0" }}>
+            <div className="cat-empty-state">
+              <p className="cat-empty-state-msg">
                 {runState?.status === "running"
                   ? runState.progress?.message || "Building categories in background…"
                   : "Waiting for vectorized articles to build categories…"}
               </p>
               <button
                 type="button"
-                className="secondary-btn"
-                style={{ width: "100%" }}
+                className="secondary-btn cat-empty-state-btn"
                 onClick={onOpenClassifierSettings || onOpenSettings}
               >
                 Open Classifier Settings
@@ -751,7 +687,7 @@ export function CategoriesView({
 
       <main className="command-main">
         {/* Category Header with Path/Name and Topic Voting */}
-        <header className="hc-cards-header" style={{ marginBottom: "12px" }}>
+        <header className="hc-cards-header cat-header">
           <div className="hc-cards-title-group">
             {isRecentSelected ? (
               <>
@@ -766,19 +702,18 @@ export function CategoriesView({
               <h3>Uncategorized / Outliers</h3>
             ) : selectedNodeIds.length === 1 && primaryChain ? (
               <>
-                <h3 style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "6px" }}>
+                <h3 className="cat-breadcrumb-title">
                   {primaryChain.map((node, idx) => (
                     <React.Fragment key={node.id}>
                       {idx > 0 && (
-                        <span style={{ opacity: 0.45, fontWeight: 400 }} aria-hidden="true">
+                        <span className="cat-breadcrumb-sep" aria-hidden="true">
                           ›
                         </span>
                       )}
                       {idx < primaryChain.length - 1 ? (
                         <button
                           type="button"
-                          className="hc-btn hc-btn-ghost"
-                          style={{ padding: "2px 6px", fontSize: "inherit", fontWeight: 600 }}
+                          className="hc-btn hc-btn-ghost cat-breadcrumb-btn"
                           onClick={() => applyCategorySelection(node.id)}
                           title={`View ${node.label}`}
                         >
@@ -795,8 +730,8 @@ export function CategoriesView({
                 )}
               </>
             ) : (
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "6px" }}>
-                <h3 style={{ marginRight: "4px" }}>Categories:</h3>
+              <div className="cat-multi-header">
+                <h3 className="cat-multi-title">Categories:</h3>
                 {selectedAncestries.map((chain) => {
                   const node = chain[chain.length - 1];
                   const topicWeight = getTokenWeight(preferences, node.label);
@@ -858,8 +793,7 @@ export function CategoriesView({
                 })}
                 <button
                   type="button"
-                  className="hc-btn hc-btn-ghost"
-                  style={{ padding: "2px 8px", fontSize: "0.78rem" }}
+                  className="hc-btn hc-btn-ghost cat-clear-btn"
                   onClick={() => applyCategorySelection(null)}
                 >
                   Clear
@@ -870,7 +804,7 @@ export function CategoriesView({
 
           <div className="hc-cards-controls">
             {isRecentSelected && (
-              <div className="feed-filter-bar" style={{ gap: "6px" }}>
+              <div className="feed-filter-bar cat-recent-filters">
                 {(["all", "read", "up", "down"] as const).map((f) => (
                   <button
                     key={f}
@@ -946,13 +880,13 @@ export function CategoriesView({
                   <th className="merged-article-header">
                     <span className="header-label">Article &amp; Source</span>
                   </th>
-                  <th style={{ width: "120px", textAlign: "center" }}>
+                  <th className="cat-recent-col-status">
                     <span className="header-label">Read Status</span>
                   </th>
-                  <th style={{ width: "160px", textAlign: "center" }}>
+                  <th className="cat-recent-col-vote">
                     <span className="header-label">Vote</span>
                   </th>
-                  <th style={{ width: "90px", textAlign: "center" }}>
+                  <th className="cat-recent-col-actions">
                     <span className="header-label">Actions</span>
                   </th>
                 </tr>
@@ -960,7 +894,7 @@ export function CategoriesView({
               <tbody>
                 {filteredRecentItems.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="muted text-center" style={{ padding: "3rem" }}>
+                    <td colSpan={4} className="muted text-center cat-recent-empty">
                       No read or voted articles match this filter yet.
                     </td>
                   </tr>
@@ -974,40 +908,23 @@ export function CategoriesView({
                     return (
                       <tr key={item.id}>
                         <td>
-                          <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
+                          <div className="cat-recent-article-cell">
                             <button
                               type="button"
+                              className="cat-recent-title-btn"
                               onClick={() => onSelectItem(item, filteredRecentItems)}
-                              style={{
-                                background: "none",
-                                border: "none",
-                                padding: 0,
-                                textAlign: "left",
-                                color: "var(--color-foreground-primary)",
-                                fontWeight: 600,
-                                fontSize: "0.9rem",
-                                cursor: "pointer",
-                              }}
                               title="Open article in Reader"
                             >
                               {narrative.headline}
                             </button>
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "6px",
-                                fontSize: "0.78rem",
-                                color: "var(--color-foreground-muted)",
-                              }}
-                            >
+                            <div className="cat-recent-meta">
                               <span>{item.source_name || "Direct Ingestion"}</span>
                               <span>·</span>
                               <span>{age}</span>
                             </div>
                           </div>
                         </td>
-                        <td style={{ textAlign: "center" }}>
+                        <td className="cat-recent-cell-center">
                           <button
                             type="button"
                             className={`filter-pill-btn ${item.is_read ? "pill-primary" : "pill-secondary"}`}
@@ -1017,10 +934,9 @@ export function CategoriesView({
                             {item.is_read ? "✓ Read" : "● Unread"}
                           </button>
                         </td>
-                        <td style={{ textAlign: "center" }}>
+                        <td className="cat-recent-cell-center">
                           <div
-                            className="vote-buttons-group"
-                            style={{ justifyContent: "center" }}
+                            className="vote-buttons-group cat-recent-votes"
                             role="group"
                             aria-label={`Change vote for ${narrative.headline}`}
                           >
@@ -1045,8 +961,7 @@ export function CategoriesView({
                             {vote !== null && (
                               <button
                                 type="button"
-                                className="hc-btn hc-btn-ghost"
-                                style={{ padding: "2px 6px", fontSize: "0.75rem" }}
+                                className="hc-btn hc-btn-ghost cat-recent-clear-vote"
                                 onClick={() => handleVoteRecentItem(item, "clear")}
                                 title="Clear vote"
                                 aria-label="Clear vote"
@@ -1056,12 +971,11 @@ export function CategoriesView({
                             )}
                           </div>
                         </td>
-                        <td style={{ textAlign: "center" }}>
-                          <div style={{ display: "inline-flex", gap: "6px" }}>
+                        <td className="cat-recent-cell-center">
+                          <div className="cat-recent-actions">
                             <button
                               type="button"
-                              className="secondary-btn"
-                              style={{ padding: "4px 8px", fontSize: "0.78rem" }}
+                              className="secondary-btn cat-recent-action-btn"
                               onClick={() => onSelectItem(item, filteredRecentItems)}
                               title="Open in Reader"
                             >
@@ -1072,12 +986,7 @@ export function CategoriesView({
                                 href={directUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="secondary-btn"
-                                style={{
-                                  padding: "4px 8px",
-                                  fontSize: "0.78rem",
-                                  textDecoration: "none",
-                                }}
+                                className="secondary-btn cat-recent-action-btn"
                                 title="Open original article in new tab"
                               >
                                 ↗

@@ -74,7 +74,7 @@
 
 .sources-count-diminished {
   font-size: var(--font-size-body-sm);
-  font-weight: var(--primitive-font-weight-normal);
+  font-weight: var(--primitive-font-weight-regular);
   color: var(--color-foreground-muted);
   opacity: 0.8;
   margin-left: 2px;
@@ -382,7 +382,7 @@
 .source-description {
   font-size: var(--font-size-caption);
   color: var(--color-foreground-muted);
-  font-weight: var(--primitive-font-weight-normal);
+  font-weight: var(--primitive-font-weight-regular);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -704,8 +704,8 @@
   color: var(--color-status-warning);
 }
 .status-processing {
-  background: var(--color-status-info-bg);
-  color: var(--color-status-default);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent-default);
 }
 .status-failed {
   background: var(--color-status-danger-bg);

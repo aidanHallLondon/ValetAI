@@ -10,7 +10,7 @@ export interface PreferencesAuditResult {
   suggestions: Array<{ title: string; description: string; improvedSnippet?: string }>;
 }
 
-interface AboutMeTabProps {
+export interface AboutMeTabProps {
   assistantToast: string | null;
   setAssistantToast: (val: string | null) => void;
   isCheckingPreferences: boolean;
@@ -24,7 +24,7 @@ interface AboutMeTabProps {
   assistantMasterDirective: string;
 }
 
-export const AboutMeTab: React.FC<AboutMeTabProps> = ({
+export function AboutMeTab({
   assistantToast,
   setAssistantToast,
   isCheckingPreferences,
@@ -36,7 +36,7 @@ export const AboutMeTab: React.FC<AboutMeTabProps> = ({
   isSynthesizing,
   handleSynthesizeAssistant,
   assistantMasterDirective,
-}) => {
+}: AboutMeTabProps) {
   return (
     <div className="about-me-tab agent-page-container">
       <AgentPageHeader
@@ -47,7 +47,7 @@ export const AboutMeTab: React.FC<AboutMeTabProps> = ({
         }
         title="About Me"
         roleDescription="Personal Directives & News Profile"
-        badgeColor="#6366f1"
+        badgeColor="var(--color-agent-assistant)"
         subtitle="Define your personal background, hometown, favorite sports teams, industries, and news preferences. These directives guide the Scout gatekeeper, Deep Reader, and Organiser bots to deliver intelligence tailored specifically to your life."
       />
 
@@ -185,4 +185,4 @@ export const AboutMeTab: React.FC<AboutMeTabProps> = ({
       </div>
     </div>
   );
-};
+}

@@ -22,6 +22,13 @@ import {
   recordVectorVote,
   DEBUG,
 } from "../../utils/algorithm";
+import {
+  UI_STORAGE_KEYS,
+  readStoredBoolean,
+  writeStoredBoolean,
+  readStoredString,
+  writeStoredString,
+} from "../../utils/uiStorage";
 
 export interface DynamicFilterTag {
   id: string;
@@ -55,7 +62,7 @@ interface SwipedUndoItem {
   wasRead: boolean;
 }
 
-interface FeedViewProps {
+export interface FeedViewProps {
   items: HydratedContentRecord[];
   preferences: TagPreferencesState;
   onUpdatePreferences: (newPrefs: TagPreferencesState) => void;
@@ -160,44 +167,74 @@ export function FeedView({
 
   // Reading layout mode: "list" (stream) vs "grid" (scanning) vs "compact" (dense title-only)
   const [layoutMode, setLayoutMode] = useState<FeedLayoutMode>(() => {
-    try {
-      const stored = localStorage.getItem("valet-reading-layout");
-      if (stored === "grid" || stored === "list" || stored === "compact") return stored;
-    } catch {}
+    const stored = readStoredString(UI_STORAGE_KEYS.READING_LAYOUT);
+    if (stored === "grid" || stored === "list" || stored === "compact") return stored;
     return "list";
   });
 
-  // Toggle state to include unprocessed / raw ingested articles
-  const [includeRawContent, setIncludeRawContent] = useState<boolean>(() => {
-    try {
-      const stored = localStorage.getItem("valet-include-raw-content");
-      if (stored !== null) return stored === "true";
-    } catch {}
-    return true; // Default to true so user sees incoming ingested raw items!
-  });
+  // Persistent toggles for unprocessed raw items and already-read articles
+  const [includeRawContent, setIncludeRawContent] = useState<boolean>(() =>
+    readStoredBoolean(UI_STORAGE_KEYS.INCLUDE_RAW, true)
+  );
 
   const handleToggleIncludeRaw = () => {
     setIncludeRawContent((prev) => {
       const next = !prev;
-      try {
-        localStorage.setItem("valet-include-raw-content", String(next));
-      } catch {}
+      writeStoredBoolean(UI_STORAGE_KEYS.INCLUDE_RAW, next);
       return next;
     });
   };
 
   const handleSetLayoutMode = (mode: FeedLayoutMode) => {
     setLayoutMode(mode);
-    try {
-      localStorage.setItem("valet-reading-layout", mode);
-    } catch {}
+    writeStoredString(UI_STORAGE_KEYS.READING_LAYOUT, mode);
   };
 
   // Dynamic filter tags clicked from cards (unified into the single filter bar)
   const [dynamicTags, setDynamicTags] = useState<DynamicFilterTag[]>([]);
   const [unreadOnly, setUnreadOnly] = useState<boolean>(false);
-  const [includeReadContent, setIncludeReadContent] = useState<boolean>(true);
+  const [includeReadContent, setIncludeReadContent] = useState<boolean>(() =>
+    readStoredBoolean(UI_STORAGE_KEYS.INCLUDE_READ, true)
+  );
   const [searchQuery, setSearchQuery] = useState<string>("");
+
+  const handleToggleIncludeRead = useCallback(() => {
+    if (unreadOnly) {
+      setUnreadOnly(false);
+      setIncludeReadContent(true);
+      writeStoredBoolean(UI_STORAGE_KEYS.INCLUDE_READ, true);
+      return;
+    }
+    setIncludeReadContent((prev) => {
+      const next = !prev;
+      writeStoredBoolean(UI_STORAGE_KEYS.INCLUDE_READ, next);
+      return next;
+    });
+  }, [unreadOnly]);
+
+  // Sync persistent Read, Raw, and layout preferences across browser tabs
+  useEffect(() => {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === UI_STORAGE_KEYS.INCLUDE_READ) {
+        setIncludeReadContent(
+          e.newValue === "true" ? true : e.newValue === "false" ? false : true
+        );
+      } else if (e.key === UI_STORAGE_KEYS.INCLUDE_RAW) {
+        setIncludeRawContent(
+          e.newValue === "true" ? true : e.newValue === "false" ? false : true
+        );
+      } else if (e.key === UI_STORAGE_KEYS.READING_LAYOUT) {
+        const stored = e.newValue;
+        if (stored === "grid" || stored === "list" || stored === "compact") {
+          setLayoutMode(stored);
+        } else if (stored === null) {
+          setLayoutMode("list");
+        }
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   // Toast notification state with Undo
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -509,7 +546,6 @@ export function FeedView({
     }
     if (initialTagFilter.unreadOnly) {
       setUnreadOnly(true);
-      setIncludeReadContent(false);
     }
   }, [initialTagFilter, handleFilterByTokenSet]);
 
@@ -533,12 +569,11 @@ export function FeedView({
     });
   };
 
-  // 'All Briefs' always clears everything
+  // 'All Briefs' resets temporary filters while keeping persistent Read/Raw toggles
   const handleClearAll = () => {
     onChangeMode("all");
     setDynamicTags([]);
     setUnreadOnly(false);
-    setIncludeReadContent(true);
     setSearchQuery("");
   };
 
@@ -896,7 +931,7 @@ export function FeedView({
     console.groupEnd();
   }, [processedItems]);
 
-  const isAllActive = activeMode === "all" && dynamicTags.length === 0 && !unreadOnly && includeReadContent;
+  const isAllActive = activeMode === "all" && dynamicTags.length === 0 && !unreadOnly;
   const isFavouritesActive = activeMode === "following" || activeMode === "favourites";
   const isUrgentActive = activeMode === "urgent" || activeMode === "high-relevance";
   const mutedDict = preferences.tokenMuted || preferences.tagMuted || {};
@@ -908,7 +943,6 @@ export function FeedView({
     dynamicTags.length > 0 ||
     mutedTagKeys.length > 0 ||
     unreadOnly ||
-    !includeReadContent ||
     Boolean(searchQuery.trim());
 
   const unifiedBar = (
@@ -934,7 +968,7 @@ export function FeedView({
         rawCount={rawCount}
         readCount={readCount}
         includeRawContent={includeRawContent}
-        includeReadContent={includeReadContent}
+        includeReadContent={includeReadContent && !unreadOnly}
         unreadOnly={unreadOnly}
         dynamicTags={dynamicTags}
         mutedTagKeys={mutedTagKeys}
@@ -945,15 +979,9 @@ export function FeedView({
         onClearAll={handleClearAll}
         onToggleMode={handleToggleMode}
         onToggleIncludeRaw={handleToggleIncludeRaw}
-        onToggleIncludeRead={() => {
-          setIncludeReadContent((prev) => !prev);
-          if (unreadOnly) setUnreadOnly(false);
-        }}
+        onToggleIncludeRead={handleToggleIncludeRead}
         onRemoveDynamicTag={handleRemoveDynamicTag}
-        onUnsetUnreadOnly={() => {
-          setUnreadOnly(false);
-          setIncludeReadContent(true);
-        }}
+        onUnsetUnreadOnly={() => setUnreadOnly(false)}
         onUnmuteTag={handleUnmuteTag}
         onAdjustTagTemperature={handleAdjustTagTemperature}
         onRecordVectorVote={(tokens, dir) => {

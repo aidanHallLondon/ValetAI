@@ -11,7 +11,7 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     const textareaId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
 
     return (
-      <div className="valet-form-field">
+      <div className="textarea-wrapper valet-form-field">
         {label && (
           <label htmlFor={textareaId} className="valet-form-label">
             {label}

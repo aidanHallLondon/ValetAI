@@ -1,7 +1,46 @@
 import { generateText } from "ai";
-import { db, getSetting, setSetting, recordTokenUsage } from "../db";
+import { z } from "zod";
+import { db, getSetting, setSetting, recordTokenUsage, ProcessedAnalysisSchema } from "../db";
 import { getActiveModelSettings, getModelClient } from "./index";
 import { CONFIG } from "../config";
+
+const PreferenceSupervisorResultSchema = z.object({
+  score: z.coerce.number().min(0).max(100).default(85),
+  clarity: z.enum(["excellent", "good", "needs_refinement"]).default("good"),
+  unfilledPlaceholders: z.array(z.string()).default([]),
+  contradictions: z.array(z.string()).default([]),
+  suggestions: z
+    .array(
+      z.object({
+        title: z.string(),
+        description: z.string(),
+        improvedSnippet: z.string().optional(),
+      })
+    )
+    .default([]),
+});
+
+const AssistantSynthesisPayloadSchema = z.object({
+  masterDirective: z.string().min(1).optional(),
+  keyFocusAreas: z.array(z.string()).optional(),
+  excludedTopics: z.array(z.string()).optional(),
+  specialExceptions: z.array(z.string()).optional(),
+});
+
+const SupervisorAuditSchema = z.object({
+  score: z.coerce.number().min(0).max(100).default(90),
+  isApproved: z.boolean().default(true),
+  critique: z.string().default("Directives approved for downstream bots."),
+  suggestions: z
+    .array(
+      z.object({
+        title: z.string(),
+        description: z.string(),
+        refinement: z.string().optional(),
+      })
+    )
+    .default([]),
+});
 
 /**
  * Stores evaluation results for user preferences and prompt clarity.
@@ -107,14 +146,10 @@ export async function checkUserPreferencesWithSupervisor(
 
     const match = clean.match(/\{[\s\S]*\}/);
     if (match) {
-      const parsed = JSON.parse(match[0]);
-      return {
-        score: Number(parsed.score ?? 85),
-        clarity: parsed.clarity || "good",
-        unfilledPlaceholders: Array.isArray(parsed.unfilledPlaceholders) ? parsed.unfilledPlaceholders : [],
-        contradictions: Array.isArray(parsed.contradictions) ? parsed.contradictions : [],
-        suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
-      };
+      const parsed = PreferenceSupervisorResultSchema.safeParse(JSON.parse(match[0]));
+      if (parsed.success) {
+        return parsed.data;
+      }
     }
   } catch (err) {
     console.error("[Supervisor] Failed to check preferences via LLM:", err);
@@ -175,9 +210,9 @@ export async function synthesizeAssistantDirective(
   for (const r of readRows) {
     if (r.analysis_json) {
       try {
-        const parsed = JSON.parse(r.analysis_json);
-        if (parsed.title) {
-          readSummaries.push(`- [Read] ${parsed.title} (${parsed.category || "general"})`);
+        const parsed = ProcessedAnalysisSchema.safeParse(JSON.parse(r.analysis_json));
+        if (parsed.success && parsed.data.title) {
+          readSummaries.push(`- [Read] ${parsed.data.title} (${parsed.data.category || "general"})`);
         }
       } catch {}
     }
@@ -210,9 +245,9 @@ export async function synthesizeAssistantDirective(
     const row = db.prepare("SELECT analysis_json FROM content WHERE id = ?").get(id) as { analysis_json: string } | undefined;
     if (row?.analysis_json) {
       try {
-        const p = JSON.parse(row.analysis_json);
-        if (p.title) {
-          votedItemsSummary.push(`- [${dir.toUpperCase()}VOTED] ${p.title} (${p.category || ""})`);
+        const p = ProcessedAnalysisSchema.safeParse(JSON.parse(row.analysis_json));
+        if (p.success && p.data.title) {
+          votedItemsSummary.push(`- [${dir.toUpperCase()}VOTED] ${p.data.title} (${p.data.category || ""})`);
         }
       } catch {}
     }
@@ -306,11 +341,13 @@ export async function synthesizeAssistantDirective(
 
     const match = clean.match(/\{[\s\S]*\}/);
     if (match) {
-      const parsed = JSON.parse(match[0]);
-      if (parsed.masterDirective) masterDirective = parsed.masterDirective;
-      if (Array.isArray(parsed.keyFocusAreas)) keyFocusAreas = parsed.keyFocusAreas;
-      if (Array.isArray(parsed.excludedTopics)) excludedTopics = parsed.excludedTopics;
-      if (Array.isArray(parsed.specialExceptions)) specialExceptions = parsed.specialExceptions;
+      const validated = AssistantSynthesisPayloadSchema.safeParse(JSON.parse(match[0]));
+      if (validated.success) {
+        if (validated.data.masterDirective) masterDirective = validated.data.masterDirective;
+        if (validated.data.keyFocusAreas) keyFocusAreas = validated.data.keyFocusAreas;
+        if (validated.data.excludedTopics) excludedTopics = validated.data.excludedTopics;
+        if (validated.data.specialExceptions) specialExceptions = validated.data.specialExceptions;
+      }
     }
   } catch (err) {
     console.error("[Assistant] Synthesis LLM call failed:", err);
@@ -369,13 +406,10 @@ export async function synthesizeAssistantDirective(
 
     const supMatch = cleanSup.match(/\{[\s\S]*\}/);
     if (supMatch) {
-      const parsedSup = JSON.parse(supMatch[0]);
-      supervisorAudit = {
-        score: Number(parsedSup.score ?? 90),
-        isApproved: Boolean(parsedSup.isApproved ?? true),
-        critique: parsedSup.critique || "Directives approved for downstream bots.",
-        suggestions: Array.isArray(parsedSup.suggestions) ? parsedSup.suggestions : [],
-      };
+      const parsedSup = SupervisorAuditSchema.safeParse(JSON.parse(supMatch[0]));
+      if (parsedSup.success) {
+        supervisorAudit = parsedSup.data;
+      }
     }
   } catch (err) {
     console.error("[Supervisor] Double check failed:", err);

@@ -9,7 +9,7 @@ export const Card = React.forwardRef<HTMLDivElement, CardProps>(
     return (
       <div
         ref={ref}
-        className={`valet-card ${interactive ? "valet-card-interactive" : ""} ${className}`.trim()}
+        className={`card valet-card ${interactive ? "valet-card-interactive" : ""} ${className}`.trim()}
         {...props}
       >
         {children}

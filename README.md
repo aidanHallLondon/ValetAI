@@ -19,7 +19,7 @@ Valet works best on Apple Silicon Macs (M1/M2/M3/M4) or computers with 16 GB+ RA
 
 ### Using coding agents
 
-Use @docs/ in your prompt to make sure your agent reads the documentation file and the rules in the /docs/ folder.
+Include `@docs/` in your prompt. The coding agent then reads the docs index and project rules.
 
 ### Install & Setup (details below)
 
@@ -77,7 +77,7 @@ Open LM Studio, search for these two models, and download them:
 2. **Thinking Model (LLM):**
    - Search for: `mlabonne_qwen3-14b-abliterated` (or any Qwen 2.5 / Llama 3 model).
    - Download a `Q4_K_M` or similar quantized version.
-   - abliterated models will never refuse to answer a prompt but may be less stable than models with guardrails.
+   - Abliterated models answer every prompt. They can show lower stability than models with guardrails.
 
 ### Start the Server in LM Studio
 1. Click the **Local Server** tab (the double-arrow icon on the left).
@@ -167,7 +167,7 @@ Open your browser and visit:
 http://localhost:3001
 ```
 
-You will see:
+The dashboard shows:
 - **Intelligence Feed:** A clean stream of articles ranked by relevance.
 - **Editorial Reader:** Full-page reading with key takeaways and entity tags.
 - **Command Center:** Add RSS feeds, explore topics, and tweak AI prompts.
@@ -192,8 +192,8 @@ Control the app from your terminal with these simple commands:
 
 ### Problem: Articles do not show AI summaries
 - Check if LM Studio or your local inference server is running.
-- Ensure the server is started at the URL configured in Settings.
-- Verify that your embedding model is loaded.
+- Confirm that the server runs at the URL configured in Settings.
+- Confirm that LM Studio loads your embedding model.
 
 ### Problem: Port 3001 is already in use
 - Stop any old process with `npm stop`.

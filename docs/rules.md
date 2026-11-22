@@ -63,28 +63,28 @@ All components must maintain strict 1:1 name parity across five architectural la
 ### 4.1. The Atomic Design Hierarchy
 Every UI component belongs to one exact tier:
 - **Tokens (`Tokens/*`):** Raw scales and semantic design tokens. Story suites include `Colors`, `Typography`, `Spacing`, `Radii & Shadows`, `Timing & Motion`, and `Contrast & Accessibility`.
-- **Primitives (`Primitives/*`):** Indivisible atoms and basic controls. Examples include `Badge`, `BotAvatar`, `Button`, `Card`, `Input`, `Modal`, `Select`, `StageHoldRunButton`, `Textarea`, and `Toggle`.
+- **Primitives (`Primitives/*`):** Indivisible atoms and basic controls. Examples include `Badge`, `BotAvatar`, `Button`, `Card`, `Input`, `Modal`, `Select`, `Spinner`, `StageHoldRunButton`, `Textarea`, and `Toggle`.
 - **Combined Components (`Combined Components/*`):** Molecules functioning as lightweight composite controls. They follow three strict rules:
   1. *State:* State is "dumb". It relies on props passed down and emits events up. It only holds local UI state.
   2. *Layout:* Layout-agnostic. It stretches or shrinks to fit parent containers without external spatial control.
-  3. *Coupling:* Universally reusable and domain-agnostic. Examples include `ArticlePagination`, `FontSizeToggle`, `HeaderTokenBadge`, `LayoutSwitcher`, `NotificationBanner`, `PauseToggle`, `PillToggle`, `SourceBadge`, `ThemeToggle`, and `VoteControl`.
+  3. *Coupling:* Universally reusable and domain-agnostic. Examples include `ArticlePagination`, `FontSizeToggle`, `HeaderTokenBadge`, `LayoutSwitcher`, `NotificationBanner`, `PauseToggle`, `PillToggle`, `ProcessStatusBadge`, `SourceBadge`, `ThemeToggle`, and `VoteControl`.
 - **Complex Components (`Complex Components/*`):** Organisms operating as mini-layouts. They follow three strict rules:
   1. *State:* State is "smart". It coordinates complex internal workflows, data fetching, or business logic.
   2. *Layout:* Layout-dictatorial. It operates as a sub-layout, dictating internal flex/grid zones and slots.
   3. *Coupling:* Feature-specific and domain-specific. Examples include `FeedCard`, `FeedFilterBar`, `MetricCard`, and `PipelineTableRow`. Other examples include `SourceItemRow`, `SuggestedSourceRow`, and `TokenCostModal`.
-- **Layouts (`Layouts/*`):** Macro-layouts and full-screen shells (`AppHeader`, `NavigationSidebar`, `AgentPageHeader`, `AgentTabs`, `CommandCenter`, `FeedView`, `ReaderPage`).
+- **Layouts (`Layouts/*`):** Macro-layouts and full-screen shells (`AppHeader`, `NavigationSidebar`, `AgentPageHeader`, `AgentTabs`, `CategoriesView`, `CommandCenter`, `FeedView`, `HierarchicalClassifierPage`, `ReaderPage`).
 
 ### 4.2. Strict Naming and Parity Rules
 1. **Canonical Component Name:**
    - Use PascalCase for the component name: `<ComponentName>`.
    - The file name must match the component name exactly: `<ComponentName>.tsx`.
    - The story file must match the component name exactly: `<ComponentName>.stories.tsx`.
-   - The main export must match the component name: `export function <ComponentName>(...)`.
+   - The main export must match the component name: `export function <ComponentName>(...)` (or `export const <ComponentName> = React.forwardRef(...)` for forwarded refs).
    - The props interface must match the component name: `export interface <ComponentName>Props`.
 
 2. **Storybook Title Rule:**
    - The story `title` must equal `<AtomicTier>/<ComponentName>`.
-   - Examples: `Primitives/Button`, `Combined Components/MetricCard`, `Complex Components/FeedCard`, `Layouts/AppHeader`.
+   - Examples: `Primitives/Button`, `Combined Components/PauseToggle`, `Complex Components/FeedCard`, `Layouts/AppHeader`.
    - Never append descriptive suffixes to the story title (e.g. use `Primitives/Input`, not `Primitives/Input & Form Controls`).
 
 3. **HTML Root Class Rule:**

@@ -21,7 +21,7 @@ export const IPTC_MEDIA_TOPICS: IptcMacroTopicDef[] = [
     label: "Sport",
     description: "Competitive sports, leagues, tournaments, athletes, and match results.",
     children: [
-      { id: "iptc-sport-football", label: "Football", description: "Football, soccer, Premier League, FA Cup, First Division, Champions League, World Cup, Arsenal, Liverpool, Manchester, goals, managers, midfielders, strikers, transfers." },
+      { id: "iptc-sport-football", label: "Football", description: "Football, soccer, Premier League, Championship, FA Cup, Champions League, World Cup, Chelsea, Arsenal, Liverpool, Tottenham, Spurs, Manchester, Leeds, Newcastle, goals, own goal, penalty, managers, midfielders, strikers, goalkeeper, transfers, relegation." },
       { id: "iptc-sport-rugby", label: "Rugby", description: "Rugby union, rugby league, Six Nations, All Blacks, England rugby, Twickenham, tries." },
       { id: "iptc-sport-cricket", label: "Cricket", description: "Cricket, Test matches, Ashes, T20, ODI, wickets, batting, bowling, Pat Cummins." },
       { id: "iptc-sport-motorsport", label: "Motorsport", description: "Formula 1, F1, Grand Prix, MotoGP, racing drivers, constructors, qualifying." },

@@ -3,7 +3,7 @@ import { AGENT_BOTS, type AgentId } from "../../utils/agents";
 
 export type BotType = AgentId;
 
-interface BotAvatarProps {
+export interface BotAvatarProps {
   bot: BotType;
   size?: "xs" | "sm" | "md" | "lg" | "xl";
   className?: string;

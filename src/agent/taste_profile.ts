@@ -1,4 +1,28 @@
+import { z } from "zod";
 import { db, getSetting } from "../db";
+
+const FeedPreferencesTasteSchema = z.object({
+  articleVotes: z.record(z.enum(["up", "down"])).default({}),
+  tokenWeights: z.record(z.number()).optional(),
+  tagTemperatures: z.record(z.number()).optional(),
+});
+
+interface ClassifierTreeNode {
+  id: string;
+  label: string;
+  children?: ClassifierTreeNode[];
+}
+
+const ClassifierTreeNodeSchema: z.ZodType<ClassifierTreeNode> = z.lazy(() =>
+  z.object({
+    id: z.string(),
+    label: z.string(),
+    children: z.array(ClassifierTreeNodeSchema).optional(),
+  })
+);
+
+const ClassifierTreeSchema = z.array(ClassifierTreeNodeSchema);
+const CentroidsMapSchema = z.record(z.array(z.number()));
 
 function bufferToFloat32Array(buf: Buffer): Float32Array {
   const byteOffset = buf.byteOffset;
@@ -29,19 +53,18 @@ function dot(a: Float32Array, b: Float32Array): number {
 }
 
 /**
- * Computes semantic taste scores [-1, 1] for all vectorized articles
- * by comparing each article's embedding against positive and negative
- * taste centroids built from:
- * - Upvoted / swiped-right articles (+1.0)
- * - Downvoted / swiped-left articles (-1.0)
- * - Read articles (+0.3)
- * - Up/downvoted classifier categories (using persisted node centroids)
+ * Computes semantic taste scores [-1, 1] for vectorized articles.
+ * Builds taste centroids from read history, article votes, and category votes.
  */
 export function computeArticleTasteScores(): Record<number, number> {
   const scores: Record<number, number> = {};
   try {
-    const prefs = getSetting<any>("feedPreferences", {});
-    const articleVotes: Record<string, "up" | "down"> = prefs.articleVotes || {};
+    const rawPrefs = getSetting<unknown>("feedPreferences", {});
+    const parsedPrefs = FeedPreferencesTasteSchema.safeParse(rawPrefs);
+    const prefs = parsedPrefs.success
+      ? parsedPrefs.data
+      : { articleVotes: {}, tokenWeights: {}, tagTemperatures: {} };
+    const articleVotes = prefs.articleVotes;
     const tokenWeights: Record<string, number> =
       prefs.tokenWeights || prefs.tagTemperatures || {};
 
@@ -94,17 +117,14 @@ export function computeArticleTasteScores(): Record<number, number> {
         .prepare("SELECT tree_json, centroids_json FROM classifier_snapshot WHERE id = 1")
         .get() as { tree_json: string; centroids_json: string } | undefined;
       if (snap) {
-        const tree = JSON.parse(snap.tree_json) as Array<{
-          id: string;
-          label: string;
-          children?: any[];
-        }>;
-        const centroids = JSON.parse(snap.centroids_json || "{}") as Record<
-          string,
-          number[]
-        >;
+        const parsedTree = ClassifierTreeSchema.safeParse(JSON.parse(snap.tree_json));
+        const parsedCentroids = CentroidsMapSchema.safeParse(
+          JSON.parse(snap.centroids_json || "{}")
+        );
+        const tree = parsedTree.success ? parsedTree.data : [];
+        const centroids = parsedCentroids.success ? parsedCentroids.data : {};
 
-        const visit = (nodes: typeof tree) => {
+        const visit = (nodes: ClassifierTreeNode[]) => {
           for (const n of nodes) {
             const key = n.label.trim().toLowerCase();
             const w = tokenWeights[key] ?? 0;

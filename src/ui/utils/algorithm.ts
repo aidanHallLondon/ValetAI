@@ -340,8 +340,7 @@ export function recordVectorVote(
 }
 
 /**
- * Calculates the personal algorithmic affinity score for an article
- * by comparing its tag vector to active voted vectors and individual token weights.
+ * Calculates personal affinity for an article using voted vectors and token weights.
  */
 export const DEBUG = true;
 

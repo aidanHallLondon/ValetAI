@@ -7,21 +7,21 @@ export interface EmptyStateProps extends React.HTMLAttributes<HTMLDivElement> {
   action?: React.ReactNode;
 }
 
-export const EmptyState: React.FC<EmptyStateProps> = ({
+export function EmptyState({
   icon,
   title,
   description,
   action,
   className = "",
   ...props
-}) => {
+}: EmptyStateProps) {
   return (
-    <div className={`valet-empty-state ${className}`.trim()} {...props}>
+    <div className={`empty-state valet-empty-state ${className}`.trim()} {...props}>
       {icon && <div className="valet-empty-state-icon">{icon}</div>}
       <h4 className="valet-empty-state-title">{title}</h4>
       {description && <p className="valet-empty-state-description">{description}</p>}
       {action && <div className="valet-empty-state-action">{action}</div>}
     </div>
   );
-};
+}
 
