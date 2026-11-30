@@ -10,50 +10,54 @@ Apply Simplified Technical English to all markdown files and code docstrings:
 
 - **Sentence Length:** Keep sentences under 20 words.
 - **Voice:** Use active voice. Do not use passive voice.
-- **Tense:** Use present tense.
+- **Tense:** Use present tense. (`docs/completed.md` uses past tense for historical task records.)
 - **Word Choice:** Use simple, direct words. Do not use complex synonyms or jargon.
 - **Docstrings:** State exactly what the function does for the system.
 - **Docstring Example:** `// Changes pending sqlite-vec embeddings to plain text for the LLM.`
-- **Documentation Currency:** Keep all documentation files, including `docs/todo.md` and `docs/completed.md`, up to date at all times.
+- **Documentation Currency:** Keep all documentation files, including `docs/todo.md` and `docs/completed.md`, current at all times.
 
 ---
 
 ## 2. Engineering and Code Rules
 
-- **Process Boundaries:** Maintain strict isolation between `gatherer`, `agent`, and `ui`.
-- **No Shared Memory:** Never share memory across PM2 processes. All communication flows through SQLite.
-- **Decoupled Latent Spaces:** Never pass raw embeddings into the generative LLM. Convert vector matches to plain text first.
+- **Process Boundaries:** Keep strict isolation between `gatherer`, `agent`, and `ui`.
+- **No Shared Memory:** Never share memory across PM2 processes. Pass all cross-process state through SQLite.
+- **Shared Utilities:** Place shared pure helpers in `src/utils/` and shared defaults in `src/config.ts`. Never import across `gatherer`, `agent`, and `ui`.
+- **Separate Vector Spaces:** Never pass raw embeddings into the generative LLM. Convert vector matches to plain text first.
 - **Database Concurrency:** Always use `PRAGMA journal_mode = WAL;` and `PRAGMA busy_timeout = 5000;`.
-- **Type Safety:** Validate all database rows and LLM JSON outputs with Zod schemas.
+- **Type Safety:** Validate all database rows, LLM JSON outputs, and Express request payloads with Zod schemas. Validate external URLs for `http:` or `https:` protocols before storing or rendering.
 - **Monorepo Avoidance:** Maintain a single root `package.json`. Avoid workspace sub-packages.
 - **Database Migrations:** Record all schema alterations in `src/db/migrations.ts`. Track migrations in `_schema_migrations`.
-- **API Error Handling:** Wrap Express route handlers in try/catch blocks. Return standard JSON payloads with accurate status codes.
-- **Testing Standards:** Maintain automated test suites for utility functions, algorithms, and endpoints. Run tests with `npm test`.
+- **API Error Handling:** Wrap Express route handlers in try/catch blocks. Return `{ error: string }` JSON errors with accurate HTTP status codes (`400`, `404`, `409`, `500`), handle stream errors, and attach a global JSON error middleware.
+- **Testing Standards:** Maintain automated tests for utilities, algorithms, queries, and endpoints. Run tests with `npm test`.
+- **Feedback Triage:** Store and resolve UI feedback in SQLite via `npm run feedback` or `/api/feedback`. Read [`docs/feedback-workflow.md`](docs/feedback-workflow.md) before processing user feedback. Never recreate `docs/feedback.md`.
+- **Verification Gates:** Run `npm run typecheck`, `npm test`, `npm run build:ui`, and `npm run build-storybook` before finishing code changes.
 
 ---
 
 ## 3. UX and Product Design Rules
 
-Valet follows a strict design token system defined in `src/ui/tokens.css`.
+Valet defines all design tokens in `src/ui/tokens.css`.
 
 ### Design Tokens Architecture
 - **Tier 1 (Primitives):** Define raw scales for color, spacing, radii, and typography.
 - **Tier 2 (Semantics):** Map surfaces, foregrounds, borders, and brand accents for light and dark themes.
 - **Tier 3 (Components):** Define layout widths like feed (`720px`) and dashboard (`1480px`).
 
-### Visual and Interaction Principles
-- **Design Tokens First:** Never hardcode raw hex values or pixel sizes in component styles. Use CSS variables.
-- **Accessibility Baseline:** Maintain WCAG AA contrast (4.5:1 for text, 3:1 for controls).
+### Visual, Accessibility, and Modern Web Principles
+- **Design Tokens First:** Never hardcode raw hex or `rgba()` colors in CSS or UI logic. Use CSS variables. Brand marks (`AppHeader`) and custom SVG illustrations (`BotAvatar`) are the only exceptions.
+- **Modern Web Primitives:** Use native `<dialog>` with `showModal()`, `:focus-visible`, `@starting-style`, `light-dark()`, and `@media (prefers-reduced-motion: reduce)`.
+- **Accessibility Baseline:** Maintain WCAG AA contrast (`4.5:1` for text, `3:1` for UI controls). Keep visible `:focus-visible` outlines, accessible labels on every icon button and input, and `inert` on closed drawers. Use semantic `<button>` or `<a>` elements and never nest interactive controls.
 - **Theme Support:** Support both light and dark modes through semantic CSS variables.
 - **Information Hierarchy:** Surface high-signal intelligence first. Keep clutter and decoration minimal.
-- **Immediate Feedback:** Show loading states, progress bars, and clear confirmation for every action.
+- **Immediate Feedback:** Show loading states, progress bars, and clear confirmation or toast alerts for every action.
 - **Typography Scannability:** Use clean sans-serif type with proportional line heights for easy reading.
 
 ---
 
 ## 4. Component Hierarchy and Naming Rules (Atomic 5-Layer Parity)
 
-All components must maintain strict 1:1 name parity across five architectural layers:
+Every component keeps 1:1 name parity across five architectural layers:
 1. Storybook title and navigation.
 2. File system path and file name.
 3. TypeScript component symbol and interface.
@@ -61,53 +65,29 @@ All components must maintain strict 1:1 name parity across five architectural la
 5. CSS class rules and selectors.
 
 ### 4.1. The Atomic Design Hierarchy
-Every UI component belongs to one exact tier:
-- **Tokens (`Tokens/*`):** Raw scales and semantic design tokens. Story suites include `Colors`, `Typography`, `Spacing`, `Radii & Shadows`, `Timing & Motion`, and `Contrast & Accessibility`.
-- **Primitives (`Primitives/*`):** Indivisible atoms and basic controls. Examples include `Badge`, `BotAvatar`, `Button`, `Card`, `Input`, `Modal`, `Select`, `Spinner`, `StageHoldRunButton`, `Textarea`, and `Toggle`.
-- **Combined Components (`Combined Components/*`):** Molecules functioning as lightweight composite controls. They follow three strict rules:
-  1. *State:* State is "dumb". It relies on props passed down and emits events up. It only holds local UI state.
-  2. *Layout:* Layout-agnostic. It stretches or shrinks to fit parent containers without external spatial control.
-  3. *Coupling:* Universally reusable and domain-agnostic. Examples include `ArticlePagination`, `FontSizeToggle`, `HeaderTokenBadge`, `LayoutSwitcher`, `NotificationBanner`, `PauseToggle`, `PillToggle`, `ProcessStatusBadge`, `SourceBadge`, `ThemeToggle`, and `VoteControl`.
-- **Complex Components (`Complex Components/*`):** Organisms operating as mini-layouts. They follow three strict rules:
-  1. *State:* State is "smart". It coordinates complex internal workflows, data fetching, or business logic.
-  2. *Layout:* Layout-dictatorial. It operates as a sub-layout, dictating internal flex/grid zones and slots.
-  3. *Coupling:* Feature-specific and domain-specific. Examples include `FeedCard`, `FeedFilterBar`, `MetricCard`, and `PipelineTableRow`. Other examples include `SourceItemRow`, `SuggestedSourceRow`, and `TokenCostModal`.
-- **Layouts (`Layouts/*`):** Macro-layouts and full-screen shells (`AppHeader`, `NavigationSidebar`, `AgentPageHeader`, `AgentTabs`, `CategoriesView`, `CommandCenter`, `FeedView`, `HierarchicalClassifierPage`, `ReaderPage`).
+Place every UI component in one exact tier (use `.storybook/preview.ts` `storySort.order` as the canonical registry):
+- **Tokens (`Tokens/*`):** Raw scales and semantic design tokens (`Colors`, `Typography`, `Spacing`, `Radii & Shadows`, `Timing & Motion`, `Contrast & Accessibility`).
+- **Primitives (`Primitives/*`):** Indivisible basic controls (`Badge`, `BotAvatar`, `Button`, `Card`, `Icon`, `Input`, `Modal`, `Select`, `Spinner`, `StageHoldRunButton`, `Textarea`, `Toggle`, `VoteIcons`).
+- **Combined Components (`Combined Components/*`):** Reusable, domain-agnostic composite controls. They receive props from parents, hold only local UI state, and stretch to fit any container (e.g. `ArticlePagination`, `DurationPicker`, `EmptyState`, `FontSizeToggle`, `LayoutSwitcher`, `SegmentedRadioGroup`, `ThemeToggle`, `Toast`, `VoteControl`).
+- **Complex Components (`Complex Components/*`):** Feature-specific panels that manage workflows, data fetching, or internal grid/flex zones (e.g. `AddSourceModal`, `FeedCard`, `FeedFilterBar`, `ModelEndpointCard`, `PipelineTableRow`, `PromptAuditorWidget`, `ServerModelsTable`, `SourceItemRow`, `TokenCostModal`).
+- **Layouts (`Layouts/*`):** Full-screen views and major shells (`AppHeader`, `NavigationSidebar`, `AgentPageHeader`, `AgentTabs`, `AlgorithmSection`, `CategoriesView`, `CommandCenter`, `FeedView`, `HierarchicalClassifierPage`, `ReaderPage`).
 
 ### 4.2. Strict Naming and Parity Rules
 1. **Canonical Component Name:**
-   - Use PascalCase for the component name: `<ComponentName>`.
-   - The file name must match the component name exactly: `<ComponentName>.tsx`.
-   - The story file must match the component name exactly: `<ComponentName>.stories.tsx`.
-   - The main export must match the component name: `export function <ComponentName>(...)` (or `export const <ComponentName> = React.forwardRef(...)` for forwarded refs).
-   - The props interface must match the component name: `export interface <ComponentName>Props`.
-
+   - Use PascalCase for `<ComponentName>`.
+   - Match file names, story names, main exports, and `<ComponentName>Props` interfaces cleanly.
+   - Multi-symbol icon kits (`VoteIcons`) and grouped tab showcases (`AgentTabs`) are documented exceptions.
 2. **Storybook Title Rule:**
-   - The story `title` must equal `<AtomicTier>/<ComponentName>`.
-   - Examples: `Primitives/Button`, `Combined Components/PauseToggle`, `Complex Components/FeedCard`, `Layouts/AppHeader`.
-   - Never append descriptive suffixes to the story title (e.g. use `Primitives/Input`, not `Primitives/Input & Form Controls`).
-
+   - Set the story `title` to `<AtomicTier>/<ComponentName>`.
+   - Examples: `Primitives/Button`, `Combined Components/EmptyState`, `Complex Components/FeedCard`, `Layouts/AppHeader`.
+   - Never append descriptive suffixes to the story title.
 3. **HTML Root Class Rule:**
-   - The root DOM element rendered by the component must include a predictable kebab-case class: `.<kebab-name>`.
-   - For components with container wrappers, use `.<kebab-name>-wrapper` or `.<kebab-name>-container`.
-   - Examples:
-     - `<FeedCard>` must render `.feed-card` or `.feed-card-wrapper`.
-     - `<AppHeader>` must render `.app-header`.
-     - `<NavigationSidebar>` must render `.navigation-sidebar`.
-     - `<FeedView>` must render `.feed-view`.
-     - `<CommandCenter>` must render `.command-center`.
-     - `<ReaderPage>` must render `.reader-page`.
-     - `<Button>` must render `.valet-button` (or `.valet-btn`).
-   - If an element needs an HTML `id`, use `#<kebab-name>` or `#<kebab-name>-<id>`.
-
+   - Render a predictable `.<kebab-name>` root class (or `-wrapper` / `-container`) on every component root element.
+   - Examples: `<FeedCard>` renders `.feed-card`, `<AppHeader>` renders `.app-header`, and `<Button>` renders `.valet-button` (or `.valet-btn`).
+   - Use `#<kebab-name>` or `#<kebab-name>-<id>` when an HTML `id` is required.
 4. **File System Location Rule:**
-   - Stories must sit directly adjacent to their target component in a `__stories__/` folder.
-   - Example: `src/ui/components/feed/FeedCard.tsx` has story `src/ui/components/feed/__stories__/FeedCard.stories.tsx`.
-   - Design token stories must reside in `src/ui/tokens/__stories__/`, not inside component directories.
-
+   - Place component stories directly beside their component inside `__stories__/`.
+   - Place token stories inside `src/ui/tokens/__stories__/`.
 5. **No Mock Components in Stories:**
-   - Stories must always import and render the real production component.
-   - Never write local mock components (such as `MockPauseToggle` or `MockThemeToggle`) in story files.
-   - Components that communicate with backend APIs must accept optional controlled props for Storybook rendering.
-
-
+   - Import and render real production components in every story. Never create local mock components.
+   - Support optional controlled props on API-connected components so Storybook renders without live backend requests.
