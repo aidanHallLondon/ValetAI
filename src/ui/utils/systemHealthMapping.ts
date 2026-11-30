@@ -273,12 +273,14 @@ export function getContextualWarningsForTab(
       });
     }
     if (!effectivePaused && telemetry?.ai?.online) {
+      const stripServerPrefix = (id?: string) =>
+        id && id.includes("::") ? id.split("::").slice(1).join("::") : id;
       if (telemetry.ai.hasLlmLoaded === false) {
         relevant.push({
           engine: "ai",
           severity: "warning",
-          summary: "Thinking LLM not loaded",
-          detail: `Configured model "${telemetry.ai.expectedLlmModel || "LLM"}" is not currently loaded on the inference server.`,
+          summary: "Primary LLM not loaded",
+          detail: `Configured model "${stripServerPrefix(telemetry.ai.expectedLlmModel) || "LLM"}" is not currently loaded on the inference server.`,
         });
       }
       if (telemetry.ai.hasEmbeddingLoaded === false) {
@@ -286,7 +288,7 @@ export function getContextualWarningsForTab(
           engine: "ai",
           severity: "warning",
           summary: "Embedding model not loaded",
-          detail: `Configured model "${telemetry.ai.expectedEmbeddingModel || "Embedding"}" is not currently loaded on the inference server.`,
+          detail: `Configured model "${stripServerPrefix(telemetry.ai.expectedEmbeddingModel) || "Embedding"}" is not currently loaded on the inference server.`,
         });
       }
     }

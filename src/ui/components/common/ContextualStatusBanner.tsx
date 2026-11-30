@@ -64,6 +64,15 @@ export function ContextualStatusBanner({
         const isPausedBanner = w.summary === "Background processing paused";
         const showResumeBtn = isPausedBanner && effectivePaused && controlledHealth === undefined;
         const showNavLink = Boolean(!isPausedBanner && onNavigateToTab && target.tab !== tab);
+        const showModelsLink = Boolean(
+          !isPausedBanner && tab === "ai-status" && w.engine === "agent" && onNavigateToTab
+        );
+        const showActivityLink = Boolean(
+          !isPausedBanner &&
+            w.engine === "agent" &&
+            tab !== "ai-status" &&
+            onNavigateToTab
+        );
         const showRetryBtn = !isPausedBanner && w.engine === "agent" && canRetryFailed;
 
         return (
@@ -75,7 +84,7 @@ export function ContextualStatusBanner({
               <strong className="contextual-status-title">{w.summary}</strong>
               <span className="contextual-status-detail">{w.detail}</span>
             </div>
-            {(showResumeBtn || showRetryBtn || showNavLink) && (
+            {(showResumeBtn || showRetryBtn || showNavLink || showModelsLink || showActivityLink) && (
               <div className="contextual-status-actions">
                 {showResumeBtn && (
                   <button
@@ -98,6 +107,15 @@ export function ContextualStatusBanner({
                     {ctx.isRetryingFailed ? "Retrying…" : "Retry failed articles"}
                   </button>
                 )}
+                {showActivityLink && onNavigateToTab && (
+                  <button
+                    type="button"
+                    className="process-status-warning-link-btn"
+                    onClick={() => onNavigateToTab("ai-status")}
+                  >
+                    Inspect Activity →
+                  </button>
+                )}
                 {showNavLink && (
                   <button
                     type="button"
@@ -105,6 +123,15 @@ export function ContextualStatusBanner({
                     onClick={() => onNavigateToTab?.(target.tab)}
                   >
                     {target.label}
+                  </button>
+                )}
+                {showModelsLink && onNavigateToTab && (
+                  <button
+                    type="button"
+                    className="process-status-warning-link-btn"
+                    onClick={() => onNavigateToTab("ai-models")}
+                  >
+                    Models &amp; Server →
                   </button>
                 )}
               </div>

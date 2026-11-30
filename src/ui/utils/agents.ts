@@ -1,4 +1,4 @@
-export type AgentId = "scout" | "reader" | "organiser" | "curator" | "assistant" | "supervisor";
+export type AgentId = "scout" | "reader" | "organiser" | "curator" | "assistant" | "supervisor" | "librarian";
 
 export interface AgentBotMeta {
   id: AgentId;
@@ -104,6 +104,20 @@ export const AGENT_BOTS: Record<AgentId, AgentBotMeta> = {
     colorDimmed: "rgba(245, 158, 11, 0.45)",
     bgLight: "rgba(245, 158, 11, 0.12)",
     iconEmoji: "🛡️",
+  },
+  librarian: {
+    id: "librarian",
+    name: "Librarian",
+    botName: "Librarian",
+    title: "Librarian",
+    key: "agent-librarian",
+    tabKey: "ai-agent-librarian",
+    roleDescription: "Vector Index & Retrieval Specialist",
+    color: "#0d9488",
+    colorLight: "#2dd4bf",
+    colorDimmed: "rgba(13, 148, 136, 0.45)",
+    bgLight: "rgba(13, 148, 136, 0.12)",
+    iconEmoji: "📚",
   },
 };
 

@@ -126,7 +126,7 @@ export async function tagSingleSource(sourceId: number): Promise<SourceTagEntry[
   }).filter(Boolean);
 
   const settings = getActiveModelSettings();
-  const resolvedThinking = await resolveRuntimeModelForRole("thinking", settings);
+  const resolvedThinking = await resolveRuntimeModelForRole("thinking", settings, { botId: "curator" });
   const userProfile = settings.userPreferencesNotes || "";
   const client = createOpenAI({
     baseURL: resolvedThinking.baseUrl,

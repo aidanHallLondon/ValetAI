@@ -2265,3 +2265,221 @@
 .feed-status-alert-link-btn:hover {
   color: var(--color-accent-hover);
 }
+
+/* Vote Chip Picker (post-vote topic/source steering) */
+.vote-chip-picker {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  z-index: 95;
+  width: min(94vw, 38rem);
+  padding: 0.75rem 0.95rem;
+  border-radius: var(--primitive-radius-md, 10px);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-card);
+  color: var(--color-foreground-primary);
+  box-shadow: var(--shadow-modal);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.vote-chip-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+}
+
+.vote-chip-picker-title {
+  color: var(--color-foreground-secondary);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vote-chip-picker-title strong {
+  color: var(--color-foreground-primary);
+}
+
+.vote-chip-picker-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.vote-chip-picker-undo {
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--color-accent-default);
+  border-radius: var(--primitive-radius-sm);
+  padding: 0.25rem 0.65rem;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.vote-chip-picker-undo:hover {
+  background: var(--color-accent-subtle);
+}
+
+.vote-chip-picker-close {
+  border: 0;
+  background: transparent;
+  color: var(--color-foreground-muted);
+  font-size: 1.15rem;
+  line-height: 1;
+  padding: 0.15rem 0.35rem;
+  cursor: pointer;
+}
+
+.vote-chip-picker-close:hover {
+  color: var(--color-foreground-primary);
+}
+
+.vote-chip-picker-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.vote-chip-picker-prompt {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--color-foreground-muted);
+  margin-right: 0.15rem;
+}
+
+.vote-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--color-foreground-primary);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.vote-chip-btn:hover {
+  border-color: var(--color-accent-default);
+}
+
+.vote-chip-btn.is-active.is-more {
+  background: var(--color-status-success-bg);
+  border-color: var(--color-status-success-border);
+  color: var(--color-status-success);
+  font-weight: 600;
+}
+
+.vote-chip-btn.is-active.is-less {
+  background: var(--color-status-warning-bg);
+  border-color: var(--color-status-warning-border);
+  color: var(--color-status-warning);
+  font-weight: 600;
+}
+
+.vote-chip-kind {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-foreground-muted);
+}
+
+/* Why am I seeing this? popover on FeedCard */
+.why-this-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.why-this-btn {
+  width: 1.65rem;
+  height: 1.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--color-foreground-muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.why-this-btn:hover,
+.why-this-btn.is-open {
+  border-color: var(--color-accent-default);
+  color: var(--color-accent-default);
+  background: var(--color-accent-subtle);
+}
+
+.why-this-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.45rem);
+  z-index: 30;
+  width: 16.5rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: var(--primitive-radius-md, 10px);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-card);
+  color: var(--color-foreground-primary);
+  box-shadow: var(--shadow-modal);
+  text-align: left;
+}
+
+.why-this-popover-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--color-foreground-secondary);
+  margin-bottom: 0.35rem;
+}
+
+.why-this-close {
+  border: 0;
+  background: transparent;
+  color: var(--color-foreground-muted);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.why-this-reasons {
+  margin: 0;
+  padding-left: 1.05rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--color-foreground-primary);
+}
+
+.why-this-manage-link {
+  margin-top: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-accent-default);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.why-this-manage-link:hover {
+  text-decoration: underline;
+}

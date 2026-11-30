@@ -1,12 +1,6 @@
 import { z } from "zod";
 import { db, getSetting, bufferToFloat32Array } from "../db";
-import { getTokenWeight } from "../ui/utils/algorithm";
-
-const FeedPreferencesTasteSchema = z.object({
-  articleVotes: z.record(z.enum(["up", "down"])).default({}),
-  tokenWeights: z.record(z.number()).optional(),
-  tagTemperatures: z.record(z.number()).optional(),
-});
+import { ensurePreferencesV2, getRelativeRuleWeight } from "../utils/preferences";
 
 interface ClassifierTreeNode {
   id: string;
@@ -50,13 +44,8 @@ export function computeArticleTasteScores(): Record<number, number> {
   const scores: Record<number, number> = {};
   try {
     const rawPrefs = getSetting<unknown>("feedPreferences", {});
-    const parsedPrefs = FeedPreferencesTasteSchema.safeParse(rawPrefs);
-    const prefs = parsedPrefs.success
-      ? parsedPrefs.data
-      : { articleVotes: {}, tokenWeights: {}, tagTemperatures: {} };
-    const articleVotes = prefs.articleVotes;
-    const tokenWeights: Record<string, number> =
-      prefs.tokenWeights || prefs.tagTemperatures || {};
+    const prefs = ensurePreferencesV2(rawPrefs);
+    const articleVotes: Record<string, "up" | "down"> = prefs.articleVotes || {};
 
     const rows = db
       .prepare(
@@ -116,7 +105,7 @@ export function computeArticleTasteScores(): Record<number, number> {
 
         const visit = (nodes: ClassifierTreeNode[]) => {
           for (const n of nodes) {
-            const w = getTokenWeight(prefs as any, n.label);
+            const w = getRelativeRuleWeight(prefs, n.label, "topic");
             const rawC = centroids[n.id];
             if (w !== 0 && Array.isArray(rawC) && rawC.length === dim) {
               const cVec = normalizeVec(Float32Array.from(rawC));

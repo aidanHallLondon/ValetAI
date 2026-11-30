@@ -69,8 +69,8 @@ Place every UI component in one exact tier (use `.storybook/preview.ts` `storySo
 - **Tokens (`Tokens/*`):** Raw scales and semantic design tokens (`Colors`, `Typography`, `Spacing`, `Radii & Shadows`, `Timing & Motion`, `Contrast & Accessibility`).
 - **Primitives (`Primitives/*`):** Indivisible basic controls (`Badge`, `BotAvatar`, `Button`, `Card`, `Icon`, `Input`, `Modal`, `Select`, `Spinner`, `StageHoldRunButton`, `Textarea`, `Toggle`, `VoteIcons`).
 - **Combined Components (`Combined Components/*`):** Reusable, domain-agnostic composite controls. They receive props from parents, hold only local UI state, and stretch to fit any container (e.g. `ArticlePagination`, `DurationPicker`, `EmptyState`, `FontSizeToggle`, `LayoutSwitcher`, `SegmentedRadioGroup`, `ThemeToggle`, `Toast`, `VoteControl`).
-- **Complex Components (`Complex Components/*`):** Feature-specific panels that manage workflows, data fetching, or internal grid/flex zones (e.g. `AddSourceModal`, `FeedCard`, `FeedFilterBar`, `ModelEndpointCard`, `PipelineTableRow`, `PromptAuditorWidget`, `ServerModelsTable`, `SourceItemRow`, `TokenCostModal`).
-- **Layouts (`Layouts/*`):** Full-screen views and major shells (`AppHeader`, `NavigationSidebar`, `AgentPageHeader`, `AgentTabs`, `AlgorithmSection`, `CategoriesView`, `CommandCenter`, `FeedView`, `HierarchicalClassifierPage`, `ReaderPage`).
+- **Complex Components (`Complex Components/*`):** Feature-specific panels that manage workflows, data fetching, or internal grid/flex zones (e.g. `AddSourceModal`, `FeedCard`, `FeedFilterBar`, `ModelEndpointCard`, `PipelineTableRow`, `PromptAuditorWidget`, `RuleChipRow`, `RuleTagChip`, `ServerModelsTable`, `SourceItemRow`, `TokenCostModal`, `VoteChipPicker`).
+- **Layouts (`Layouts/*`):** Full-screen views and major shells (`AppHeader`, `NavigationSidebar`, `AgentPageHeader`, `AgentTabs`, `CategoriesView`, `CommandCenter`, `FeedView`, `HierarchicalClassifierPage`, `MyRulesSection`, `ReaderPage`).
 
 ### 4.2. Strict Naming and Parity Rules
 1. **Canonical Component Name:**

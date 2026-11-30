@@ -36,6 +36,13 @@ export function useToast(): ToastContextValue {
   return context;
 }
 
+/**
+ * Returns global toast functions when inside ToastProvider, or null in standalone previews.
+ */
+export function useOptionalToast(): ToastContextValue | null {
+  return useContext(ToastContext);
+}
+
 interface ToastProviderProps {
   children: React.ReactNode;
 }

@@ -9,6 +9,9 @@ export const UI_STORAGE_KEYS = {
   RAW_FILTER_MODE: "valet-raw-filter-mode",
   FAVOURITES_FILTER_MODE: "valet-favourites-filter-mode",
   FEED_VIEW_FILTER: "valet-feed-view-filter",
+  CATEGORIES_DRAWER_OPEN: "valet-categories-drawer-open",
+  CATEGORIES_EXPANDED_IDS: "valet-categories-expanded-ids",
+  CATEGORIES_SELECTED_IDS: "valet-categories-selected-ids",
 } as const;
 
 type StorageReader = Pick<Storage, "getItem">;
@@ -92,6 +95,41 @@ export function writeStoredString(
     target.setItem(key, value);
   } catch {
     // Ignore storage quota or private browsing errors
+  }
+}
+
+/**
+ * Reads a string array from persistent JSON storage; returns null if unset or invalid.
+ */
+export function readStoredStringArray(
+  key: string,
+  storage?: StorageReader | null
+): string[] | null {
+  const raw = readStoredString(key, storage);
+  if (raw === null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.every((item) => typeof item === "string")) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Writes a string array to persistent JSON storage.
+ */
+export function writeStoredStringArray(
+  key: string,
+  values: string[],
+  storage?: StorageWriter | null
+): void {
+  try {
+    writeStoredString(key, JSON.stringify(values), storage);
+  } catch {
+    // Ignore serialization errors
   }
 }
 

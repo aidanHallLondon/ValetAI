@@ -4,6 +4,7 @@ import { db, getSetting, setSetting, recordTokenUsage, ProcessedAnalysisSchema }
 import { getActiveModelSettings, getModelClient } from "./index";
 import { resolveRuntimeModelForRole } from "./model_resolver";
 import { CONFIG } from "../config";
+import { canonicalizeTokenKey, ensurePreferencesV2, getRulesByAction } from "../utils/preferences";
 
 const PreferenceSupervisorResultSchema = z.object({
   score: z.coerce.number().min(0).max(100).default(85),
@@ -89,7 +90,7 @@ export async function checkUserPreferencesWithSupervisor(
   preferencesText: string
 ): Promise<PreferenceSupervisorResult> {
   const settings = getActiveModelSettings();
-  const resolved = await resolveRuntimeModelForRole("thinking", settings);
+  const resolved = await resolveRuntimeModelForRole("thinking", settings, { botId: "supervisor" });
   const llmClient = getModelClient(resolved.baseUrl, resolved.apiKey);
   const model = resolved.modelId;
 
@@ -194,7 +195,7 @@ export async function synthesizeAssistantDirective(
   rawPreferencesNotes?: string
 ): Promise<AssistantSynthesisResult> {
   const settings = getActiveModelSettings();
-  const resolved = await resolveRuntimeModelForRole("thinking", settings);
+  const resolved = await resolveRuntimeModelForRole("thinking", settings, { botId: "supervisor" });
   const llmClient = getModelClient(resolved.baseUrl, resolved.apiKey);
   const model = resolved.modelId;
 
@@ -203,7 +204,7 @@ export async function synthesizeAssistantDirective(
     settings.userPreferencesNotes ||
     CONFIG.LM_STUDIO.DEFAULT_USER_PREFERENCES_NOTES;
 
-  // 1. Gather Read Articles
+  // 1. Gather Read & Favourited Articles
   const readRows = db
     .prepare(
       `SELECT raw_text, analysis_json FROM content WHERE is_read = 1 ORDER BY updated_at DESC LIMIT 25`
@@ -222,49 +223,71 @@ export async function synthesizeAssistantDirective(
     }
   }
 
+  const favouriteRows = db
+    .prepare(
+      `SELECT title, analysis_json FROM content WHERE is_followed = 1 ORDER BY updated_at DESC LIMIT 20`
+    )
+    .all() as Array<{ title: string | null; analysis_json: string | null }>;
+
+  const favouriteSummaries: string[] = [];
+  for (const r of favouriteRows) {
+    if (r.analysis_json) {
+      try {
+        const parsed = ProcessedAnalysisSchema.safeParse(JSON.parse(r.analysis_json));
+        if (parsed.success && parsed.data.title) {
+          favouriteSummaries.push(
+            `- [Favourited] ${parsed.data.title} (${parsed.data.category || "general"})`
+          );
+          continue;
+        }
+      } catch {}
+    }
+    if (r.title) {
+      favouriteSummaries.push(`- [Favourited] ${r.title}`);
+    }
+  }
+
   // 2. Gather Votes & Algorithm Preferences (reads feedPreferences with fallback)
-  const rawPrefs = getSetting<any>(
+  const allSources = db
+    .prepare("SELECT name, url FROM sources WHERE enabled = 1")
+    .all() as Array<{ name: string; url: string }>;
+
+  const rawPrefs = getSetting<unknown>(
     "feedPreferences",
-    getSetting<any>("algorithmPreferences", {})
+    getSetting<unknown>("algorithmPreferences", {})
   );
-  const articleVotes: Record<number, "up" | "down"> = rawPrefs.articleVotes || {};
-  const tokenWeights: Record<string, number> =
-    rawPrefs.tokenWeights || rawPrefs.tagTemperatures || {};
-  const tokenMuted: Record<string, boolean> =
-    rawPrefs.tokenMuted || rawPrefs.tagMuted || {};
+  const prefs = ensurePreferencesV2(
+    rawPrefs,
+    allSources.map((s) => s.name)
+  );
+  const articleVotes = prefs.articleVotes || {};
   let upvoteCount = 0;
   let downvoteCount = 0;
   const votedItemsSummary: string[] = [];
 
-  // Separate sources from topics so positive topics never get dumped into Exclusions.
-  const allSources = db
-    .prepare("SELECT name, url FROM sources WHERE enabled = 1")
-    .all() as Array<{ name: string; url: string }>;
-  const sourceNameSet = new Set(allSources.map((s) => s.name.trim().toLowerCase()));
-
   const boostedTopics: string[] = [];
   const suppressedTopics: string[] = [];
   const boostedSources: string[] = [];
+  const ruledCanonSet = new Set<string>();
 
-  for (const [rawToken, mutedFlag] of Object.entries(tokenMuted)) {
-    if (mutedFlag) {
-      suppressedTopics.push(`- [BLOCKED TOPIC] ${rawToken}`);
+  for (const rule of getRulesByAction(prefs, "block")) {
+    ruledCanonSet.add(canonicalizeTokenKey(rule.label));
+    suppressedTopics.push(`- [BLOCKED ${rule.kind.toUpperCase()}] ${rule.label}`);
+  }
+  for (const rule of getRulesByAction(prefs, "more")) {
+    ruledCanonSet.add(canonicalizeTokenKey(rule.label));
+    if (rule.kind === "source") {
+      boostedSources.push(`- [PRIORITIZED SOURCE #${rule.rank + 1}] ${rule.label}`);
+    } else {
+      boostedTopics.push(`- [MORE ${rule.kind.toUpperCase()} #${rule.rank + 1}] ${rule.label}`);
     }
   }
-
-  for (const [token, weight] of Object.entries(tokenWeights)) {
-    if (typeof weight !== "number" || weight === 0) continue;
-    const norm = token.trim().toLowerCase();
-    if (norm === "general") continue;
-    if (sourceNameSet.has(norm)) {
-      if (weight > 0) boostedSources.push(`- [BOOSTED SOURCE +${weight}] ${token}`);
-      else suppressedTopics.push(`- [DEMOTED SOURCE ${weight}] ${token}`);
-      continue;
-    }
-    if (weight > 0) {
-      boostedTopics.push(`- [BOOSTED TOPIC +${weight}] ${token}`);
-    } else if (!tokenMuted[token] && !tokenMuted[norm]) {
-      suppressedTopics.push(`- [SUPPRESSED TOPIC ${weight}] ${token}`);
+  for (const rule of getRulesByAction(prefs, "less")) {
+    ruledCanonSet.add(canonicalizeTokenKey(rule.label));
+    if (rule.kind === "source") {
+      suppressedTopics.push(`- [REDUCED SOURCE] ${rule.label}`);
+    } else {
+      suppressedTopics.push(`- [LESS ${rule.kind.toUpperCase()}] ${rule.label}`);
     }
   }
 
@@ -324,7 +347,15 @@ export async function synthesizeAssistantDirective(
     },
     {
       role: "user",
-      content: `=== USER "ABOUT ME" PROFILE & PREFERENCES ===\n${userNotes}`,
+      content: `=== EXPLICIT USER RULES (HIGHEST PRIORITY) ===\n${[...boostedSources, ...boostedTopics, ...suppressedTopics].join("\n") || "No explicit rules set yet."}`,
+    },
+    {
+      role: "user",
+      content: `=== USER "ABOUT ME" PROFILE & NUANCES ===\n${userNotes}`,
+    },
+    {
+      role: "user",
+      content: `=== FAVOURITED / FOLLOWED ARTICLES (${favouriteSummaries.length}) ===\n${favouriteSummaries.slice(0, 15).join("\n") || "No favourited articles recorded yet."}`,
     },
     {
       role: "user",
@@ -332,7 +363,7 @@ export async function synthesizeAssistantDirective(
     },
     {
       role: "user",
-      content: `=== USER VOTES & SIGNALS (${upvoteCount} upvotes, ${downvoteCount} downvotes) ===\n${votedItemsSummary.slice(0, 20).join("\n") || "No explicit up/down votes recorded yet."}`,
+      content: `=== ARTICLE VOTES (${upvoteCount} upvotes, ${downvoteCount} downvotes) ===\n${votedItemsSummary.filter((s) => !s.startsWith("ACTIVE SOURCES") && !s.startsWith("BOOSTED TOPICS") && !s.startsWith("SUPPRESSED")).slice(0, 20).join("\n") || "No explicit article votes recorded yet."}`,
     },
     {
       role: "user",
@@ -344,9 +375,14 @@ export async function synthesizeAssistantDirective(
         "=== SYNTHESIS TASK INSTRUCTIONS ===",
         taskInstructions,
         "",
+        "CRITICAL PRIORITY & SYNTHESIS RULES:",
+        "1. Explicit user rules ALWAYS take priority over About Me notes. If About Me conflicts with an explicit rule, follow the rule.",
+        "2. Consider the user's explicit rules, About Me notes, AND the patterns in the articles they have read and favourited (and upvoted/downvoted).",
+        "3. In masterDirective, synthesize a clear, actionable profile for Scout & Reader covering personal background, hometown, tone, depth, subtle exceptions, and interest signals inferred from read/favourited articles without mechanically listing every rule tag.",
+        "",
         "Respond strictly in raw JSON conforming to this schema (no conversational prose, no markdown codeblocks):",
         `{
-  "masterDirective": "string (150-250 word executive synthesis)",
+  "masterDirective": "string (concise executive synthesis considering rules, About Me, and read/favourited articles)",
   "keyFocusAreas": ["string"],
   "excludedTopics": ["string"],
   "specialExceptions": ["string"]
@@ -382,9 +418,15 @@ export async function synthesizeAssistantDirective(
     if (match) {
       const validated = AssistantSynthesisPayloadSchema.safeParse(JSON.parse(match[0]));
       if (validated.success) {
+        const isCoveredByRule = (entry: string) =>
+          ruledCanonSet.has(canonicalizeTokenKey(entry));
         if (validated.data.masterDirective) masterDirective = validated.data.masterDirective;
-        if (validated.data.keyFocusAreas) keyFocusAreas = validated.data.keyFocusAreas;
-        if (validated.data.excludedTopics) excludedTopics = validated.data.excludedTopics;
+        if (validated.data.keyFocusAreas) {
+          keyFocusAreas = validated.data.keyFocusAreas.filter((x) => !isCoveredByRule(x));
+        }
+        if (validated.data.excludedTopics) {
+          excludedTopics = validated.data.excludedTopics.filter((x) => !isCoveredByRule(x));
+        }
         if (validated.data.specialExceptions) specialExceptions = validated.data.specialExceptions;
       }
     }
@@ -395,10 +437,13 @@ export async function synthesizeAssistantDirective(
   // 5. Supervisor Double-Check on Synthesized Directive
   const supervisorAuditPrompt = [
     "You are Valet Supervisor (Quality Guardian & Prompt Sentinel).",
-    "Double check the following Master Guidance Directive synthesized by the Assistant bot against the user's explicit preferences.",
-    "Verify whether the directive faithfully captures the user's desires, preserves special exceptions (e.g. favorite teams or towns), and clearly instructs downstream Scout & Reader bots.",
+    "Double check the following Master Guidance Directive synthesized by the Assistant bot.",
+    "Verify that explicit rules take priority over text notes, and that topics already covered by explicit rules are omitted from the executive guidance.",
     "",
-    "USER EXPLICIT NOTES:",
+    "EXPLICIT USER RULES (HIGHEST PRIORITY):",
+    [...boostedSources, ...boostedTopics, ...suppressedTopics].join("\n") || "None",
+    "",
+    "USER ABOUT ME NOTES:",
     userNotes,
     "",
     "SYNTHESIZED MASTER DIRECTIVE:",

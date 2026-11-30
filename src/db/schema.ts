@@ -147,6 +147,21 @@ export const ModelSettingsSchema = z.object({
   embeddingsApiKey: z.string().default(""),
   useCustomEmbeddingsEndpoint: z.boolean().default(false),
   embeddingModel: z.string().trim().min(1),
+  agentModelOverrides: z.record(z.string(), z.string()).optional(),
+  agentModelPreferences: z.record(z.string(), z.array(z.string())).optional(),
+  hiddenModels: z.array(z.string()).optional(),
+  modelLabels: z.record(z.string(), z.string()).optional(),
+  extraServers: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string().default(""),
+        baseUrl: z.string().trim().url(),
+        apiKey: z.string().default(""),
+        enabled: z.boolean().default(true),
+      })
+    )
+    .optional(),
   contextWindow: z.number().int().min(1024).max(131072).default(40960),
   liveTraceEnabled: z.boolean().default(true),
   traceMaxChars: z.number().int().min(500).max(50000).default(8000),
@@ -255,13 +270,15 @@ export type ModelSettings = z.infer<typeof ModelSettingsSchema>;
 export interface LoadedModelMetadata {
   id: string;
   displayName?: string;
-  type?: "llm" | "embedding" | "unknown";
+  type?: "llm" | "embedding" | "drafter" | "unknown";
   architecture?: string;
   contextLength?: number;
   maxContextLength?: number;
   paramsString?: string;
   quantization?: string;
   status?: string;
+  serverName?: string;
+  serverUrl?: string;
 }
 
 /**

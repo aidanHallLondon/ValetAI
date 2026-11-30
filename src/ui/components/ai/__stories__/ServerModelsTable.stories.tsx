@@ -109,25 +109,8 @@ export const DiscoveredModels: Story = {
         <ServerModelsTable
           availableModels={mockModels}
           form={form}
+          onUpdateForm={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
           onRefreshMetadata={() => {}}
-          onAssignThinking={(modelId) =>
-            setForm((prev) => ({
-              ...prev,
-              llmModel: modelId,
-              llmModelPreferences: promote(prev.llmModelPreferences || [prev.llmModel], modelId),
-            }))
-          }
-          onAssignFast={(modelId) =>
-            setForm((prev) => ({
-              ...prev,
-              scoutModel: modelId,
-              scoutModelPreferences: promote(
-                prev.scoutModelPreferences || (prev.scoutModel ? [prev.scoutModel] : []),
-                modelId
-              ),
-            }))
-          }
-          onAssignEmbedding={(modelId) => setForm((prev) => ({ ...prev, embeddingModel: modelId }))}
         />
       </div>
     );

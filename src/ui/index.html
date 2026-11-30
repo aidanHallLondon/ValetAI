@@ -27,10 +27,74 @@
       }
     } catch (e) { }
   </script>
+  <style>
+    .boot-skel-shell {
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--surface-background, #f8fafc);
+      color: var(--color-foreground-primary, #0f172a);
+    }
+    [data-theme="dark"] .boot-skel-shell {
+      background: #0b1120;
+    }
+    .boot-skel-bar {
+      height: 56px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      gap: 16px;
+    }
+    .boot-skel-body {
+      max-width: 1280px;
+      margin: 24px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .boot-skel-card {
+      height: 210px;
+      border-radius: 12px;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      background: rgba(148, 163, 184, 0.06);
+    }
+    .boot-skel-block {
+      border-radius: 6px;
+      background: linear-gradient(90deg, rgba(148, 163, 184, 0.14) 25%, rgba(148, 163, 184, 0.26) 50%, rgba(148, 163, 184, 0.14) 75%);
+      background-size: 200% 100%;
+      animation: boot-shimmer 1.3s infinite linear;
+    }
+    @keyframes boot-shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+  </style>
 </head>
 
 <body>
-  <div id="root"></div>
+  <div id="root">
+    <div class="boot-skel-shell" aria-busy="true" aria-label="Loading Valet">
+      <div class="boot-skel-bar">
+        <div class="boot-skel-block" style="width: 132px; height: 26px;"></div>
+        <div class="boot-skel-block" style="width: 240px; height: 32px; border-radius: 999px;"></div>
+        <div class="boot-skel-block" style="width: 110px; height: 28px; border-radius: 999px;"></div>
+      </div>
+      <div class="boot-skel-body">
+        <div class="boot-skel-card"><div class="boot-skel-block" style="width: 38%; height: 18px;"></div><div class="boot-skel-block" style="width: 90%; height: 20px;"></div><div class="boot-skel-block" style="width: 72%; height: 20px;"></div><div class="boot-skel-block" style="width: 100%; height: 54px;"></div></div>
+        <div class="boot-skel-card"><div class="boot-skel-block" style="width: 42%; height: 18px;"></div><div class="boot-skel-block" style="width: 86%; height: 20px;"></div><div class="boot-skel-block" style="width: 64%; height: 20px;"></div><div class="boot-skel-block" style="width: 100%; height: 54px;"></div></div>
+        <div class="boot-skel-card"><div class="boot-skel-block" style="width: 34%; height: 18px;"></div><div class="boot-skel-block" style="width: 92%; height: 20px;"></div><div class="boot-skel-block" style="width: 68%; height: 20px;"></div><div class="boot-skel-block" style="width: 100%; height: 54px;"></div></div>
+        <div class="boot-skel-card"><div class="boot-skel-block" style="width: 46%; height: 18px;"></div><div class="boot-skel-block" style="width: 88%; height: 20px;"></div><div class="boot-skel-block" style="width: 60%; height: 20px;"></div><div class="boot-skel-block" style="width: 100%; height: 54px;"></div></div>
+        <div class="boot-skel-card"><div class="boot-skel-block" style="width: 36%; height: 18px;"></div><div class="boot-skel-block" style="width: 94%; height: 20px;"></div><div class="boot-skel-block" style="width: 70%; height: 20px;"></div><div class="boot-skel-block" style="width: 100%; height: 54px;"></div></div>
+        <div class="boot-skel-card"><div class="boot-skel-block" style="width: 40%; height: 18px;"></div><div class="boot-skel-block" style="width: 84%; height: 20px;"></div><div class="boot-skel-block" style="width: 66%; height: 20px;"></div><div class="boot-skel-block" style="width: 100%; height: 54px;"></div></div>
+      </div>
+    </div>
+  </div>
   <script type="module" src="/main.tsx"></script>
 </body>
 

@@ -730,7 +730,7 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
 
 .agent-header-meta {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--primitive-space-3);
 }
 

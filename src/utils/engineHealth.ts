@@ -165,7 +165,14 @@ export function evaluateEngineHealth(
     } else {
       agentHealth = "failing";
       const errSuffix = latestAgentError ? `: ${latestAgentError}` : "";
-      agentIssue = `Last ${consecutiveFailures} articles failed${errSuffix}`;
+      let guidance = "";
+      if (latestAgentError && /bad request|400|context|model/i.test(latestAgentError)) {
+        guidance =
+          " Try increasing Context Window, assigning a model with larger context, or ensuring the model is loaded — then click Retry failed articles.";
+      } else if (latestAgentError && /connect|econnrefused|fetch failed|unreachable/i.test(latestAgentError)) {
+        guidance = " Verify the server is running in Server List above, then click Retry failed articles.";
+      }
+      agentIssue = `Last ${consecutiveFailures} articles failed${errSuffix}.${guidance}`;
       warnings.push({
         engine: "agent",
         severity: "error",

@@ -18,14 +18,14 @@ import {
   type ModelSettings,
 } from "../db";
 import { getActivePromptVersions } from "./prompt_versioning";
-import { resolveRuntimeModelForRole } from "./model_resolver";
+import { getRoleEndpointConfig, resolveRuntimeModelForRole } from "./model_resolver";
 import {
   IPTC_PARENT_CHILDREN,
   canonicalizeTokenKey,
-  getTokenWeight,
-  isTokenMuted,
-  type AlgorithmPreferences,
-} from "../ui/utils/algorithm";
+  ensurePreferencesV2,
+  findRuleForToken,
+  getRulesByAction,
+} from "../utils/preferences";
 
 /**
  * Loads active model settings from SQLite with fallback defaults.
@@ -109,6 +109,31 @@ function getClientForRole(settings: ModelSettings, role: "thinking" | "fast" | "
     }
   }
   return getModelClient(settings.llmBaseUrl, settings.llmApiKey);
+}
+
+function formatBotStageError(
+  botName: string,
+  modelId: string,
+  serverUrl: string,
+  err: any
+): Error {
+  let msg = err instanceof Error ? err.message : String(err);
+  if (err?.responseBody) {
+    try {
+      const parsed =
+        typeof err.responseBody === "string" ? JSON.parse(err.responseBody) : err.responseBody;
+      const detail = parsed?.error?.message || parsed?.error || JSON.stringify(parsed);
+      if (detail && !msg.includes(String(detail))) {
+        msg = `${msg}: ${detail}`;
+      }
+    } catch {
+      msg = `${msg}: ${err.responseBody}`;
+    }
+  }
+  if (msg.startsWith(`[${botName} `)) {
+    return err instanceof Error ? err : new Error(msg);
+  }
+  return new Error(`[${botName} · ${modelId} @ ${serverUrl}] ${msg}`);
 }
 
 /**
@@ -280,9 +305,10 @@ const SUB_SPORT_URL_RULES: Array<{ topic: string; patterns: string[] }> = [
  */
 export function evaluateDeterministicSportFilter(
   sourceUrl: string | null | undefined,
-  prefs: Partial<AlgorithmPreferences> | undefined
+  rawPrefs: unknown
 ): DeterministicSportFilterResult {
-  if (!sourceUrl || !prefs) return { blocked: false };
+  if (!sourceUrl || !rawPrefs) return { blocked: false };
+  const prefs = ensurePreferencesV2(rawPrefs);
   let pathname: string;
   try {
     pathname = new URL(sourceUrl).pathname.toLowerCase();
@@ -291,21 +317,20 @@ export function evaluateDeterministicSportFilter(
   }
   const normPath = pathname.endsWith("/") ? pathname : `${pathname}/`;
 
-  const sportMuted = isTokenMuted(prefs as AlgorithmPreferences, "sport");
-  const sportSuppressed = sportMuted || getTokenWeight(prefs as AlgorithmPreferences, "sport") <= -3;
+  const sportRule = findRuleForToken(prefs, "sport");
+  const sportSuppressed = sportRule?.action === "block" || sportRule?.action === "less";
 
   for (const rule of SUB_SPORT_URL_RULES) {
     if (!rule.patterns.some((pat) => normPath.includes(pat))) continue;
-    const subMuted = isTokenMuted(prefs as AlgorithmPreferences, rule.topic);
-    const subWeight = getTokenWeight(prefs as AlgorithmPreferences, rule.topic);
+    const subRule = findRuleForToken(prefs, rule.topic);
     const hasMotorsportAliasBoost =
       rule.topic === "motorsport" &&
-      (getTokenWeight(prefs as AlgorithmPreferences, "f1") > 0 ||
-        getTokenWeight(prefs as AlgorithmPreferences, "formula 1") > 0);
-    if (!subMuted && (subWeight > 0 || hasMotorsportAliasBoost)) {
+      (findRuleForToken(prefs, "f1")?.action === "more" ||
+        findRuleForToken(prefs, "formula 1")?.action === "more");
+    if (subRule?.action === "more" || (subRule?.action !== "block" && hasMotorsportAliasBoost)) {
       return { blocked: false };
     }
-    if (subMuted || subWeight <= -3 || sportSuppressed) {
+    if (subRule?.action === "block" || subRule?.action === "less" || sportSuppressed) {
       return {
         blocked: true,
         matchedTopic: rule.topic,
@@ -326,10 +351,9 @@ export function evaluateDeterministicSportFilter(
   return { blocked: false };
 }
 
-function buildScoutPreferenceDirectives(prefs: Partial<AlgorithmPreferences> | undefined): string {
-  if (!prefs) return "";
-  const weights = prefs.tokenWeights || prefs.tagTemperatures || {};
-  const muted = prefs.tokenMuted || prefs.tagMuted || {};
+function buildScoutPreferenceDirectives(rawPrefs: unknown): string {
+  if (!rawPrefs) return "";
+  const prefs = ensurePreferencesV2(rawPrefs);
   const activeSources = new Set(
     (db.prepare("SELECT name FROM sources").all() as Array<{ name: string }>).map((s) =>
       s.name.trim().toLowerCase()
@@ -339,22 +363,24 @@ function buildScoutPreferenceDirectives(prefs: Partial<AlgorithmPreferences> | u
   const excludes = new Set<string>();
   const exceptions = new Set<string>();
 
-  for (const [k, isBlocked] of Object.entries(muted)) {
-    if (!isBlocked) continue;
-    const canon = canonicalizeTokenKey(k);
-    if (!activeSources.has(canon) && canon !== "general") excludes.add(canon);
+  for (const rule of getRulesByAction(prefs, "block")) {
+    const canon = canonicalizeTokenKey(rule.label);
+    if (rule.kind !== "source" && !activeSources.has(canon) && canon !== "general") {
+      excludes.add(canon);
+    }
   }
-  for (const [k, w] of Object.entries(weights)) {
-    if (typeof w !== "number") continue;
-    const canon = canonicalizeTokenKey(k);
-    if (activeSources.has(canon) || canon === "general") continue;
-    if (w <= -2) excludes.add(canon);
+  for (const rule of getRulesByAction(prefs, "less")) {
+    const canon = canonicalizeTokenKey(rule.label);
+    if (rule.kind !== "source" && !activeSources.has(canon) && canon !== "general") {
+      excludes.add(canon);
+    }
   }
 
   for (const parent of excludes) {
     const children = IPTC_PARENT_CHILDREN[parent] || [];
     for (const child of children) {
-      if (!isTokenMuted(prefs as AlgorithmPreferences, child) && getTokenWeight(prefs as AlgorithmPreferences, child) > 0) {
+      const childRule = findRuleForToken(prefs, child);
+      if (childRule && childRule.action === "more") {
         exceptions.add(child);
       }
     }
@@ -417,9 +443,9 @@ export async function triageSingleContentItem(
     };
   }
 
-  const rawPrefs = getSetting<Partial<AlgorithmPreferences>>(
+  const rawPrefs = getSetting<unknown>(
     "feedPreferences",
-    getSetting<Partial<AlgorithmPreferences>>("algorithmPreferences", {})
+    getSetting<unknown>("algorithmPreferences", {})
   );
   const deterministicSport = evaluateDeterministicSportFilter(item.source_url, rawPrefs);
   if (deterministicSport.blocked) {
@@ -453,7 +479,7 @@ export async function triageSingleContentItem(
 
   try {
     const cleanItemText = stripHtmlAndEntities(item.raw_text, true);
-    const resolvedFast = await resolveRuntimeModelForRole("fast", settings);
+    const resolvedFast = await resolveRuntimeModelForRole("fast", settings, { botId: "scout" });
     const scoutModel = resolvedFast.modelId;
     const userDirectives = settings.assistantMasterDirective || settings.userPreferencesNotes || "";
     const prefDirectivesBlock = buildScoutPreferenceDirectives(rawPrefs);
@@ -467,10 +493,13 @@ export async function triageSingleContentItem(
     const articlePreview = cleanItemText.slice(0, 1200);
 
     const baseScoutPrompt = settings.scoutSystemPrompt || CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT;
+    const rulesHeader = prefDirectivesBlock
+      ? `=== EXPLICIT USER RULES (HIGHEST PRIORITY — OVERRIDES ABOUT ME / EXECUTIVE GUIDANCE) ===\n${prefDirectivesBlock}\n\n`
+      : "";
     const scoutSystemPrompt = (
       "Do NOT think. Do NOT write <think> tags or conversational prose. Immediately output ONLY the raw JSON object.\n\n" +
+      rulesHeader +
       baseScoutPrompt +
-      (prefDirectivesBlock ? `\n\n${prefDirectivesBlock}` : "") +
       "\n\nRespond strictly with a valid JSON object in this format:\n" +
       '{"pass": boolean, "reason": string, "category": string, "relevanceScore": number}'
     ).replace("{{userDirectives}}", userDirectives);
@@ -481,16 +510,21 @@ export async function triageSingleContentItem(
       `[Agent] 🎯 Scout triaging content #${item.id} with ${scoutModel} (${resolvedFast.reason})...`
     );
     const llmClient = getModelClient(resolvedFast.baseUrl, resolvedFast.apiKey);
-    const scoutRes = await generateText({
-      model: llmClient(scoutModel),
-      messages: [
-        { role: "system", content: scoutSystemPrompt },
-        { role: "user", content: userContent },
-      ],
-      temperature: 0.1,
-      maxTokens: 160,
-      abortSignal: AbortSignal.timeout(90_000),
-    });
+    let scoutRes;
+    try {
+      scoutRes = await generateText({
+        model: llmClient(scoutModel),
+        messages: [
+          { role: "system", content: scoutSystemPrompt },
+          { role: "user", content: userContent },
+        ],
+        temperature: 0.1,
+        maxTokens: 160,
+        abortSignal: AbortSignal.timeout(90_000),
+      });
+    } catch (scoutErr) {
+      throw formatBotStageError("Scout", scoutModel, resolvedFast.baseUrl, scoutErr);
+    }
 
     const scoutTimeMs = Date.now() - tScoutStart;
 
@@ -631,7 +665,7 @@ export async function processSingleContentItem(
 
   const settings = getActiveModelSettings();
   const activeVersions = getActivePromptVersions();
-  const resolvedThinking = await resolveRuntimeModelForRole("thinking", settings);
+  const resolvedThinking = await resolveRuntimeModelForRole("thinking", settings, { botId: "reader" });
 
   console.log(
     `[Agent] Processing content #${item.id} using LLM=${resolvedThinking.modelId} (${resolvedThinking.reason}), Embed=${settings.embeddingModel}, Scout=${settings.scoutModel}`
@@ -680,11 +714,22 @@ export async function processSingleContentItem(
 
   // Step 2: Vector Embeddings (BGE-M3)
   const tEmbedStart = Date.now();
-  const embedRes = await embed({
-    model: embedClient.embedding(settings.embeddingModel),
-    value: cleanItemText,
-    abortSignal: AbortSignal.timeout(30_000),
-  });
+  const embedEndpoint = getRoleEndpointConfig("embedding", settings);
+  let embedRes;
+  try {
+    embedRes = await embed({
+      model: embedClient.embedding(settings.embeddingModel),
+      value: cleanItemText,
+      abortSignal: AbortSignal.timeout(30_000),
+    });
+  } catch (embedErr) {
+    throw formatBotStageError(
+      "Tools / Vector RAG",
+      settings.embeddingModel,
+      embedEndpoint.baseUrl,
+      embedErr
+    );
+  }
   embedTimeMs = Date.now() - tEmbedStart;
   const embedding = embedRes.embedding;
   if (embedRes.usage?.tokens) {
@@ -852,23 +897,16 @@ export async function processSingleContentItem(
         );
       }
     } catch (llmErr: any) {
-      let llmErrMsg = llmErr instanceof Error ? llmErr.message : String(llmErr);
-      if (llmErr?.responseBody) {
-        try {
-          const parsed = typeof llmErr.responseBody === "string" ? JSON.parse(llmErr.responseBody) : llmErr.responseBody;
-          const detail = parsed?.error?.message || parsed?.error || JSON.stringify(parsed);
-          llmErrMsg = `${llmErrMsg}: ${detail}`;
-        } catch {
-          llmErrMsg = `${llmErrMsg}: ${llmErr.responseBody}`;
-        }
-      }
+      const wrapped = formatBotStageError(
+        "Reader",
+        resolvedThinking.modelId,
+        resolvedThinking.baseUrl,
+        llmErr
+      );
       try {
-        db.prepare(`UPDATE content SET last_response = ? WHERE id = ?`).run(llmErrMsg, item.id);
-      } catch { }
-      if (llmErr instanceof Error) {
-        llmErr.message = llmErrMsg;
-      }
-      throw llmErr;
+        db.prepare(`UPDATE content SET last_response = ? WHERE id = ?`).run(wrapped.message, item.id);
+      } catch {}
+      throw wrapped;
     }
 
     // Extract JSON payload safely from response (strip thinking tokens or backticks if any)

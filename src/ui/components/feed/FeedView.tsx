@@ -32,16 +32,20 @@ import {
   TagPreferencesState,
   DEFAULT_PREFERENCES,
   calculateArticleEffectiveScore,
-  formatTemperature,
-  formatWeightLabel,
-  getTokenWeight,
-  isTokenMuted,
-  getArticleVote,
-  normalizeTagKey,
   extractArticleTags,
-  recordVectorVote,
-  DEBUG,
+  extractTypedArticleTokens,
+  findRuleForToken,
+  getArticleVote,
+  moveRuleInGroup,
+  normalizeTagKey,
+  removeRule,
+  setArticleVote,
+  upsertRule,
+  type ArticleTagToken,
+  type RuleAction,
+  type RuleKind,
 } from "../../utils/algorithm";
+import { VoteChipPicker } from "./VoteChipPicker";
 import {
   UI_STORAGE_KEYS,
   readStoredString,
@@ -127,6 +131,9 @@ export interface FeedViewProps {
   searchQuery?: string;
   onSearchChange?: (query: string) => void;
   hideInlineSearch?: boolean;
+  feedViewFilter?: FeedViewFilterMode;
+  onChangeFeedViewFilter?: (mode: FeedViewFilterMode) => void;
+  hideViewFilterPill?: boolean;
 }
 
 function findClassifierNodeAncestry(
@@ -167,6 +174,9 @@ export function FeedView({
   searchQuery: controlledSearchQuery,
   onSearchChange: onControlledSearchChange,
   hideInlineSearch = false,
+  feedViewFilter: controlledFeedViewFilter,
+  onChangeFeedViewFilter: onControlledChangeFeedViewFilter,
+  hideViewFilterPill = false,
 }: FeedViewProps) {
   const [internalClassifierState, setInternalClassifierState] =
     useState<ClassifierPublicState | null>(null);
@@ -218,14 +228,22 @@ export function FeedView({
   });
 
   // Persistent segmented radio filter for All, Favourites, Read, and Raw views
-  const [feedViewFilter, setFeedViewFilter] = useState<FeedViewFilterMode>(() =>
+  const [internalFeedViewFilter, setInternalFeedViewFilter] = useState<FeedViewFilterMode>(() =>
     readStoredFeedViewFilter("all")
   );
+  const feedViewFilter =
+    controlledFeedViewFilter !== undefined ? controlledFeedViewFilter : internalFeedViewFilter;
 
-  const handleChangeFeedViewFilter = useCallback((mode: FeedViewFilterMode) => {
-    setFeedViewFilter(mode);
-    writeStoredFeedViewFilter(mode);
-  }, []);
+  const handleChangeFeedViewFilter = useCallback(
+    (mode: FeedViewFilterMode) => {
+      if (controlledFeedViewFilter === undefined) {
+        setInternalFeedViewFilter(mode);
+        writeStoredFeedViewFilter(mode);
+      }
+      onControlledChangeFeedViewFilter?.(mode);
+    },
+    [controlledFeedViewFilter, onControlledChangeFeedViewFilter]
+  );
 
   const handleSetLayoutMode = (mode: FeedLayoutMode) => {
     setLayoutMode(mode);
@@ -251,7 +269,7 @@ export function FeedView({
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
       if (e.key === UI_STORAGE_KEYS.FEED_VIEW_FILTER) {
-        setFeedViewFilter(parseFeedViewFilterMode(e.newValue, "all"));
+        setInternalFeedViewFilter(parseFeedViewFilterMode(e.newValue, "all"));
       } else if (e.key === UI_STORAGE_KEYS.READING_LAYOUT) {
         const stored = e.newValue;
         if (stored === "grid" || stored === "list" || stored === "compact") {
@@ -267,6 +285,12 @@ export function FeedView({
 
   // Toast notification state with Undo
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [votePicker, setVotePicker] = useState<{
+    articleTitle: string;
+    direction: "up" | "down";
+    tokens: ArticleTagToken[];
+    undoItem: SwipedUndoItem;
+  } | null>(null);
 
   // Swipe & Read dismiss state with batched pause, row compaction, and FLIP gap fill
   const [dismissedMap, setDismissedMap] = useState<Map<number, DismissedCardState>>(new Map());
@@ -485,48 +509,53 @@ export function FeedView({
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Adjust weight for any token (category, entity, or source)
+  // Adjust rule for any token (topic, entity, or source)
   const handleAdjustTagTemperature = useCallback(
-    (tagName: string, delta: number, description?: string) => {
-      const key = normalizeTagKey(tagName);
-      const current = getTokenWeight(preferences, key);
-      const nextWeight = Math.max(-3, Math.min(3, current + delta));
+    (tagName: string, delta: number, description?: string, kind: RuleKind = "topic") => {
       const previous = { ...preferences };
+      const existing = findRuleForToken(preferences, tagName, kind);
+      const label = description || tagName;
+      let nextPrefs = preferences;
+      let statusLabel = "Normal";
 
-      const existingWeights = { ...(preferences.tokenWeights || preferences.tagTemperatures || {}) };
-      if (nextWeight === 0) {
-        delete existingWeights[key];
+      if (delta > 0) {
+        if (existing?.action === "less" || existing?.action === "block") {
+          nextPrefs = removeRule(preferences, existing.key);
+          statusLabel = "Normal";
+        } else if (existing?.action === "more") {
+          nextPrefs = moveRuleInGroup(preferences, existing.key, "up");
+          statusLabel = "More (higher priority)";
+        } else {
+          nextPrefs = upsertRule(preferences, {
+            kind,
+            label,
+            action: "more",
+            insertAtTop: true,
+          });
+          statusLabel = "More";
+        }
       } else {
-        existingWeights[key] = nextWeight;
+        if (existing?.action === "more") {
+          nextPrefs = removeRule(preferences, existing.key);
+          statusLabel = "Normal";
+        } else if (existing?.action === "less") {
+          nextPrefs = moveRuleInGroup(preferences, existing.key, "up");
+          statusLabel = "Less (stronger reduction)";
+        } else {
+          nextPrefs = upsertRule(preferences, {
+            kind,
+            label,
+            action: "less",
+            insertAtTop: true,
+          });
+          statusLabel = "Less";
+        }
       }
-
-      // Also mirror to votedVectors as a 1-tag vector so vector scoring includes it directly
-      const existingVectors = { ...(preferences.votedVectors || {}) };
-      if (nextWeight === 0) {
-        delete existingVectors[key];
-      } else {
-        existingVectors[key] = {
-          id: key,
-          tags: [key],
-          weight: nextWeight,
-          label: description || tagName,
-          updatedAt: Date.now(),
-        };
-      }
-
-      const nextPrefs: TagPreferencesState = {
-        ...preferences,
-        tokenWeights: existingWeights,
-        tagTemperatures: existingWeights,
-        votedVectors: existingVectors,
-      };
 
       onUpdatePreferences(nextPrefs);
 
       const symbol = delta > 0 ? "👍" : "👎";
-      const actionName = delta > 0 ? "Upvoted" : "Downvoted";
-      const label = description || tagName;
-      showToast(`${symbol} Valet tuned: ${actionName} "${label}" (${formatWeightLabel(nextWeight)})`, () => {
+      showToast(`${symbol} Rule updated: "${label}" → ${statusLabel}`, () => {
         onUpdatePreferences(previous);
       });
     },
@@ -854,20 +883,21 @@ export function FeedView({
       // 1. Mark article as read immediately in database & state
       onMarkRead?.(id, true);
 
-      // 2. Adjust personal vector weights only for horizontal upvote/downvote swipes
+      // 2. Record article vote for semantic taste without altering topic rules yet
+      let voteDirection: "up" | "down" | null = null;
+      let articleTokens: ArticleTagToken[] = [];
       if (swipeDirection === "left" || swipeDirection === "right") {
-        const voteDir = swipeDirection === "right" ? "up" : "down";
+        voteDirection = swipeDirection === "right" ? "up" : "down";
         const paths = effectiveClassifierState?.assignments?.[id] || [];
         const categoryLabels = Array.from(new Set(paths.flatMap((p) => p.pathLabels)));
-        const tags = extractArticleTags(item, categoryLabels);
-        const { nextPrefs } = recordVectorVote(preferences, tags, voteDir, id);
-        onUpdatePreferences(nextPrefs);
+        articleTokens = extractTypedArticleTokens(item, categoryLabels);
+        onUpdatePreferences(setArticleVote(preferences, id, voteDirection));
       }
 
       // 3. Queue shared batch pause before row-scoped FLIP compaction
       enqueueCardDismiss(id, swipeDirection);
 
-      // 4. Update Undo Stack & Show Undo Toast
+      // 4. Update Undo Stack & Show Chip Picker (for votes) or Undo Toast (for read)
       const undoItem: SwipedUndoItem = {
         id,
         title,
@@ -878,9 +908,19 @@ export function FeedView({
       };
 
       setUndoStack((prev) => [...prev, undoItem]);
-      showToast(formatDismissToastMessage(swipeDirection, title), () =>
-        handleUndoEntry(undoItem)
-      );
+      if (voteDirection) {
+        setToast(null);
+        setVotePicker({
+          articleTitle: title,
+          direction: voteDirection,
+          tokens: articleTokens,
+          undoItem,
+        });
+      } else {
+        showToast(formatDismissToastMessage(swipeDirection, title), () =>
+          handleUndoEntry(undoItem)
+        );
+      }
     },
     [
       preferences,
@@ -1343,41 +1383,6 @@ export function FeedView({
     });
   }, [activeRows, dismissedMap, flipTick]);
 
-  // Console output for feed ranking debug data
-  useEffect(() => {
-    if (!DEBUG || processedItems.length === 0) return;
-    console.group(`[Valet Feed Debug] ${processedItems.length} Articles Ranked`);
-    console.table(
-      processedItems.slice(0, 15).map(({ item, scoreData }, idx) => ({
-        Rank: idx + 1,
-        Score: scoreData.rankScore.toFixed(2),
-        Base: scoreData.baseValue,
-        AI: scoreData.aiScore,
-        Source: `${item.source_name || "Unknown"} (${scoreData.sourceWeight >= 0 ? "+" : ""}${scoreData.sourceWeight})`,
-        SrcMult: `${scoreData.sourceMultiplier?.toFixed(2)}×`,
-        VecMult: `${scoreData.vectorMultiplier?.toFixed(2)}×`,
-        Age:
-          scoreData.ageHours < 1
-            ? `${Math.round(scoreData.ageHours * 60)}m`
-            : `${scoreData.ageHours.toFixed(1)}h`,
-        Decay: `${scoreData.decayFactor.toFixed(2)}×`,
-        Title: (item.analysis?.title || item.source_name || `#${item.id}`).slice(0, 50),
-      }))
-    );
-    console.log(
-      "--- TOP 5 RANKED ARTICLES DEBUG DUMPS (COPY/PASTEABLE) ---\n" +
-      processedItems
-        .slice(0, 5)
-        .map(
-          ({ item, scoreData }, idx) =>
-            `=== #${idx + 1} "${item.analysis?.title || item.source_name}" (Score: ${scoreData.rankScore.toFixed(2)}) ===\n` +
-            scoreData.debugTooltip
-        )
-        .join("\n\n")
-    );
-    console.groupEnd();
-  }, [processedItems]);
-
   const hasAnyFiltersActive =
     activeMode !== "all" ||
     dynamicTags.length > 0 ||
@@ -1403,12 +1408,23 @@ export function FeedView({
         onSearchChange={hideInlineSearch ? undefined : setSearchQuery}
         onClearAll={handleClearAll}
         onRemoveDynamicTag={handleRemoveDynamicTag}
-        onAdjustTagTemperature={handleAdjustTagTemperature}
+        onAdjustTagTemperature={(val, delta, label) => {
+          const matchedTag = dynamicTags.find((t) => t.value === val);
+          const kind: RuleKind =
+            matchedTag?.type === "source"
+              ? "source"
+              : matchedTag?.type === "entity"
+                ? "entity"
+                : "topic";
+          handleAdjustTagTemperature(val, delta, label, kind);
+        }}
         onRecordVectorVote={(tokens, dir) => {
-          const { nextPrefs } = recordVectorVote(preferences, tokens, dir);
-          onUpdatePreferences(nextPrefs);
+          if (tokens[0]) {
+            handleAdjustTagTemperature(tokens[0], dir === "up" ? 1 : -1, tokens[0], "topic");
+          }
         }}
         isCategoriesMode={isCategoriesMode}
+        hideViewFilterPill={hideViewFilterPill}
       />
 
       <span className="controls-divider feed-layout-divider" aria-hidden="true" />
@@ -1599,6 +1615,32 @@ export function FeedView({
           )
         )}
       </main>
+
+      {/* Floating Vote Chip Picker (post-vote topic/source steering) */}
+      {votePicker && (
+        <VoteChipPicker
+          articleTitle={votePicker.articleTitle}
+          direction={votePicker.direction}
+          tokens={votePicker.tokens}
+          preferences={preferences}
+          onApplyTokenRule={(tok: ArticleTagToken, action: RuleAction | null) => {
+            const nextPrefs = action
+              ? upsertRule(preferences, {
+                  kind: tok.kind,
+                  label: tok.label,
+                  action,
+                  insertAtTop: true,
+                })
+              : removeRule(preferences, `${tok.kind}:${tok.key}`);
+            onUpdatePreferences(nextPrefs);
+          }}
+          onUndo={() => {
+            handleUndoEntry(votePicker.undoItem);
+            setVotePicker(null);
+          }}
+          onDismiss={() => setVotePicker(null)}
+        />
+      )}
 
       {/* Floating Undo Toast Notification (<Toast> already provides role="status" aria-live="polite") */}
       {toast && (

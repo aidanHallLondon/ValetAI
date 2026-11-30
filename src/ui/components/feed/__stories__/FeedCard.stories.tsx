@@ -101,13 +101,13 @@ export const ReadAndVotedStates: Story = {
     <div style={{ maxWidth: 680, padding: "1.5rem", display: "grid", gap: "1rem", background: "var(--surface-background)" }}>
       <FeedCard
         item={{ ...MOCK_ARTICLE_1, is_read: false }}
-        preferences={{ ...DEFAULT_PREFERENCES, articleRatings: { [MOCK_ARTICLE_1.id]: "hot" } }}
+        preferences={{ ...DEFAULT_PREFERENCES, articleVotes: { [MOCK_ARTICLE_1.id]: "up" } }}
         rating="hot"
         onSelect={() => {}}
       />
       <FeedCard
         item={{ ...MOCK_ARTICLE_1, id: 102, is_read: true }}
-        preferences={{ ...DEFAULT_PREFERENCES, articleRatings: { 102: "not" } }}
+        preferences={{ ...DEFAULT_PREFERENCES, articleVotes: { 102: "down" } }}
         rating="not"
         onSelect={() => {}}
       />

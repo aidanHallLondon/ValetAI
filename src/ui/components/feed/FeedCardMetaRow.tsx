@@ -8,7 +8,6 @@ import {
   DEFAULT_PREFERENCES,
   calculateArticleEffectiveScore,
   getArticleVote,
-  DEBUG,
   ArticleScoreResult,
 } from "../../utils/algorithm";
 
@@ -57,15 +56,12 @@ export function FeedCardMetaRow({
   const handleDebugClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     const payload = [
-      `=== VALET ARTICLE RANKING DEBUG DATA ===`,
+      `=== VALET ARTICLE RANKING ===`,
       `Title: ${title}`,
-      `ID: ${item.id} | Source: ${sourceName} (Weight: ${score.sourceWeight >= 0 ? "+" : ""
-      }${score.sourceWeight})`,
+      `ID: ${item.id} | Source: ${sourceName}`,
       `URL: ${item.source_url || "N/A"}`,
       `Published: ${item.published_at || item.created_at}`,
-      `----------------------------------------`,
-      score.debugTooltip,
-      `========================================`,
+      `Reasons: ${score.reasons.join("; ")}`,
     ].join("\n");
     console.log(payload);
     if (navigator?.clipboard?.writeText) {
@@ -155,7 +151,7 @@ export function FeedCardMetaRow({
           </>
         )}
 
-        {DEBUG && (
+        {score.reasons.length > 0 && (
           <>
             <span className="meta-dot" aria-hidden="true">
               ·
@@ -163,10 +159,10 @@ export function FeedCardMetaRow({
             <button
               type="button"
               className="debug-score-pill"
-              title={`${score.debugTooltip}\n\n(Click to copy & print to console)`}
+              title={`${score.reasons.join(" · ")}\n\n(Click to copy & print to console)`}
               onClick={handleDebugClick}
             >
-              ⚡ {score.rankScore.toFixed(1)}
+              Why?
             </button>
           </>
         )}

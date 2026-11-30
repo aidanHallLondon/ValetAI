@@ -9,7 +9,7 @@ import { parseSourceTags } from "./source_tagger";
 
 async function getThinkingLlmClient() {
   const settings = getActiveModelSettings();
-  const resolved = await resolveRuntimeModelForRole("thinking", settings);
+  const resolved = await resolveRuntimeModelForRole("thinking", settings, { botId: "curator" });
   const client = createOpenAI({
     baseURL: resolved.baseUrl,
     apiKey: resolved.apiKey,

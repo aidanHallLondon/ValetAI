@@ -121,7 +121,7 @@ describe("System Health Bubbling Mapping", () => {
 
     const modelWarnings = getContextualWarningsForTab("ai-models", health, telemetry);
     expect(modelWarnings).toHaveLength(1);
-    expect(modelWarnings[0].summary).toBe("Thinking LLM not loaded");
+    expect(modelWarnings[0].summary).toBe("Primary LLM not loaded");
   });
 
   it("bubbles paused state across Status, Queue, Models & Server, Tools, Library, and Thinking", () => {

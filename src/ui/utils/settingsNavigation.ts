@@ -19,6 +19,7 @@ export type SettingsTab =
   | "ai-agent-curator"
   | "ai-agent-assistant"
   | "ai-agent-auditor"
+  | "ai-agent-librarian"
   | "ai-rag"
   | "storybook";
 
@@ -32,14 +33,13 @@ export function getSettingsBreadcrumb(tab: SettingsTab): SettingsBreadcrumb {
     case "status":
       return { section: "System", title: "Status" };
     case "about-me":
-      return { section: "Curation", title: "About me" };
+    case "algorithm":
+    case "tags":
+      return { section: "Curation", title: "My Algorithm" };
     case "gatherer":
       return { section: "Curation", title: "Sources" };
     case "classifier":
       return { section: "Curation", title: "Classifier" };
-    case "algorithm":
-    case "tags":
-      return { section: "Curation", title: "Algorithm" };
     case "db":
       return { section: "Library", title: "Items" };
     case "queue":
@@ -63,6 +63,8 @@ export function getSettingsBreadcrumb(tab: SettingsTab): SettingsBreadcrumb {
       return { section: "Thinking › Agents", title: "Assistant" };
     case "ai-agent-auditor":
       return { section: "Thinking › Agents", title: "Supervisor" };
+    case "ai-agent-librarian":
+      return { section: "Thinking › Agents", title: "Librarian" };
     case "ai-status":
       return { section: "Thinking", title: "Activity" };
     case "ai-usage":

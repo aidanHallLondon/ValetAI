@@ -259,6 +259,46 @@ export function BotAvatar({
           </svg>
         </div>
       );
+
+    case "librarian":
+      return (
+        <div
+          className={`bot-avatar-wrapper bot-librarian ${className}`.trim()}
+          style={{ width: px, height: px }}
+          title={AGENT_BOTS.librarian.name}
+          aria-label={AGENT_BOTS.librarian.name}
+        >
+          <svg viewBox="0 0 100 100" width={px} height={px} fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="librarianBody" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#14b8a6" />
+                <stop offset="100%" stopColor="#0f766e" />
+              </linearGradient>
+              <linearGradient id="librarianGlow" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#99f6e4" stopOpacity="0.4" />
+                <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <circle cx="50" cy="50" r="46" fill="url(#librarianGlow)" />
+            {/* Archivist round head */}
+            <rect x="22" y="26" width="56" height="48" rx="18" fill="url(#librarianBody)" />
+            {/* Subtle index ear-tabs */}
+            <rect x="16" y="40" width="7" height="20" rx="3.5" fill="#0d9488" />
+            <rect x="77" y="40" width="7" height="20" rx="3.5" fill="#0d9488" />
+            {/* Bookmark / antenna */}
+            <path d="M45 14 H55 V27 L50 23 L45 27 Z" fill="#5eead4" />
+            {/* Visor */}
+            <rect x="30" y="37" width="40" height="20" rx="8" fill="#042f2e" />
+            {/* Vector-lens eyes */}
+            <circle cx="42" cy="47" r="5" fill="none" stroke="#5eead4" strokeWidth="2.5" />
+            <circle cx="58" cy="47" r="5" fill="none" stroke="#5eead4" strokeWidth="2.5" />
+            <line x1="47" y1="47" x2="53" y2="47" stroke="#5eead4" strokeWidth="2" />
+            {/* Index vector bars */}
+            <line x1="38" y1="64" x2="62" y2="64" stroke="#99f6e4" strokeWidth="2.5" strokeLinecap="round" />
+            <line x1="43" y1="69" x2="57" y2="69" stroke="#5eead4" strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </div>
+      );
   }
 }
 

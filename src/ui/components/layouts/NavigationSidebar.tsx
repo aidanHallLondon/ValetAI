@@ -131,14 +131,22 @@ export function NavigationSidebar({
           <div className="nav-sub-group">
             <button
               type="button"
-              className={activeTab === "about-me" ? "nav-item nav-sub-item active nav-about-me" : "nav-item nav-sub-item nav-about-me"}
-              aria-current={activeTab === "about-me" ? "page" : undefined}
-              onClick={() => onSelectTab("about-me")}
+              className={
+                activeTab === "algorithm" || activeTab === "tags" || activeTab === "about-me"
+                  ? "nav-item nav-sub-item active"
+                  : "nav-item nav-sub-item"
+              }
+              aria-current={
+                activeTab === "algorithm" || activeTab === "tags" || activeTab === "about-me"
+                  ? "page"
+                  : undefined
+              }
+              onClick={() => onSelectTab("algorithm")}
             >
               <span className="nav-icon" aria-hidden="true">
-                👤
+                🎛️
               </span>
-              <span>About me</span>
+              <span>My Algorithm</span>
             </button>
 
             <button
@@ -173,22 +181,6 @@ export function NavigationSidebar({
               </span>
               <span>Classifier</span>
               <span className="nav-counter">{classifierCount}</span>
-            </button>
-
-            <button
-              type="button"
-              className={
-                activeTab === "algorithm" || activeTab === "tags"
-                  ? "nav-item nav-sub-item active"
-                  : "nav-item nav-sub-item"
-              }
-              aria-current={activeTab === "algorithm" || activeTab === "tags" ? "page" : undefined}
-              onClick={() => onSelectTab("algorithm")}
-            >
-              <span className="nav-icon" aria-hidden="true">
-                🎛️
-              </span>
-              <span>Algorithm</span>
             </button>
           </div>
 
@@ -383,6 +375,21 @@ export function NavigationSidebar({
                 >
                   <BotAvatar bot="supervisor" size="xs" />
                   <span>{AGENT_BOTS.supervisor.name}</span>
+                </button>
+
+                <button
+                  type="button"
+                  className={
+                    activeTab === "ai-agent-librarian"
+                      ? "nav-item nav-agent-item active"
+                      : "nav-item nav-agent-item"
+                  }
+                  aria-current={activeTab === "ai-agent-librarian" ? "page" : undefined}
+                  onClick={() => onSelectTab("ai-agent-librarian")}
+                  title={AGENT_BOTS.librarian.name}
+                >
+                  <BotAvatar bot="librarian" size="xs" />
+                  <span>{AGENT_BOTS.librarian.name}</span>
                 </button>
               </div>
             </div>

@@ -5,6 +5,7 @@ import type { FeedExternalDismiss } from "./components/feed/FeedView";
 import { CategoriesView } from "./components/categories/CategoriesView";
 import { ReaderPage } from "./components/reader/ReaderPage";
 import { AppHeader } from "./components/layouts/AppHeader";
+import { CommandCenterSkeleton } from "./components/common/AppSkeletons";
 import { TokenCostModal } from "./components/common/TokenCostModal";
 import { FeedbackWidget } from "./components/common/FeedbackWidget";
 import { SystemHealthProvider, useSystemHealth } from "./context/SystemHealthContext";
@@ -13,15 +14,19 @@ import type { ReaderSwipeDirection } from "./utils/cardGestures";
 import {
   TagPreferencesState,
   DEFAULT_PREFERENCES,
-  extractArticleTags,
-  recordVectorVote,
   getArticleVote,
   migrateLegacyPreferenceKeys,
+  setArticleVote,
 } from "./utils/algorithm";
 import {
   SettingsTab,
   getSettingsBreadcrumb,
 } from "./utils/settingsNavigation";
+import {
+  readStoredBoolean,
+  UI_STORAGE_KEYS,
+  writeStoredBoolean,
+} from "./utils/uiStorage";
 
 const CommandCenter = React.lazy(() =>
   import("./components/layouts/CommandCenter").then((m) => ({ default: m.CommandCenter }))
@@ -38,10 +43,16 @@ export function App() {
 function AppShell() {
   const { health, isPaused } = useSystemHealth();
   const [view, setView] = useState<"feed" | "command">("feed");
-  const [isCategoriesDrawerOpen, setIsCategoriesDrawerOpen] = useState<boolean>(false);
+  const [isCategoriesDrawerOpen, setIsCategoriesDrawerOpen] = useState<boolean>(() =>
+    readStoredBoolean(UI_STORAGE_KEYS.CATEGORIES_DRAWER_OPEN, false)
+  );
+  useEffect(() => {
+    writeStoredBoolean(UI_STORAGE_KEYS.CATEGORIES_DRAWER_OPEN, isCategoriesDrawerOpen);
+  }, [isCategoriesDrawerOpen]);
   const [activeCategoryCount, setActiveCategoryCount] = useState<number>(0);
   const [feedSearchQuery, setFeedSearchQuery] = useState<string>("");
   const [items, setItems] = useState<HydratedContentRecord[]>([]);
+  const [isInitialLoading, setIsInitialLoading] = useState<boolean>(true);
   const [sources, setSources] = useState<SourceRecord[]>([]);
   const [telemetry, setTelemetry] = useState<any>(null);
   const [selectedItem, setSelectedItem] =
@@ -57,7 +68,7 @@ function AppShell() {
   } | null>(null);
   const [isTokenModalOpen, setIsTokenModalOpen] = useState<boolean>(false);
   const [readerOverlaySlot, setReaderOverlaySlot] = useState<HTMLElement | null>(null);
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>("status");
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("algorithm");
   const [isSettingsDrawerOpen, setIsSettingsDrawerOpen] = useState<boolean>(() => {
     if (typeof window !== "undefined") {
       return window.innerWidth >= 1024;
@@ -135,22 +146,7 @@ function AppShell() {
       if (!res.ok) return;
       const data = await res.json();
       if (data?.preferences) {
-        const remote = data.preferences;
-        const tokenWeights = remote.tokenWeights ?? remote.tagTemperatures ?? {};
-        const tokenMuted = remote.tokenMuted ?? remote.tagMuted ?? {};
-        const tokenSetWeights = remote.tokenSetWeights ?? remote.comboTemperatures ?? {};
-        const nextPrefs = migrateLegacyPreferenceKeys({
-          ...DEFAULT_PREFERENCES,
-          ...remote,
-          tokenWeights,
-          tokenMuted,
-          tokenSetWeights,
-          articleVotes: remote.articleVotes ?? {},
-          votedVectors: remote.votedVectors ?? {},
-          tagTemperatures: tokenWeights,
-          tagMuted: tokenMuted,
-          comboTemperatures: tokenSetWeights,
-        });
+        const nextPrefs = migrateLegacyPreferenceKeys(data.preferences);
         setPreferences(nextPrefs);
         try {
           localStorage.setItem("valet-feed-preferences", JSON.stringify(nextPrefs));
@@ -188,6 +184,10 @@ function AppShell() {
       setItems(data.items ?? []);
     } catch (err) {
       console.error("Error fetching content:", err);
+    } finally {
+      if (seq === fetchItemsSeqRef.current) {
+        setIsInitialLoading(false);
+      }
     }
   }, []);
 
@@ -349,16 +349,7 @@ function AppShell() {
   const handleRateCard = useCallback(
     (item: HydratedContentRecord, rating: "hot" | "not") => {
       const direction = rating === "hot" ? "up" : "down";
-      const paths = classifierAssignmentsRef.current[item.id] || [];
-      const categoryLabels = Array.from(new Set(paths.flatMap((p) => p.pathLabels)));
-      const tags = extractArticleTags(item, categoryLabels);
-      const { nextPrefs } = recordVectorVote(
-        preferences,
-        tags,
-        direction,
-        item.id
-      );
-      handleUpdatePreferences(nextPrefs);
+      handleUpdatePreferences(setArticleVote(preferences, item.id, direction));
     },
     [preferences, handleUpdatePreferences]
   );
@@ -519,13 +510,11 @@ function AppShell() {
         settingsStatus={settingsHealthSummary.overall}
         onViewChange={(newView) => {
           setSelectedItem(null);
-          if (
-            newView === "command" &&
-            view !== "command" &&
-            (settingsHealthSummary.overall.severity === "error" ||
-              settingsHealthSummary.overall.severity === "warning")
-          ) {
-            setSettingsTab("status");
+          if (newView === "command" && view !== "command") {
+            const hasStatusIssue =
+              settingsHealthSummary.overall.severity === "error" ||
+              settingsHealthSummary.overall.severity === "warning";
+            setSettingsTab(hasStatusIssue ? "status" : "algorithm");
           }
           setView(newView);
         }}
@@ -569,7 +558,13 @@ function AppShell() {
             onMarkRead={handleMarkRead}
             activeMode={feedMode}
             onChangeMode={setFeedMode}
-            onOpenSettings={() => setView("command")}
+            onOpenSettings={() => {
+              const hasStatusIssue =
+                settingsHealthSummary.overall.severity === "error" ||
+                settingsHealthSummary.overall.severity === "warning";
+              setSettingsTab(hasStatusIssue ? "status" : "algorithm");
+              setView("command");
+            }}
             onOpenSettingsTab={(tab) => {
               setSelectedItem(null);
               setSettingsTab(tab);
@@ -589,16 +584,10 @@ function AppShell() {
             onRefreshItems={fetchItems}
             activeReaderItemIds={activeReaderItemIds}
             externalDismiss={externalDismiss}
+            isLoading={isInitialLoading && items.length === 0}
           />
         ) : (
-          <Suspense
-            fallback={
-              <div className="view-loading-fallback">
-                <span className="disc-spinner" />
-                <span>Loading Command Center…</span>
-              </div>
-            }
-          >
+          <Suspense fallback={<CommandCenterSkeleton />}>
             <CommandCenter
               activeTab={settingsTab}
               onSelectTab={setSettingsTab}

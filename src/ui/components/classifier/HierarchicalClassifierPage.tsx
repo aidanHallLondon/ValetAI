@@ -12,10 +12,21 @@ import { EmptyState } from "../common/EmptyState";
 import { VoteControl } from "../common/VoteControl";
 import {
   DEFAULT_PREFERENCES,
+  findRuleForToken,
   getTokenWeight,
-  normalizeTokenKey,
+  moveRuleInGroup,
+  removeRule,
+  upsertRule,
+  type RuleKind,
   type TagPreferencesState,
 } from "../../utils/algorithm";
+import {
+  buildVirtualTreeBranches,
+  ENTITIES_BRANCH_ID,
+  getRuleKindForTreeNode,
+  isVirtualTreeNodeId,
+  SOURCES_BRANCH_ID,
+} from "../../utils/virtualTreeBranches";
 
 export interface HierarchicalClassifierPageProps {
   items: HydratedContentRecord[];
@@ -44,6 +55,20 @@ function collectSubtreeNodeIds(node: ClassifierNode): string[] {
     ids.push(...collectSubtreeNodeIds(child));
   }
   return ids;
+}
+
+function findNodeAncestry(
+  nodes: ClassifierNode[],
+  id: string,
+  chain: ClassifierNode[] = []
+): ClassifierNode[] | null {
+  for (const n of nodes) {
+    const next = [...chain, n];
+    if (n.id === id) return next;
+    const found = findNodeAncestry(n.children, id, next);
+    if (found) return found;
+  }
+  return null;
 }
 
 function findNodeById(nodes: ClassifierNode[], id: string): ClassifierNode | null {
@@ -78,8 +103,9 @@ export function HierarchicalClassifierPage({
     initialState?.tree?.[0]?.id || "__uncategorized__"
   );
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() =>
-    initialState ? new Set(initialState.tree.map((n) => n.id)) : new Set()
+    new Set([initialState?.tree?.[0]?.id || SOURCES_BRANCH_ID])
   );
+  const hasUserToggledExpandRef = useRef(false);
   const [includeDescendants, setIncludeDescendants] = useState<boolean>(true);
   const [treeFilter, setTreeFilter] = useState<string>("");
   const [showLogs, setShowLogs] = useState<boolean>(true);
@@ -140,13 +166,13 @@ export function HierarchicalClassifierPage({
     return () => clearInterval(timer);
   }, [runState?.status, fetchState, initialState]);
 
-  // Auto-expand top-level nodes and select first topic when tree first populates
+  // Auto-expand first top-level node and select first topic when tree first populates
   useEffect(() => {
     if (runState && runState.tree.length > 0) {
-      if (expandedIds.size === 0) {
-        setExpandedIds(new Set(runState.tree.map((n) => n.id)));
+      if (!hasUserToggledExpandRef.current) {
+        setExpandedIds(new Set([runState.tree[0].id]));
       }
-      if (!selectedNodeId || (selectedNodeId !== "__uncategorized__" && !findNodeById(runState.tree, selectedNodeId))) {
+      if (!selectedNodeId || (selectedNodeId !== "__uncategorized__" && !findNodeById(fullTree, selectedNodeId))) {
         setSelectedNodeId(runState.tree[0].id);
       }
     }
@@ -190,11 +216,15 @@ export function HierarchicalClassifierPage({
 
   const toggleExpand = (nodeId: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    hasUserToggledExpandRef.current = true;
     setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(nodeId)) next.delete(nodeId);
-      else next.add(nodeId);
-      return next;
+      if (prev.has(nodeId)) {
+        const next = new Set(prev);
+        next.delete(nodeId);
+        return next;
+      }
+      const chain = findNodeAncestry(fullTree, nodeId);
+      return new Set(chain ? chain.map((c) => c.id) : [nodeId]);
     });
   };
 
@@ -206,12 +236,20 @@ export function HierarchicalClassifierPage({
     return map;
   }, [items]);
 
+  const fullTree = useMemo(
+    () => [
+      ...(runState?.tree || []),
+      ...buildVirtualTreeBranches(items, runState?.tree || [], preferences),
+    ],
+    [runState?.tree, items, preferences]
+  );
+
   const selectedNode = useMemo(() => {
     if (!runState || selectedNodeId === "__uncategorized__") {
       return null;
     }
-    return findNodeById(runState.tree, selectedNodeId);
-  }, [runState, selectedNodeId]);
+    return findNodeById(fullTree, selectedNodeId);
+  }, [runState, fullTree, selectedNodeId]);
 
   const readArticleIds = useMemo(() => {
     const set = new Set<number>();
@@ -253,22 +291,38 @@ export function HierarchicalClassifierPage({
     [preferences, getNodeReadCount]
   );
 
-  const handleVoteTopic = (topicLabel: string, delta: 1 | -1) => {
+  const handleVoteTopic = (topicLabel: string, delta: 1 | -1, kind: RuleKind = "topic") => {
     if (!onUpdatePreferences) return;
-    const key = normalizeTokenKey(topicLabel);
-    const current = getTokenWeight(preferences, topicLabel);
-    const nextWeight = Math.max(-3, Math.min(3, current + delta));
-    const nextWeights = { ...(preferences.tokenWeights || {}) };
-    if (nextWeight === 0) {
-      delete nextWeights[key];
+    const existing = findRuleForToken(preferences, topicLabel, kind);
+    let nextPrefs = preferences;
+    if (delta > 0) {
+      if (existing?.action === "less" || existing?.action === "block") {
+        nextPrefs = removeRule(preferences, existing.key);
+      } else if (existing?.action === "more") {
+        nextPrefs = moveRuleInGroup(preferences, existing.key, "up");
+      } else {
+        nextPrefs = upsertRule(preferences, {
+          kind,
+          label: topicLabel,
+          action: "more",
+          insertAtTop: true,
+        });
+      }
     } else {
-      nextWeights[key] = nextWeight;
+      if (existing?.action === "more") {
+        nextPrefs = removeRule(preferences, existing.key);
+      } else if (existing?.action === "less") {
+        nextPrefs = moveRuleInGroup(preferences, existing.key, "up");
+      } else {
+        nextPrefs = upsertRule(preferences, {
+          kind,
+          label: topicLabel,
+          action: "less",
+          insertAtTop: true,
+        });
+      }
     }
-    onUpdatePreferences({
-      ...preferences,
-      tokenWeights: nextWeights,
-      tagTemperatures: nextWeights,
-    });
+    onUpdatePreferences(nextPrefs);
   };
 
   // Compute matching articles for the right pane sorted by similarity to selected node
@@ -294,6 +348,12 @@ export function HierarchicalClassifierPage({
     if (selectedNodeId === "__uncategorized__" || !selectedNode) {
       return runState.uncategorizedIds
         .map((id) => ({ id, ...resolveArticle(id), score: null, paths: [] }))
+        .filter((entry) => entry.hydrated || entry.meta);
+    }
+
+    if (isVirtualTreeNodeId(selectedNode.id)) {
+      return selectedNode.directArticleIds
+        .map((id) => ({ id, ...resolveArticle(id), score: 1, paths: [] as SoftPathAssignment[] }))
         .filter((entry) => entry.hydrated || entry.meta);
     }
 
@@ -346,6 +406,18 @@ export function HierarchicalClassifierPage({
     const hasChildren = node.children.length > 0;
     const isExpanded = expandedIds.has(node.id) || Boolean(filterLower);
     const isSelected = selectedNodeId === node.id;
+    const nodeRule =
+      node.id !== SOURCES_BRANCH_ID && node.id !== ENTITIES_BRANCH_ID
+        ? findRuleForToken(preferences, node.label, getRuleKindForTreeNode(node.id))
+        : undefined;
+    const ruleStateClass =
+      nodeRule?.action === "more"
+        ? "is-promoted"
+        : nodeRule?.action === "less"
+          ? "is-diminished"
+          : nodeRule?.action === "block"
+            ? "is-blocked"
+            : "";
     const topicWeight = getTokenWeight(preferences, node.label);
     const readCount = getNodeReadCount(node);
     const weightStr = topicWeight > 0 ? `+${topicWeight}` : `${topicWeight}`;
@@ -353,8 +425,8 @@ export function HierarchicalClassifierPage({
     return (
       <div key={node.id} className="hc-tree-branch">
         <div
-          className={`hc-tree-row ${isSelected ? "selected" : ""}`}
-          style={{ paddingLeft: `${(node.depth - 1) * 16 + 8}px` }}
+          className={`hc-tree-row ${isSelected ? "selected" : ""} ${ruleStateClass}`.trim()}
+          style={{ paddingLeft: `${Math.max(0, node.depth - 1) * 16 + 8}px` }}
           title={`Weight: ${weightStr} · ${readCount} read · ${node.subtreeUniqueArticleCount} articles`}
         >
           {hasChildren ? (
@@ -374,12 +446,34 @@ export function HierarchicalClassifierPage({
           <button
             type="button"
             className="hc-tree-select-btn"
-            onClick={() => setSelectedNodeId(node.id)}
+            onClick={() => {
+              setSelectedNodeId(node.id);
+              const chain = findNodeAncestry(fullTree, node.id);
+              if (chain && chain.length > 0) {
+                hasUserToggledExpandRef.current = true;
+                setExpandedIds(new Set(chain.map((c) => c.id)));
+              }
+            }}
           >
             <span className="hc-tree-label">
               {node.label}
             </span>
           </button>
+
+          {nodeRule && (
+            <span
+              className={`tree-rule-badge ${ruleStateClass}`}
+              title={
+                nodeRule.action === "more"
+                  ? "Promoted in My Algorithm"
+                  : nodeRule.action === "less"
+                    ? "Diminished in My Algorithm"
+                    : "Blocked in My Algorithm"
+              }
+            >
+              {nodeRule.action === "more" ? "↑" : nodeRule.action === "less" ? "↓" : "✕"}
+            </span>
+          )}
 
           {node.labelingSource === "pending" && (
             <span className="hc-tree-pending-tag" title="Awaiting LLM label">…</span>
@@ -658,7 +752,7 @@ export function HierarchicalClassifierPage({
               </div>
             )}
 
-            {runState?.tree && sortNodes(runState.tree).map((node) => renderTreeNode(node))}
+            {sortNodes(fullTree).map((node) => renderTreeNode(node))}
           </div>
         </aside>
 
@@ -692,7 +786,13 @@ export function HierarchicalClassifierPage({
                   <VoteControl
                     className="source-vote-group"
                     vote={topicWeight < 0 ? "down" : topicWeight > 0 ? "up" : null}
-                    onVote={(dir) => handleVoteTopic(selectedNode.label, dir === "hot" ? 1 : -1)}
+                    onVote={(dir) =>
+                      handleVoteTopic(
+                        selectedNode.label,
+                        dir === "hot" ? 1 : -1,
+                        getRuleKindForTreeNode(selectedNode.id)
+                      )
+                    }
                     downTitle={`Downvote topic "${selectedNode.label}"`}
                     upTitle={`Upvote topic "${selectedNode.label}"`}
                     downAriaLabel={`Downvote ${selectedNode.label}`}

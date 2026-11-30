@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { CONFIG } from "../../config";
 import {
   ModelSettingsSchema,
+  db,
   getSetting,
   setSetting,
   type LoadedModelMetadata,
@@ -17,6 +18,11 @@ import {
   resolveRuntimeModelForRole,
 } from "../../agent/model_resolver";
 import { computeArticleTasteScores } from "../../agent/taste_profile";
+import {
+  DEFAULT_PREFERENCES_V2,
+  isPreferencesV2,
+  migratePreferencesToV2,
+} from "../../utils/preferences";
 import { normalizePreferenceList } from "../../utils/modelPreferences";
 
 export { fetchServerModelMetadata };
@@ -128,42 +134,38 @@ aiRouter.post("/settings/ai", (req: Request, res: Response) => {
   }
 });
 
+function getKnownSourceNames(): string[] {
+  const rows = db.prepare(`SELECT name FROM sources`).all() as Array<{ name: string }>;
+  return rows.map((r) => r.name);
+}
+
 /**
  * GET /api/preferences
- * Returns user personal algorithm preferences: token weights, token sets, muted tokens, and votes.
+ * Returns user personal algorithm preferences in V2 format, migrating V1 once with backup.
  */
 aiRouter.get("/preferences", (_req: Request, res: Response) => {
   try {
-    const defaultPrefs = {
-      tokenWeights: {} as Record<string, number>,
-      tokenMuted: {} as Record<string, boolean>,
-      tokenSetWeights: {} as Record<string, number>,
-      articleVotes: {} as Record<number, "up" | "down">,
-      votedVectors: {} as Record<string, any>,
-      tagTemperatures: {} as Record<string, number>,
-      tagMuted: {} as Record<string, boolean>,
-      comboTemperatures: {} as Record<string, number>,
-      articleRatings: {} as Record<number, "hot" | "not">,
-      boostedTopics: [] as string[],
-      mutedTopics: [] as string[],
-    };
-    const raw = getSetting("feedPreferences", defaultPrefs);
-    const tokenWeights = raw.tokenWeights || raw.tagTemperatures || {};
-    const tokenMuted = raw.tokenMuted || raw.tagMuted || {};
-    const tokenSetWeights = raw.tokenSetWeights || raw.comboTemperatures || {};
-    const articleVotes = raw.articleVotes || {};
-    const votedVectors = raw.votedVectors || {};
+    const raw = getSetting<unknown>("feedPreferences", null);
+    if (raw === null) {
+      res.json({ preferences: DEFAULT_PREFERENCES_V2 });
+      return;
+    }
+    if (isPreferencesV2(raw)) {
+      const { preferences } = migratePreferencesToV2(raw);
+      res.json({ preferences });
+      return;
+    }
 
-    res.json({
-      preferences: {
-        ...raw,
-        tokenWeights,
-        tokenMuted,
-        tokenSetWeights,
-        articleVotes,
-        votedVectors,
-      },
-    });
+    const { preferences, migratedFromV1 } = migratePreferencesToV2(raw, getKnownSourceNames());
+    if (migratedFromV1) {
+      const existingBackup = getSetting<unknown>("feedPreferencesV1Backup", null);
+      if (!existingBackup) {
+        setSetting("feedPreferencesV1Backup", raw);
+      }
+    }
+    setSetting("feedPreferences", preferences);
+
+    res.json({ preferences });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });
@@ -177,31 +179,7 @@ aiRouter.get("/preferences", (_req: Request, res: Response) => {
 aiRouter.post("/preferences", (req: Request, res: Response) => {
   try {
     const body = req.body || {};
-    const resolvedTokenWeights =
-      body.tokenWeights !== undefined ? body.tokenWeights : (body.tagTemperatures ?? {});
-    const resolvedTokenMuted =
-      body.tokenMuted !== undefined ? body.tokenMuted : (body.tagMuted ?? {});
-    const resolvedTokenSetWeights =
-      body.tokenSetWeights !== undefined ? body.tokenSetWeights : (body.comboTemperatures ?? {});
-    const articleVotes = body.articleVotes ?? {};
-    const votedVectors = body.votedVectors ?? {};
-    const articleRatings = body.articleRatings ?? {};
-    const boostedTopics = body.boostedTopics ?? [];
-    const mutedTopics = body.mutedTopics ?? [];
-
-    const preferences = {
-      tokenWeights: resolvedTokenWeights,
-      tokenMuted: resolvedTokenMuted,
-      tokenSetWeights: resolvedTokenSetWeights,
-      articleVotes,
-      votedVectors,
-      tagTemperatures: resolvedTokenWeights,
-      tagMuted: resolvedTokenMuted,
-      comboTemperatures: resolvedTokenSetWeights,
-      articleRatings,
-      boostedTopics,
-      mutedTopics,
-    };
+    const { preferences } = migratePreferencesToV2(body, getKnownSourceNames());
     setSetting("feedPreferences", preferences);
 
     // Trigger background refresh of About Me learned summary when user votes change (rate-limited)
@@ -504,13 +482,49 @@ aiRouter.post("/settings/ai/test", async (req: Request, res: Response) => {
  */
 aiRouter.get("/settings/ai/metadata", async (req: Request, res: Response) => {
   try {
+    const settings = getSetting<ModelSettings>("modelSettings", {} as any);
     const url =
       typeof req.query.url === "string" && req.query.url
         ? req.query.url
-        : CONFIG.LM_STUDIO.DEFAULT_BASE_URL;
+        : settings.llmBaseUrl || CONFIG.LM_STUDIO.DEFAULT_BASE_URL;
+    const serverName =
+      typeof req.query.name === "string" && req.query.name
+        ? req.query.name
+        : "Primary Server";
+    const apiKey =
+      typeof req.query.apiKey === "string" && req.query.apiKey
+        ? req.query.apiKey
+        : settings.llmApiKey;
 
-    const result = await fetchServerModelMetadata(url);
-    res.json(result);
+    const primaryResult = await fetchServerModelMetadata(url, { apiKey, serverName });
+
+    if (req.query.includeExtra === "1" || req.query.includeExtra === "true") {
+      const extras = (settings.extraServers || []).filter(
+        (s) => s.enabled !== false && Boolean(s.baseUrl)
+      );
+      if (extras.length > 0) {
+        const extraResults = await Promise.all(
+          extras.map((srv) =>
+            fetchServerModelMetadata(srv.baseUrl, {
+              apiKey: srv.apiKey || apiKey,
+              serverName: srv.name || srv.baseUrl,
+            })
+          )
+        );
+        const allModels = [...primaryResult.models];
+        for (const r of extraResults) {
+          allModels.push(...r.models);
+        }
+        res.json({
+          online: primaryResult.online || extraResults.some((r) => r.online),
+          models: allModels,
+          error: primaryResult.error,
+        });
+        return;
+      }
+    }
+
+    res.json(primaryResult);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });

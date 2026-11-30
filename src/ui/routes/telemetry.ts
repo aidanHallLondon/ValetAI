@@ -128,6 +128,12 @@ telemetryRouter.get("/", async (_req: Request, res: Response) => {
 
     const metadataResult = await fetchServerModelMetadata(modelSettings.llmBaseUrl);
     const loadedModelIds = metadataResult.models.map((m) => m.id);
+    const stripServer = (id?: string) =>
+      id && id.includes("::") ? id.split("::").slice(1).join("::") : id || "";
+    const expectedLlmModel = stripServer(modelSettings.llmModel);
+    const expectedEmbeddingModel = stripServer(modelSettings.embeddingModel);
+    const readerPrefs = (modelSettings.agentModelPreferences?.reader || []).map(stripServer);
+    const llmCandidates = [expectedLlmModel, ...readerPrefs].filter(Boolean);
 
     const dbTelemetry = getDatabaseTelemetry();
 
@@ -138,10 +144,10 @@ telemetryRouter.get("/", async (_req: Request, res: Response) => {
         url: modelSettings.llmBaseUrl,
         settings: modelSettings,
         models: metadataResult.models,
-        expectedEmbeddingModel: modelSettings.embeddingModel,
-        expectedLlmModel: modelSettings.llmModel,
-        hasEmbeddingLoaded: loadedModelIds.includes(modelSettings.embeddingModel),
-        hasLlmLoaded: loadedModelIds.includes(modelSettings.llmModel),
+        expectedEmbeddingModel,
+        expectedLlmModel,
+        hasEmbeddingLoaded: loadedModelIds.includes(expectedEmbeddingModel),
+        hasLlmLoaded: llmCandidates.some((id) => loadedModelIds.includes(id)),
         error: metadataResult.error,
       },
       gatherer: {

@@ -1734,3 +1734,135 @@
   cursor: pointer;
   text-align: left;
 }
+
+/* --------------------------------------------------------------------------
+   App & Feed Skeleton Layouts
+   -------------------------------------------------------------------------- */
+@keyframes valet-skeleton-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.valet-skel-shimmer {
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--color-foreground-muted) 12%, transparent) 25%,
+    color-mix(in srgb, var(--color-foreground-muted) 22%, transparent) 50%,
+    color-mix(in srgb, var(--color-foreground-muted) 12%, transparent) 75%
+  );
+  background-size: 200% 100%;
+  animation: valet-skeleton-shimmer 1.3s infinite linear;
+}
+
+.valet-skel-line {
+  border-radius: 6px;
+}
+
+.valet-skel-pill {
+  border-radius: 999px;
+}
+
+.valet-skeleton-feed {
+  padding: var(--primitive-space-3) var(--primitive-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--primitive-space-4);
+}
+
+.valet-skeleton-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--primitive-space-3);
+}
+
+.valet-skeleton-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--primitive-space-4);
+}
+
+.valet-skeleton-card {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--primitive-radius-md);
+  padding: var(--primitive-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.valet-skeleton-card-top,
+.valet-skeleton-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.valet-skeleton-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.valet-skeleton-card-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.valet-skeleton-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 8px 12px;
+}
+
+.valet-skeleton-sidebar-row {
+  padding: 4px 0;
+}
+
+.valet-skeleton-command {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  gap: var(--primitive-space-4);
+  padding: var(--primitive-space-4);
+  min-height: 70vh;
+}
+
+.valet-skeleton-command-nav {
+  border-right: 1px solid var(--border-subtle);
+  padding-right: var(--primitive-space-3);
+}
+
+.valet-skeleton-command-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--primitive-space-4);
+}
+
+.valet-skeleton-panel {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--primitive-radius-md);
+  padding: var(--primitive-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .valet-skeleton-command {
+    grid-template-columns: 1fr;
+  }
+  .valet-skeleton-command-nav {
+    display: none;
+  }
+}

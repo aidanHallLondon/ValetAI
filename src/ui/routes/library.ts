@@ -502,3 +502,83 @@ libraryRouter.post("/process-all", async (req: Request, res: Response) => {
   }
 });
 
+/**
+ * GET /api/library/vectors-status
+ * Returns live sqlite-vec index progress for UI polling.
+ */
+libraryRouter.get("/vectors-status", (_req: Request, res: Response) => {
+  try {
+    let vectorsCount = 0;
+    try {
+      vectorsCount = Number(
+        (db.prepare("SELECT COUNT(*) as count FROM content_vectors").get() as { count: number }).count
+      );
+    } catch {
+      vectorsCount = 0;
+    }
+    const eligibleRow = db.prepare(`
+      SELECT COUNT(*) as count
+      FROM content
+      WHERE status != 'triage_discarded'
+        AND (source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system'))
+    `).get() as { count: number };
+    const pendingRow = db.prepare(`
+      SELECT COUNT(*) as count
+      FROM content
+      WHERE status IN ('pending', 'processing')
+        AND (source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system'))
+    `).get() as { count: number };
+
+    res.json({
+      vectorsCount,
+      totalEligible: Number(eligibleRow?.count ?? 0),
+      pendingCount: Number(pendingRow?.count ?? 0),
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * POST /api/library/rebuild-vectors
+ * Wipes the sqlite-vec index and re-queues library items so all vectors are rebuilt in the new embedding space.
+ */
+libraryRouter.post("/rebuild-vectors", (_req: Request, res: Response) => {
+  try {
+    let wipedVectors = 0;
+    try {
+      const before = db.prepare("SELECT COUNT(*) as count FROM content_vectors").get() as { count: number };
+      wipedVectors = Number(before?.count ?? 0);
+      db.prepare("DELETE FROM content_vectors").run();
+    } catch {
+      wipedVectors = 0;
+    }
+
+    const result = db.prepare(`
+      UPDATE content
+      SET status = 'pending',
+          reader_status = 'pending',
+          updated_at = datetime('now')
+      WHERE status != 'triage_discarded'
+        AND (source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system'))
+    `).run();
+
+    setTimeout(async () => {
+      try {
+        const { pollPendingContentOnce } = require("../../agent");
+        await pollPendingContentOnce();
+      } catch {}
+    }, 100);
+
+    res.json({
+      success: true,
+      wipedVectors,
+      queuedCount: result.changes,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
+});
+

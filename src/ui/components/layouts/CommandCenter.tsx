@@ -28,8 +28,8 @@ const DatabaseSection = React.lazy(() =>
 const AiSection = React.lazy(() =>
   import("../AiSection").then((m) => ({ default: m.AiSection }))
 );
-const AlgorithmSection = React.lazy(() =>
-  import("../AlgorithmSection").then((m) => ({ default: m.AlgorithmSection }))
+const MyRulesSection = React.lazy(() =>
+  import("../MyRulesSection").then((m) => ({ default: m.MyRulesSection }))
 );
 const HierarchicalClassifierPage = React.lazy(() =>
   import("../classifier/HierarchicalClassifierPage").then((m) => ({
@@ -89,7 +89,7 @@ export function CommandCenter({
   onSelectItem,
   activeTab: propActiveTab,
   onSelectTab: propOnSelectTab,
-  initialTab = "status",
+  initialTab = "algorithm",
   initialTagFilter = null,
   isDrawerOpen: controlledDrawerOpen,
   onDrawerOpenChange,
@@ -343,13 +343,14 @@ export function CommandCenter({
               onSelectItem={onSelectItem || (() => {})}
             />
           )}
-          {(activeTab === "algorithm" || activeTab === "tags") && (
-            <AlgorithmSection
+          {(activeTab === "algorithm" || activeTab === "tags" || activeTab === "about-me") && (
+            <MyRulesSection
               items={items}
               sources={sources}
               preferences={preferences}
               onUpdatePreferences={onUpdatePreferences}
               onNavigateToFeedWithTag={onNavigateToFeedWithTag}
+              onOpenSourcesTab={() => selectTab("gatherer")}
               initialFilterTag={selectedTagFilter}
             />
           )}
@@ -375,22 +376,20 @@ export function CommandCenter({
               viewMode="queue"
             />
           )}
-          {(activeTab === "about-me" || activeTab.startsWith("ai-")) && (
+          {activeTab.startsWith("ai-") && (
             <AiSection
               telemetry={telemetry}
               onRefreshTelemetry={onRefreshTelemetry}
               onNavigateToLibrary={handleNavigateToLibraryWithAction}
               onNavigateToSettingsTab={selectTab}
               subTab={
-                activeTab === "about-me"
-                  ? "about-me"
-                  : activeTab === "ai-prompts"
+                activeTab === "ai-prompts"
                   ? "agent-analyst"
                   : (activeTab.replace("ai-", "") as any)
               }
               onChangeSubTab={(tab) => {
                 if (tab === "about-me") {
-                  selectTab("about-me");
+                  selectTab("algorithm");
                 } else if (tab === "prompts") {
                   selectTab("ai-agent-analyst");
                 } else {

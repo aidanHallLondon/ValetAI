@@ -114,9 +114,8 @@ export function FeedCard({
       }
       : undefined;
 
-  // Compute effective relevance score & adjustments from personal vector algorithm
+  // Compute effective relevance score & plain-language reasons
   const score = scoreData || calculateArticleEffectiveScore(item, preferences);
-  const { totalAdjustment } = score;
 
   // Determine current active vote state
   const activeVote =
@@ -161,6 +160,7 @@ export function FeedCard({
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [activeAxis, setActiveAxis] = useState<CardGestureAxis | null>(null);
   const [localTumbling, setLocalTumbling] = useState<CardDismissDirection | null>(null);
+  const [showWhyPopover, setShowWhyPopover] = useState(false);
 
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const articleRef = useRef<HTMLElement | null>(null);
@@ -463,8 +463,9 @@ export function FeedCard({
     isSwipingDown || effectiveTumble === "down" || effectiveTumble === "read";
   const isVerticalOpenSlot = isSwipingUp;
 
-  const isWarmArticle = totalAdjustment > 0;
-  const isCoolArticle = totalAdjustment < 0;
+  const totalAdjustment = score.sourceMultiplier * score.ruleMultiplier - 1;
+  const isWarmArticle = totalAdjustment > 0.05;
+  const isCoolArticle = totalAdjustment < -0.05;
   const isHorizontalHintsVisible = showHorizontalHints || activeAxis === "horizontal";
   const isVerticalHintsVisible = showVerticalHints || activeAxis === "vertical";
 
@@ -966,11 +967,11 @@ export function FeedCard({
                     }
                     onRate?.(item, dir);
                   }}
-                  downTitle="Downvote this combination of tags"
-                  upTitle="Upvote this combination of tags"
-                  downAriaLabel="Downvote tag combination"
-                  upAriaLabel="Upvote tag combination"
-                  ariaLabel="Tag combination rating"
+                  downTitle="Show less like this"
+                  upTitle="Show more like this"
+                  downAriaLabel="Vote down on article"
+                  upAriaLabel="Vote up on article"
+                  ariaLabel="Article rating"
                   centerSlot={
                     <button
                       type="button"
@@ -1005,6 +1006,61 @@ export function FeedCard({
                   >
                     {isFollowed ? "★" : "☆"}
                   </button>
+                )}
+
+                {score.reasons.length > 0 && (
+                  <div className="why-this-wrapper">
+                    <button
+                      type="button"
+                      className={`why-this-btn ${showWhyPopover ? "is-open" : ""}`}
+                      aria-expanded={showWhyPopover}
+                      aria-label="Why am I seeing this?"
+                      title="Why am I seeing this?"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowWhyPopover((prev) => !prev);
+                      }}
+                    >
+                      ?
+                    </button>
+                    {showWhyPopover && (
+                      <div
+                        className="why-this-popover"
+                        role="dialog"
+                        aria-label="Why you see this article"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="why-this-popover-header">
+                          <span>Why you see this</span>
+                          <button
+                            type="button"
+                            className="why-this-close"
+                            aria-label="Close explanation"
+                            onClick={() => setShowWhyPopover(false)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <ul className="why-this-reasons">
+                          {score.reasons.map((reason, idx) => (
+                            <li key={idx}>{reason}</li>
+                          ))}
+                        </ul>
+                        {onOpenSettingsTab && (
+                          <button
+                            type="button"
+                            className="why-this-manage-link"
+                            onClick={() => {
+                              setShowWhyPopover(false);
+                              onOpenSettingsTab("algorithm");
+                            }}
+                          >
+                            Manage My Rules →
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
             )}

@@ -1,6 +1,6 @@
 import React from "react";
 import type { TagPreferencesState } from "../../utils/algorithm";
-import { getTokenWeight, formatTemperature, normalizeTagKey } from "../../utils/algorithm";
+import { findRuleForToken, normalizeTagKey } from "../../utils/algorithm";
 import type { FeedViewFilterMode } from "../../utils/uiStorage";
 import { SegmentedRadioGroup } from "../common/SegmentedRadioGroup";
 import { PageCheckIcon, RawSparkleIcon, StarIcon } from "../common/VoteIcons";
@@ -31,6 +31,7 @@ export interface FeedFilterBarProps {
   onSearchChange?: (query: string) => void;
   className?: string;
   isCategoriesMode?: boolean;
+  hideViewFilterPill?: boolean;
 }
 
 /**
@@ -54,6 +55,7 @@ export function FeedFilterBar({
   onSearchChange,
   className = "",
   isCategoriesMode = false,
+  hideViewFilterPill = false,
 }: FeedFilterBarProps) {
   const favouritesDisabled = followedCount === 0 && feedViewFilter !== "favourites";
   const readDisabled = readCount === 0 && feedViewFilter !== "read";
@@ -79,53 +81,73 @@ export function FeedFilterBar({
       aria-label="Filter tags"
     >
       {/* Mutually Exclusive View Radio Group: All | Favourites | Read | Raw */}
-      <SegmentedRadioGroup<FeedViewFilterMode>
-        legend="Feed view filter"
-        value={feedViewFilter}
-        onChange={onChangeFeedViewFilter}
-        options={[
-          {
-            value: "all",
-            label: "All",
-            showLabel: true,
-            title: "All — Unread articles summarized and ranked by your personal algorithm.",
-          },
-          {
-            value: "favourites",
-            label: "Favourites",
-            showLabel: false,
-            icon: <StarIcon />,
-            title: favouritesTitle,
-            ariaLabel: favouritesTitle,
-            disabled: favouritesDisabled,
-          },
-          {
-            value: "read",
-            label: "Read",
-            showLabel: false,
-            icon: <PageCheckIcon />,
-            title: readTitle,
-            ariaLabel: readTitle,
-            disabled: readDisabled,
-          },
-          {
-            value: "raw",
-            label: "Raw",
-            showLabel: false,
-            icon: <RawSparkleIcon />,
-            title: rawTitle,
-            ariaLabel: rawTitle,
-            disabled: rawDisabled,
-          },
-        ]}
-      />
+      {!hideViewFilterPill && (
+        <SegmentedRadioGroup<FeedViewFilterMode>
+          legend="Feed view filter"
+          value={feedViewFilter}
+          onChange={onChangeFeedViewFilter}
+          options={[
+            {
+              value: "all",
+              label: "All",
+              showLabel: true,
+              title: "All — Unread articles summarized and ranked by your personal algorithm.",
+            },
+            {
+              value: "favourites",
+              label: "Favourites",
+              showLabel: false,
+              icon: <StarIcon />,
+              title: favouritesTitle,
+              ariaLabel: favouritesTitle,
+              disabled: favouritesDisabled,
+            },
+            {
+              value: "read",
+              label: "Read",
+              showLabel: false,
+              icon: <PageCheckIcon />,
+              title: readTitle,
+              ariaLabel: readTitle,
+              disabled: readDisabled,
+            },
+            {
+              value: "raw",
+              label: "Raw",
+              showLabel: false,
+              icon: <RawSparkleIcon />,
+              title: rawTitle,
+              ariaLabel: rawTitle,
+              disabled: rawDisabled,
+            },
+          ]}
+        />
+      )}
 
       {/* Dynamic Active Filter Pills (hidden on Categories page) */}
       {!isCategoriesMode &&
         dynamicTags.map((tag) => {
           const isTokenSet = tag.type === "tokenset";
           const tagKey = normalizeTagKey(tag.value);
-          const tagTemp = getTokenWeight(preferences, tagKey);
+          const preferredKind =
+            tag.type === "source" ? "source" : tag.type === "entity" ? "entity" : "topic";
+          const activeRule = findRuleForToken(preferences, tagKey, preferredKind);
+          const tagTemp =
+            activeRule?.action === "more"
+              ? 1
+              : activeRule?.action === "less"
+                ? -1
+                : activeRule?.action === "block"
+                  ? -3
+                  : 0;
+          const weightLabel =
+            activeRule?.action === "more"
+              ? "More"
+              : activeRule?.action === "less"
+                ? "Less"
+                : activeRule?.action === "block"
+                  ? "Blocked"
+                  : "Normal";
           const prefix =
             tag.type === "source"
               ? "Source:"
@@ -141,7 +163,7 @@ export function FeedFilterBar({
               prefix={prefix}
               label={tag.label}
               weight={tagTemp}
-              weightDisplay={formatTemperature(tagTemp)}
+              weightDisplay={weightLabel}
               showWeightIcon
               isTokenSet={isTokenSet}
               onDownvote={() => {

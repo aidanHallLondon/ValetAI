@@ -322,18 +322,65 @@ describe("System Sources & Feedback Parser", () => {
       },
     ];
 
-    // Without explicit feedback weight, Valet Feedback rises to index 0 (highest weight)
+    // Without explicit feedback rule, Valet Feedback rises to index 0 (highest weight)
     const defaultInit = computeInitialOrderAndWeights(sampleSources, {
       ...DEFAULT_PREFERENCES,
-      tokenWeights: { "ars technica": 5, "quanta magazine": 3 },
+      rules: {
+        "source:ars technica": {
+          key: "source:ars technica",
+          kind: "source",
+          label: "Ars Technica",
+          action: "more",
+          rank: 0,
+          createdAt: "2026-11-30T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+        },
+        "source:quanta magazine": {
+          key: "source:quanta magazine",
+          kind: "source",
+          label: "Quanta Magazine",
+          action: "more",
+          rank: 1,
+          createdAt: "2026-11-30T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+        },
+      },
     });
     expect(defaultInit.order[0]).toBe(20);
     expect(defaultInit.weights[20]).toBeGreaterThan(defaultInit.weights[10]);
 
-    // When the user explicitly weights another source higher, respect the user's explicit weight
+    // When the user explicitly ranks another source higher, respect the user's explicit order
     const customInit = computeInitialOrderAndWeights(sampleSources, {
       ...DEFAULT_PREFERENCES,
-      tokenWeights: { "ars technica": 10, "valet feedback": 1, "quanta magazine": 3 },
+      rules: {
+        "source:ars technica": {
+          key: "source:ars technica",
+          kind: "source",
+          label: "Ars Technica",
+          action: "more",
+          rank: 0,
+          createdAt: "2026-11-30T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+        },
+        "source:quanta magazine": {
+          key: "source:quanta magazine",
+          kind: "source",
+          label: "Quanta Magazine",
+          action: "more",
+          rank: 1,
+          createdAt: "2026-11-30T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+        },
+        "source:valet feedback": {
+          key: "source:valet feedback",
+          kind: "source",
+          label: "Valet Feedback",
+          action: "more",
+          rank: 2,
+          createdAt: "2026-11-30T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+        },
+      },
     });
     expect(customInit.order[0]).toBe(10);
   });

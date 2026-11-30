@@ -3,11 +3,15 @@ import type { SourceRecord, HydratedContentRecord } from "../../db/schema";
 import { CONFIG } from "../../config";
 import { formatHumanAge } from "../utils/time";
 import {
-  TagPreferencesState,
   DEFAULT_PREFERENCES,
-  getTokenWeight,
-  normalizeTagKey,
-  VotedVector,
+  ensurePreferencesV2,
+  findRuleForToken,
+  getRelativeRuleWeight,
+  getRulesByAction,
+  makeRuleKey,
+  reorderRulesInGroup,
+  upsertRule,
+  type TagPreferencesState,
 } from "../utils/algorithm";
 import { SourceItemRow } from "./sources/SourceItemRow";
 import { AddSourceModal } from "./sources/AddSourceModal";
@@ -100,17 +104,22 @@ export function computeInitialOrderAndWeights(
 
   const isFeedbackSys = (s: SourceRecord) => s.url === "valet://system/feedback";
 
+  const prefs = ensurePreferencesV2(
+    preferences,
+    sourcesList.map((s) => s.name)
+  );
   const existingWList = sourcesList.map((s) => {
-    const sKey = normalizeTagKey(s.name);
-    const w = preferences?.tokenWeights?.[sKey] ?? preferences?.tagTemperatures?.[sKey];
+    const rule = findRuleForToken(prefs, s.name, "source");
+    const w = rule ? getRelativeRuleWeight(prefs, s.name, "source") : null;
     return {
       id: s.id,
       isFeedback: isFeedbackSys(s),
-      weight: typeof w === "number" ? w : null,
+      weight: typeof w === "number" && w !== 0 ? w : null,
+      rank: rule ? rule.rank : null,
     };
   });
 
-  const hasAnyPreference = existingWList.some((item) => item.weight !== null && item.weight !== 0);
+  const hasAnyPreference = existingWList.some((item) => item.weight !== null);
   const explicitWeights = existingWList
     .map((item) => item.weight)
     .filter((w): w is number => typeof w === "number");
@@ -119,22 +128,18 @@ export function computeInitialOrderAndWeights(
   let sortedSources: SourceRecord[];
   if (hasAnyPreference) {
     sortedSources = [...sourcesList].sort((a, b) => {
-      const sKeyA = normalizeTagKey(a.name);
-      const sKeyB = normalizeTagKey(b.name);
-      const rawA = preferences?.tokenWeights?.[sKeyA] ?? preferences?.tagTemperatures?.[sKeyA];
-      const rawB = preferences?.tokenWeights?.[sKeyB] ?? preferences?.tagTemperatures?.[sKeyB];
-      const wA =
-        typeof rawA === "number"
-          ? rawA
-          : isFeedbackSys(a)
-            ? maxExplicitWeight + 1
-            : 0;
-      const wB =
-        typeof rawB === "number"
-          ? rawB
-          : isFeedbackSys(b)
-            ? maxExplicitWeight + 1
-            : 0;
+      const ruleA = findRuleForToken(prefs, a.name, "source");
+      const ruleB = findRuleForToken(prefs, b.name, "source");
+      const wA = ruleA
+        ? getRelativeRuleWeight(prefs, a.name, "source")
+        : isFeedbackSys(a)
+          ? maxExplicitWeight + 1
+          : 0;
+      const wB = ruleB
+        ? getRelativeRuleWeight(prefs, b.name, "source")
+        : isFeedbackSys(b)
+          ? maxExplicitWeight + 1
+          : 0;
       if (wB !== wA) return wB - wA;
       return a.id - b.id;
     });
@@ -154,10 +159,9 @@ export function computeInitialOrderAndWeights(
   if (hasAnyPreference) {
     order.forEach((id, idx) => {
       const s = sourcesList.find((src) => src.id === id);
-      const sKey = s ? normalizeTagKey(s.name) : "";
-      const w = preferences?.tokenWeights?.[sKey] ?? preferences?.tagTemperatures?.[sKey];
-      if (typeof w === "number") {
-        weights[id] = w;
+      const rule = s ? findRuleForToken(prefs, s.name, "source") : undefined;
+      if (rule) {
+        weights[id] = N - idx;
       } else if (s && isFeedbackSys(s)) {
         weights[id] = maxExplicitWeight + 1;
       } else {
@@ -175,7 +179,7 @@ export function computeInitialOrderAndWeights(
 }
 
 /**
- * Syncs the unique weights to algorithm preferences for article scoring.
+ * Syncs the source order to V2 source rules for article scoring.
  */
 function syncWeightsToPreferences(
   weights: Record<number, number>,
@@ -184,30 +188,33 @@ function syncWeightsToPreferences(
   onUpdate?: (newPrefs: TagPreferencesState) => void
 ) {
   if (!onUpdate) return;
-  const nextTokenWeights = { ...(prevPrefs?.tokenWeights || prevPrefs?.tagTemperatures || {}) };
-  const nextVectors = { ...(prevPrefs?.votedVectors || {}) };
+  let nextPrefs = ensurePreferencesV2(prevPrefs || DEFAULT_PREFERENCES);
+  const sortedByWeight = [...sourcesList].sort(
+    (a, b) => (weights[b.id] ?? 0) - (weights[a.id] ?? 0)
+  );
 
-  Object.entries(weights).forEach(([idStr, w]) => {
-    const sId = Number(idStr);
-    const src = sourcesList.find((s) => s.id === sId);
-    if (!src) return;
-    const sKey = normalizeTagKey(src.name);
-    nextTokenWeights[sKey] = w;
-    nextVectors[sKey] = {
-      id: sKey,
-      tags: [sKey],
-      weight: w,
+  const orderedSourceKeys: string[] = [];
+  for (const src of sortedByWeight) {
+    const existing = findRuleForToken(nextPrefs, src.name, "source");
+    if (existing?.action === "block" || existing?.action === "less") {
+      continue;
+    }
+    nextPrefs = upsertRule(nextPrefs, {
+      kind: "source",
       label: src.name,
-      updatedAt: Date.now(),
-    };
-  });
+      action: "more",
+    });
+    orderedSourceKeys.push(makeRuleKey("source", src.name));
+  }
 
-  const nextPrefs: TagPreferencesState = {
-    ...(prevPrefs || DEFAULT_PREFERENCES),
-    tokenWeights: nextTokenWeights,
-    tagTemperatures: nextTokenWeights,
-    votedVectors: nextVectors,
-  };
+  const existingMoreNonSource = getRulesByAction(nextPrefs, "more")
+    .filter((r) => r.kind !== "source")
+    .map((r) => r.key);
+
+  nextPrefs = reorderRulesInGroup(nextPrefs, "more", [
+    ...orderedSourceKeys,
+    ...existingMoreNonSource,
+  ]);
   onUpdate(nextPrefs);
 }
 
@@ -439,6 +446,8 @@ export function GathererSection({
 
     if (!orderChanged) return;
 
+    toast.info("Source priority updated — this stays in sync with My Rules.");
+
     // 1. FIRST: Record bounding box top positions
     const firstTops = new Map<number, number>();
     orderedSourceIds.forEach((id) => {
@@ -597,7 +606,7 @@ export function GathererSection({
 
     try {
       (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    } catch {}
+    } catch { }
   };
 
   const handleDragMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -621,7 +630,7 @@ export function GathererSection({
     if (!activeDragRef.current) return;
     try {
       (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
-    } catch {}
+    } catch { }
 
     const { startIndex, currentIndex } = activeDragRef.current;
     activeDragRef.current = null;
@@ -1043,89 +1052,89 @@ export function GathererSection({
       </div>
 
       <div className="sources-list">
-          {sources.length === 0 ? (
-            <EmptyState
-              className="sources-empty-state"
-              title="No sources added yet."
-              action={
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={() => setIsAddModalOpen(true)}
-                >
-                  Add your first source
-                </button>
-              }
-            />
-          ) : (
-            orderedSourceIds.map((sourceId, index) => {
-              const src = sources.find((s) => s.id === sourceId);
-              if (!src) return null;
+        {sources.length === 0 ? (
+          <EmptyState
+            className="sources-empty-state"
+            title="No sources added yet."
+            action={
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => setIsAddModalOpen(true)}
+              >
+                Add your first source
+              </button>
+            }
+          />
+        ) : (
+          orderedSourceIds.map((sourceId, index) => {
+            const src = sources.find((s) => s.id === sourceId);
+            if (!src) return null;
 
-              const weight = sourceWeights[src.id] ?? (orderedSourceIds.length - index);
-              const isDragging = activeDrag?.draggedId === src.id;
+            const weight = sourceWeights[src.id] ?? (orderedSourceIds.length - index);
+            const isDragging = activeDrag?.draggedId === src.id;
 
-              // Compute real-time motion and space-making transforms
-              let transformStyle: string | undefined;
-              let transitionStyle: string | undefined;
-              let zIndexStyle: number | undefined;
+            // Compute real-time motion and space-making transforms
+            let transformStyle: string | undefined;
+            let transitionStyle: string | undefined;
+            let zIndexStyle: number | undefined;
 
-              if (activeDrag) {
-                if (isDragging) {
-                  transformStyle = `translateY(${activeDrag.offsetY}px) scale(1.02)`;
-                  transitionStyle = "none";
-                  zIndexStyle = 50;
-                } else {
-                  let shiftY = 0;
-                  if (activeDrag.startIndex < activeDrag.currentIndex) {
-                    if (index > activeDrag.startIndex && index <= activeDrag.currentIndex) {
-                      shiftY = -activeDrag.initialRowHeight;
-                    }
-                  } else if (activeDrag.startIndex > activeDrag.currentIndex) {
-                    if (index >= activeDrag.currentIndex && index < activeDrag.startIndex) {
-                      shiftY = activeDrag.initialRowHeight;
-                    }
+            if (activeDrag) {
+              if (isDragging) {
+                transformStyle = `translateY(${activeDrag.offsetY}px) scale(1.02)`;
+                transitionStyle = "none";
+                zIndexStyle = 50;
+              } else {
+                let shiftY = 0;
+                if (activeDrag.startIndex < activeDrag.currentIndex) {
+                  if (index > activeDrag.startIndex && index <= activeDrag.currentIndex) {
+                    shiftY = -activeDrag.initialRowHeight;
                   }
-                  transformStyle = `translateY(${shiftY}px)`;
-                  transitionStyle = "transform 0.25s cubic-bezier(0.2, 0, 0, 1)";
+                } else if (activeDrag.startIndex > activeDrag.currentIndex) {
+                  if (index >= activeDrag.currentIndex && index < activeDrag.startIndex) {
+                    shiftY = activeDrag.initialRowHeight;
+                  }
                 }
+                transformStyle = `translateY(${shiftY}px)`;
+                transitionStyle = "transform 0.25s cubic-bezier(0.2, 0, 0, 1)";
               }
+            }
 
-              return (
-                <SourceItemRow
-                  key={src.id}
-                  source={src}
-                  items={items}
-                  weight={weight}
-                  isDragging={isDragging}
-                  isPulse={pendingScrollId === src.id}
-                  transformStyle={transformStyle}
-                  transitionStyle={transitionStyle}
-                  zIndexStyle={zIndexStyle}
-                  rowRef={(el) => {
-                    if (el) sourceRowRefs.current.set(src.id, el);
-                    else sourceRowRefs.current.delete(src.id);
-                  }}
-                  onDragStart={handleDragStart}
-                  onDragMove={handleDragMove}
-                  onDragEnd={handleDragEnd}
-                  onVoteUp={handleVoteUp}
-                  onVoteDown={handleVoteDown}
-                  onRefresh={handleRefreshSingleSource}
-                  isRefreshing={refreshingId === src.id}
-                  onRetag={handleRetagSource}
-                  isRetagging={retaggingIds.has(src.id)}
-                  onAddTag={handleAddSourceTag}
-                  onRemoveTag={handleRemoveSourceTag}
-                  onToggle={handleToggle}
-                  onDelete={handleDelete}
-                  onNavigateToFeedWithTag={onNavigateToFeedWithTag}
-                  onNavigateToDb={onNavigateToDb}
-                />
-              );
-            })
-          )}
-        </div>
+            return (
+              <SourceItemRow
+                key={src.id}
+                source={src}
+                items={items}
+                weight={weight}
+                isDragging={isDragging}
+                isPulse={pendingScrollId === src.id}
+                transformStyle={transformStyle}
+                transitionStyle={transitionStyle}
+                zIndexStyle={zIndexStyle}
+                rowRef={(el) => {
+                  if (el) sourceRowRefs.current.set(src.id, el);
+                  else sourceRowRefs.current.delete(src.id);
+                }}
+                onDragStart={handleDragStart}
+                onDragMove={handleDragMove}
+                onDragEnd={handleDragEnd}
+                onVoteUp={handleVoteUp}
+                onVoteDown={handleVoteDown}
+                onRefresh={handleRefreshSingleSource}
+                isRefreshing={refreshingId === src.id}
+                onRetag={handleRetagSource}
+                isRetagging={retaggingIds.has(src.id)}
+                onAddTag={handleAddSourceTag}
+                onRemoveTag={handleRemoveSourceTag}
+                onToggle={handleToggle}
+                onDelete={handleDelete}
+                onNavigateToFeedWithTag={onNavigateToFeedWithTag}
+                onNavigateToDb={onNavigateToDb}
+              />
+            );
+          })
+        )}
+      </div>
 
       {/* Suggested Sources Section */}
       <SuggestedSourcesList

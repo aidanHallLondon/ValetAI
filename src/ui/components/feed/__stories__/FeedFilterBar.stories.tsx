@@ -34,7 +34,17 @@ export const DefaultToolbar: Story = {
 
     const preferences: TagPreferencesState = {
       ...DEFAULT_ALGORITHM_PREFERENCES,
-      tokenWeights: { Anthropic: 3 },
+      rules: {
+        "entity:anthropic": {
+          key: "entity:anthropic",
+          kind: "entity",
+          label: "Anthropic",
+          action: "more",
+          rank: 0,
+          createdAt: "2026-11-30T10:00:00.000Z",
+          updatedAt: "2026-11-30T10:00:00.000Z",
+        },
+      },
     };
 
     const hasFilters =

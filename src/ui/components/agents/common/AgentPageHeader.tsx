@@ -67,7 +67,7 @@ export function AgentPageHeader({
         {avatarNode ? (
           avatarNode
         ) : bot ? (
-          <BotAvatar bot={bot} size="lg" showHalo />
+          <BotAvatar bot={bot} size="xl" showHalo />
         ) : null}
 
         <div>
