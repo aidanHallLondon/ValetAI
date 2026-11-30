@@ -3,7 +3,7 @@
  * Manages transient user alerts with accessible ARIA live announcements.
  */
 
-import React, { createContext, useContext, useState, useCallback, useRef } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
@@ -43,6 +43,16 @@ interface ToastProviderProps {
 export function ToastProvider({ children }: ToastProviderProps) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    const timers = timersRef.current;
+    return () => {
+      for (const timer of timers.values()) {
+        clearTimeout(timer);
+      }
+      timers.clear();
+    };
+  }, []);
 
   const dismiss = useCallback((id: string) => {
     const timer = timersRef.current.get(id);

@@ -6,8 +6,10 @@ import {
   getSetting,
   hydrateContentRecord,
   searchContentFts,
+  ContentStatusSchema,
   type HydratedContentRecord,
 } from "../../db";
+import { syncFeedbackSystemSource } from "../../utils/systemSources";
 
 export const contentRouter = Router();
 
@@ -41,6 +43,13 @@ contentRouter.get("/search", (req: Request, res: Response) => {
  */
 contentRouter.get("/", (req: Request, res: Response) => {
   try {
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        syncFeedbackSystemSource();
+      } catch {
+        // Non-fatal if feedback system source sync fails
+      }
+    }
     const statusFilter =
       typeof req.query.status === "string" ? req.query.status : null;
     const view = typeof req.query.view === "string" ? req.query.view : null;
@@ -64,14 +73,15 @@ contentRouter.get("/", (req: Request, res: Response) => {
         db.prepare(`
           UPDATE content
           SET status = CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END,
+              scout_status = CASE WHEN scout_status = 'processing' THEN (CASE WHEN analysis_json IS NOT NULL THEN 'passed' ELSE 'pending' END) ELSE scout_status END,
               reader_status = CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END,
               organiser_status = CASE WHEN organiser_status = 'processing' THEN (CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END) ELSE organiser_status END,
               curator_status = CASE WHEN curator_status = 'processing' THEN (CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END) ELSE curator_status END,
               updated_at = datetime('now')
-          WHERE (status = 'processing' OR reader_status = 'processing' OR organiser_status = 'processing' OR curator_status = 'processing')
+          WHERE (status = 'processing' OR scout_status = 'processing' OR reader_status = 'processing' OR organiser_status = 'processing' OR curator_status = 'processing')
             AND updated_at < datetime('now', '-3 minutes')
         `).run();
-      } catch {}
+      } catch { }
 
       const rawRows = db
         .prepare(
@@ -125,6 +135,7 @@ contentRouter.get("/", (req: Request, res: Response) => {
            FROM stories s
            JOIN content c ON c.id = s.representative_content_id
            LEFT JOIN sources src ON src.id = c.source_id
+           WHERE (src.type IS NULL OR src.type != 'system' OR src.enabled = 1)
            ORDER BY s.is_followed DESC, s.last_updated_at DESC
            LIMIT @limit`
         )
@@ -180,7 +191,7 @@ contentRouter.get("/", (req: Request, res: Response) => {
                 const parsed = JSON.parse(ch.analysis_json);
                 childTitle = parsed.title || "";
                 childSummary = parsed.summary || "";
-              } catch {}
+              } catch { }
             }
             if (!childTitle) {
               childTitle = ch.raw_text.slice(0, 80).split("\n")[0] || "Update";
@@ -218,7 +229,9 @@ contentRouter.get("/", (req: Request, res: Response) => {
                   s.type AS source_type
            FROM content c
            LEFT JOIN sources s ON s.id = c.source_id
-           WHERE c.story_id IS NULL AND (c.status = 'completed' OR c.analysis_json IS NOT NULL)
+           WHERE c.story_id IS NULL
+             AND (c.status = 'completed' OR c.analysis_json IS NOT NULL)
+             AND (s.type IS NULL OR s.type != 'system' OR s.enabled = 1)
            ORDER BY c.published_at DESC, c.id DESC
            LIMIT @limit`
         )
@@ -240,7 +253,13 @@ contentRouter.get("/", (req: Request, res: Response) => {
         )
         .all() as Record<string, unknown>[];
       const pendingItems = rawPendingRows.map(hydrateContentRecord);
-      items = [...items, ...pendingItems];
+      const seenItemIds = new Set(items.map((item) => item.id));
+      for (const pendingItem of pendingItems) {
+        if (!seenItemIds.has(pendingItem.id)) {
+          seenItemIds.add(pendingItem.id);
+          items.push(pendingItem);
+        }
+      }
     }
 
     const countsRaw = db
@@ -256,6 +275,7 @@ contentRouter.get("/", (req: Request, res: Response) => {
       processing: 0,
       completed: 0,
       failed: 0,
+      triage_discarded: 0,
     };
 
     for (const row of countsRaw) {
@@ -283,7 +303,27 @@ contentRouter.put("/:id", (req: Request, res: Response) => {
       return;
     }
 
-    const { raw_text, status, analysis_json } = req.body || {};
+    const { raw_text, status, reader_status, analysis_json } = req.body || {};
+
+    let validatedStatus: string | null = null;
+    if (status !== undefined) {
+      const parsedStatus = ContentStatusSchema.safeParse(status);
+      if (!parsedStatus.success) {
+        res.status(400).json({ error: "Invalid content status" });
+        return;
+      }
+      validatedStatus = parsedStatus.data;
+    }
+
+    let validatedReaderStatus: string | null = null;
+    if (reader_status !== undefined) {
+      const parsedReader = ContentStatusSchema.safeParse(reader_status);
+      if (!parsedReader.success) {
+        res.status(400).json({ error: "Invalid reader_status" });
+        return;
+      }
+      validatedReaderStatus = parsedReader.data;
+    }
 
     const existing = db.prepare("SELECT * FROM content WHERE id = ?").get(id);
     if (!existing) {
@@ -291,11 +331,15 @@ contentRouter.put("/:id", (req: Request, res: Response) => {
       return;
     }
 
+    const shouldClearError = validatedStatus === "pending" || validatedReaderStatus === "pending";
+
     const updated = db
       .prepare(
         `UPDATE content
          SET raw_text = COALESCE(@raw_text, raw_text),
              status = COALESCE(@status, status),
+             reader_status = COALESCE(@reader_status, reader_status),
+             error_message = CASE WHEN @clearError = 1 THEN NULL ELSE error_message END,
              analysis_json = COALESCE(@analysis_json, analysis_json),
              updated_at = datetime('now')
          WHERE id = @id
@@ -304,7 +348,9 @@ contentRouter.put("/:id", (req: Request, res: Response) => {
       .get({
         id,
         raw_text: typeof raw_text === "string" ? raw_text : null,
-        status: typeof status === "string" ? status : null,
+        status: validatedStatus,
+        reader_status: validatedReaderStatus,
+        clearError: shouldClearError ? 1 : 0,
         analysis_json: typeof analysis_json === "string" ? analysis_json : null,
       });
 
@@ -328,15 +374,17 @@ contentRouter.patch("/:id/read", (req: Request, res: Response) => {
     }
 
     const isReadVal = req.body?.is_read === undefined ? 1 : req.body.is_read ? 1 : 0;
+    const readAtVal = isReadVal === 1 ? new Date().toISOString() : null;
     const updated = db
       .prepare(
         `UPDATE content
          SET is_read = @isRead,
+             read_at = @readAt,
              updated_at = datetime('now')
          WHERE id = @id
          RETURNING *`
       )
-      .get({ id, isRead: isReadVal });
+      .get({ id, isRead: isReadVal, readAt: readAtVal });
 
     if (!updated) {
       res.status(404).json({ error: "Content item not found" });
@@ -449,7 +497,7 @@ contentRouter.delete("/:id", (req: Request, res: Response) => {
     const deleteTx = db.transaction(() => {
       try {
         db.prepare("DELETE FROM content_embeddings WHERE content_id = ?").run(BigInt(id));
-      } catch {}
+      } catch { }
       return db.prepare("DELETE FROM content WHERE id = ?").run(id);
     });
 
@@ -459,7 +507,7 @@ contentRouter.delete("/:id", (req: Request, res: Response) => {
       return;
     }
 
-    void syncClassifierIncremental().catch(() => {});
+    void syncClassifierIncremental().catch(() => { });
     res.json({ deleted: true, id });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

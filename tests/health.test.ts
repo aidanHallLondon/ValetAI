@@ -81,6 +81,33 @@ describe("Health Check Endpoints", () => {
     expect(Array.isArray(data.downProcesses)).toBe(true);
   });
 
+  it("POST /api/system/retry-failed validates limit bounds with HTTP 400", async () => {
+    const zeroRes = await fetch(`${baseUrl}/api/system/retry-failed`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ limit: 0 }),
+    });
+    expect(zeroRes.status).toBe(400);
+
+    const overRes = await fetch(`${baseUrl}/api/system/retry-failed`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ limit: 101 }),
+    });
+    expect(overRes.status).toBe(400);
+  });
+
+  it("GET /api/system/status-card-image/:variant serves Valet status SVGs and validates variants", async () => {
+    const okRes = await fetch(`${baseUrl}/api/system/status-card-image/paused`);
+    expect(okRes.status).toBe(200);
+    expect(okRes.headers.get("content-type")).toContain("image/svg+xml");
+    const svg = await okRes.text();
+    expect(svg).toContain("Background Processing Paused");
+
+    const badRes = await fetch(`${baseUrl}/api/system/status-card-image/unknown`);
+    expect(badRes.status).toBe(400);
+  });
+
   it("GET /api/preferences/taste-scores returns bounded taste scores object", async () => {
     const res = await fetch(`${baseUrl}/api/preferences/taste-scores`);
     expect(res.status).toBe(200);

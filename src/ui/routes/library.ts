@@ -10,12 +10,12 @@ export const libraryRouter = Router();
  */
 libraryRouter.post("/triage-restore", (req: Request, res: Response) => {
   try {
-    const { id } = req.body || {};
-    if (!id) {
-      res.status(400).json({ error: "Missing article id" });
+    const id = Number(req.body?.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid article id" });
       return;
     }
-    db.prepare(`
+    const result = db.prepare(`
       UPDATE content
       SET status = 'pending',
           scout_status = 'passed',
@@ -23,6 +23,10 @@ libraryRouter.post("/triage-restore", (req: Request, res: Response) => {
           updated_at = datetime('now')
       WHERE id = ?
     `).run(id);
+    if (result.changes === 0) {
+      res.status(404).json({ error: "Article not found" });
+      return;
+    }
     res.json({ success: true, id });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -47,6 +51,7 @@ libraryRouter.post("/reprocess-scout", (req: Request, res: Response) => {
         SET status = 'pending',
             scout_status = 'pending',
             updated_at = datetime('now')
+        WHERE source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system')
       `).run();
     } else if (onlyOutdated) {
       result = db.prepare(`
@@ -54,7 +59,8 @@ libraryRouter.post("/reprocess-scout", (req: Request, res: Response) => {
         SET status = 'pending',
             scout_status = 'pending',
             updated_at = datetime('now')
-        WHERE scout_version != ? OR scout_version IS NULL OR scout_status = 'failed' OR status = 'triage_discarded'
+        WHERE (scout_version != ? OR scout_version IS NULL OR scout_status = 'failed' OR status = 'triage_discarded')
+          AND (source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system'))
       `).run(activeVersion);
     } else {
       result = db.prepare(`
@@ -62,6 +68,7 @@ libraryRouter.post("/reprocess-scout", (req: Request, res: Response) => {
         SET status = 'pending',
             scout_status = 'pending',
             updated_at = datetime('now')
+        WHERE source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system')
       `).run();
     }
 
@@ -97,6 +104,7 @@ libraryRouter.post("/reprocess-reader", (req: Request, res: Response) => {
         SET status = 'pending',
             reader_status = 'pending',
             updated_at = datetime('now')
+        WHERE source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system')
       `).run();
     } else if (onlyOutdated) {
       result = db.prepare(`
@@ -104,7 +112,8 @@ libraryRouter.post("/reprocess-reader", (req: Request, res: Response) => {
         SET status = 'pending',
             reader_status = 'pending',
             updated_at = datetime('now')
-        WHERE reader_version != ? OR reader_version IS NULL OR status = 'failed'
+        WHERE (reader_version != ? OR reader_version IS NULL OR status = 'failed')
+          AND (source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system'))
       `).run(activeVersion);
     } else {
       result = db.prepare(`
@@ -112,6 +121,7 @@ libraryRouter.post("/reprocess-reader", (req: Request, res: Response) => {
         SET status = 'pending',
             reader_status = 'pending',
             updated_at = datetime('now')
+        WHERE source_id IS NULL OR source_id NOT IN (SELECT id FROM sources WHERE type = 'system')
       `).run();
     }
 
@@ -172,9 +182,13 @@ libraryRouter.post("/reprocess-curator", (_req: Request, res: Response) => {
 libraryRouter.post("/rerun-stage", async (req: Request, res: Response) => {
   try {
     const { contentId, stage } = req.body || {};
-    const id = Number(contentId);
-    if (!id || !stage) {
+    if (!contentId || !stage) {
       res.status(400).json({ error: "Missing contentId or stage" });
+      return;
+    }
+    const id = Number(contentId);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: "Invalid contentId" });
       return;
     }
 
@@ -245,6 +259,12 @@ libraryRouter.post("/rerun-stage", async (req: Request, res: Response) => {
     }
 
     if (stage === "organiser") {
+      const existingRow = db.prepare("SELECT id FROM content WHERE id = ?").get(id);
+      if (!existingRow) {
+        res.status(404).json({ error: "Item not found" });
+        return;
+      }
+
       db.prepare(`
         UPDATE content
         SET story_id = NULL,
@@ -253,34 +273,52 @@ libraryRouter.post("/rerun-stage", async (req: Request, res: Response) => {
         WHERE id = ?
       `).run(id);
 
-      const tOrganiserStart = Date.now();
-      const { clusterArticleIntoStory } = require("../../agent/story_clusterer");
-      const storyId = clusterArticleIntoStory(id);
-      const organiserTimeMs = Date.now() - tOrganiserStart;
+      try {
+        const tOrganiserStart = Date.now();
+        const { clusterArticleIntoStory } = require("../../agent/story_clusterer");
+        const storyId = clusterArticleIntoStory(id);
+        const organiserTimeMs = Date.now() - tOrganiserStart;
 
-      const existingTimings = (() => {
-        try {
-          const row = db.prepare("SELECT stage_timings FROM content WHERE id = ?").get(id) as any;
-          return row?.stage_timings ? JSON.parse(row.stage_timings) : {};
-        } catch { return {}; }
-      })();
-      existingTimings.organiser = organiserTimeMs;
+        const existingTimings = (() => {
+          try {
+            const row = db.prepare("SELECT stage_timings FROM content WHERE id = ?").get(id) as any;
+            return row?.stage_timings ? JSON.parse(row.stage_timings) : {};
+          } catch { return {}; }
+        })();
+        existingTimings.organiser = organiserTimeMs;
 
-      db.prepare(`
-        UPDATE content
-        SET organiser_status = 'completed',
-            organiser_version = ?,
-            stage_timings = ?,
-            updated_at = datetime('now')
-        WHERE id = ?
-      `).run(activeVersions.organiser.version, JSON.stringify(existingTimings), id);
+        db.prepare(`
+          UPDATE content
+          SET organiser_status = 'completed',
+              organiser_version = ?,
+              stage_timings = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `).run(activeVersions.organiser.version, JSON.stringify(existingTimings), id);
 
-      console.log(`[API] Organiser completed content #${id} in ${(organiserTimeMs / 1000).toFixed(2)}s`);
-      res.json({ success: true, stage: "organiser", id, storyId, timeMs: organiserTimeMs });
+        console.log(`[API] Organiser completed content #${id} in ${(organiserTimeMs / 1000).toFixed(2)}s`);
+        res.json({ success: true, stage: "organiser", id, storyId, timeMs: organiserTimeMs });
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        db.prepare(`
+          UPDATE content
+          SET organiser_status = 'failed',
+              error_message = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `).run(errorMsg, id);
+        res.status(500).json({ error: errorMsg });
+      }
       return;
     }
 
     if (stage === "curator") {
+      const existingRow = db.prepare("SELECT id FROM content WHERE id = ?").get(id);
+      if (!existingRow) {
+        res.status(404).json({ error: "Item not found" });
+        return;
+      }
+
       db.prepare(`
         UPDATE content
         SET curator_status = 'processing',
@@ -288,30 +326,42 @@ libraryRouter.post("/rerun-stage", async (req: Request, res: Response) => {
         WHERE id = ?
       `).run(id);
 
-      const tCuratorStart = Date.now();
-      const { curateTaxonomy } = require("../../agent/taxonomy_curator");
-      curateTaxonomy();
-      const curatorTimeMs = Date.now() - tCuratorStart;
+      try {
+        const tCuratorStart = Date.now();
+        const { curateTaxonomy } = require("../../agent/taxonomy_curator");
+        curateTaxonomy();
+        const curatorTimeMs = Date.now() - tCuratorStart;
 
-      const existingTimings = (() => {
-        try {
-          const row = db.prepare("SELECT stage_timings FROM content WHERE id = ?").get(id) as any;
-          return row?.stage_timings ? JSON.parse(row.stage_timings) : {};
-        } catch { return {}; }
-      })();
-      existingTimings.curator = curatorTimeMs;
+        const existingTimings = (() => {
+          try {
+            const row = db.prepare("SELECT stage_timings FROM content WHERE id = ?").get(id) as any;
+            return row?.stage_timings ? JSON.parse(row.stage_timings) : {};
+          } catch { return {}; }
+        })();
+        existingTimings.curator = curatorTimeMs;
 
-      db.prepare(`
-        UPDATE content
-        SET curator_status = 'completed',
-            curator_version = ?,
-            stage_timings = ?,
-            updated_at = datetime('now')
-        WHERE id = ?
-      `).run(activeVersions.curator.version, JSON.stringify(existingTimings), id);
+        db.prepare(`
+          UPDATE content
+          SET curator_status = 'completed',
+              curator_version = ?,
+              stage_timings = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `).run(activeVersions.curator.version, JSON.stringify(existingTimings), id);
 
-      console.log(`[API] Curator completed pass for content #${id} in ${(curatorTimeMs / 1000).toFixed(2)}s`);
-      res.json({ success: true, stage: "curator", id, timeMs: curatorTimeMs });
+        console.log(`[API] Curator completed pass for content #${id} in ${(curatorTimeMs / 1000).toFixed(2)}s`);
+        res.json({ success: true, stage: "curator", id, timeMs: curatorTimeMs });
+      } catch (err) {
+        const errorMsg = err instanceof Error ? err.message : String(err);
+        db.prepare(`
+          UPDATE content
+          SET curator_status = 'failed',
+              error_message = ?,
+              updated_at = datetime('now')
+          WHERE id = ?
+        `).run(errorMsg, id);
+        res.status(500).json({ error: errorMsg });
+      }
       return;
     }
 

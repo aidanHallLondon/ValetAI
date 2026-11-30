@@ -15,6 +15,16 @@ import {
   removeSourceTag,
 } from "../../agent/source_tagger";
 import { syncClassifierIncremental } from "../../agent/hierarchical_classifier";
+import { decodeHtmlEntities } from "../../utils/text";
+import { isArticleWithinMaxAge } from "../../utils/articleAge";
+import {
+  SYSTEM_SOURCES_CATALOGUE,
+  VALET_FEEDBACK_SOURCE_URL,
+  VALET_STATUS_SOURCE_URL,
+  ensureDefaultSystemSourcesSeeded,
+  isSystemSource,
+  syncFeedbackSystemSource,
+} from "../../utils/systemSources";
 
 export const sourcesRouter = Router();
 
@@ -194,7 +204,250 @@ const CATALOGUE_SUGGESTIONS = [
     baseScore: 86,
     keywords: ["technology", "design", "science"],
   },
+  {
+    id: "sug-simon-willison",
+    name: "Simon Willison's Weblog",
+    url: "https://simonwillison.net/atom/everything/",
+    site_url: "https://simonwillison.net",
+    type: "rss" as const,
+    description: "Practical LLM engineering, SQLite internals, and developer tooling.",
+    category: "AI & Engineering",
+    matchReason: "Matches 'applied AI, LLMs & Python/SQLite'",
+    baseScore: 85,
+    keywords: ["llm", "ai", "sqlite", "python", "coding", "tools"],
+  },
+  {
+    id: "sug-pragmatic-engineer",
+    name: "The Pragmatic Engineer",
+    url: "https://newsletter.pragmaticengineer.com/feed",
+    site_url: "https://newsletter.pragmaticengineer.com",
+    type: "rss" as const,
+    description: "In-depth articles on big tech engineering culture and systems architecture.",
+    category: "Engineering",
+    matchReason: "Matches 'engineering leadership & software architecture'",
+    baseScore: 84,
+    keywords: ["engineering", "software", "architecture", "leadership"],
+  },
+  {
+    id: "sug-nngroup",
+    name: "Nielsen Norman Group",
+    url: "https://www.nngroup.com/feed/rss/",
+    site_url: "https://www.nngroup.com",
+    type: "rss" as const,
+    description: "Evidence-based UX research, usability studies, and design guidelines.",
+    category: "Design & UX",
+    matchReason: "Matches 'UX design & research'",
+    baseScore: 83,
+    keywords: ["ux", "design", "usability", "research", "ui"],
+  },
+  {
+    id: "sug-css-tricks",
+    name: "CSS-Tricks",
+    url: "https://css-tricks.com/feed/",
+    site_url: "https://css-tricks.com",
+    type: "rss" as const,
+    description: "Deep guides and modern patterns for CSS, HTML, and front-end UI.",
+    category: "Design & Web",
+    matchReason: "Matches 'front-end UI & web design'",
+    baseScore: 82,
+    keywords: ["css", "web", "front-end", "ui", "design"],
+  },
+  {
+    id: "sug-nature-news",
+    name: "Nature News",
+    url: "https://www.nature.com/nature.rss",
+    site_url: "https://www.nature.com",
+    type: "rss" as const,
+    description: "Peer-reviewed scientific discoveries across physics, biology, and computing.",
+    category: "Science",
+    matchReason: "Matches 'rigorous science breakthroughs'",
+    baseScore: 81,
+    keywords: ["science", "physics", "biology", "research"],
+  },
+  {
+    id: "sug-scientific-american",
+    name: "Scientific American",
+    url: "https://www.scientificamerican.com/feed/",
+    site_url: "https://www.scientificamerican.com",
+    type: "rss" as const,
+    description: "Accessible essays explaining breakthroughs in physics, maths, and society.",
+    category: "Science & Maths",
+    matchReason: "Matches 'accessible science & engineering'",
+    baseScore: 80,
+    keywords: ["science", "physics", "maths", "technology"],
+  },
+  {
+    id: "sug-a-list-apart",
+    name: "A List Apart",
+    url: "https://alistapart.com/main/feed/",
+    site_url: "https://alistapart.com",
+    type: "rss" as const,
+    description: "Explores the design, development, and meaning of web content.",
+    category: "Design & Web",
+    matchReason: "Matches 'web standards & UX craft'",
+    baseScore: 79,
+    keywords: ["design", "ux", "web", "accessibility"],
+  },
+  {
+    id: "sug-krebs",
+    name: "Krebs on Security",
+    url: "https://krebsonsecurity.com/feed/",
+    site_url: "https://krebsonsecurity.com",
+    type: "rss" as const,
+    description: "Investigative journalism on cybercrime, privacy, and internet security.",
+    category: "Security",
+    matchReason: "Relevant investigative security journalism",
+    baseScore: 78,
+    keywords: ["security", "privacy", "cyber", "tech"],
+  },
+  {
+    id: "sug-schneier",
+    name: "Schneier on Security",
+    url: "https://www.schneier.com/feed/atom/",
+    site_url: "https://www.schneier.com",
+    type: "rss" as const,
+    description: "Analysis of cryptography, security policy, and trustworthy AI systems.",
+    category: "Security",
+    matchReason: "Relevant security & AI policy commentary",
+    baseScore: 77,
+    keywords: ["security", "ai", "policy", "privacy"],
+  },
+  {
+    id: "sug-lobsters",
+    name: "Lobsters",
+    url: "https://lobste.rs/rss",
+    site_url: "https://lobste.rs",
+    type: "rss" as const,
+    description: "Computing-focused link aggregator on systems, compilers, and CS.",
+    category: "Coding & CS",
+    matchReason: "Matches 'computer science & software systems'",
+    baseScore: 76,
+    keywords: ["coding", "computer science", "systems", "linux"],
+  },
+  {
+    id: "sug-marginal-revolution",
+    name: "Marginal Revolution",
+    url: "https://marginalrevolution.com/feed",
+    site_url: "https://marginalrevolution.com",
+    type: "rss" as const,
+    description: "Daily commentary on economics, AI productivity, culture, and policy.",
+    category: "Economics",
+    matchReason: "Broad economics, science & technology analysis",
+    baseScore: 74,
+    keywords: ["economics", "policy", "ai", "science"],
+  },
+  {
+    id: "sug-our-world-in-data",
+    name: "Our World in Data",
+    url: "https://ourworldindata.org/atom.xml",
+    site_url: "https://ourworldindata.org",
+    type: "rss" as const,
+    description: "Empirical research and visualizations on global living conditions and tech.",
+    category: "Data & Science",
+    matchReason: "Fact-checked global research & energy data",
+    baseScore: 73,
+    keywords: ["data", "science", "climate", "energy", "research"],
+  },
+  {
+    id: "sug-carbon-brief",
+    name: "Carbon Brief",
+    url: "https://www.carbonbrief.org/feed/",
+    site_url: "https://www.carbonbrief.org",
+    type: "rss" as const,
+    description: "UK-based clear science coverage on climate policy and clean energy.",
+    category: "Climate & Energy",
+    matchReason: "Rigorous UK climate & energy reporting",
+    baseScore: 72,
+    keywords: ["uk", "climate", "energy", "science"],
+  },
+  {
+    id: "sug-new-scientist",
+    name: "New Scientist",
+    url: "https://www.newscientist.com/feed/home/",
+    site_url: "https://www.newscientist.com",
+    type: "rss" as const,
+    description: "Weekly UK science and technology news from physics to neuroscience.",
+    category: "Science",
+    matchReason: "UK perspective on science & tech breakthroughs",
+    baseScore: 71,
+    keywords: ["uk", "science", "technology", "physics"],
+  },
+  {
+    id: "sug-dw-europe",
+    name: "DW Europe",
+    url: "https://rss.dw.com/rdf/rss-en-eu",
+    site_url: "https://www.dw.com",
+    type: "rss" as const,
+    description: "European political, economic, and societal news across the EU.",
+    category: "Europe",
+    matchReason: "Matches 'European & Central Europe context'",
+    baseScore: 70,
+    keywords: ["europe", "eu", "poland", "uk"],
+  },
+  {
+    id: "sug-stratechery",
+    name: "Stratechery",
+    url: "https://stratechery.com/feed/",
+    site_url: "https://stratechery.com",
+    type: "rss" as const,
+    description: "Strategy analysis across technology platforms, semiconductors, and AI.",
+    category: "Tech Strategy",
+    matchReason: "Strategic analysis of AI & tech industry shifts",
+    baseScore: 68,
+    keywords: ["technology", "ai", "strategy", "product"],
+  },
+  {
+    id: "sug-worksinprogress",
+    name: "Works in Progress",
+    url: "https://worksinprogress.co/feed/",
+    site_url: "https://worksinprogress.co",
+    type: "rss" as const,
+    description: "Long-form essays on technological progress, engineering, and institutions.",
+    category: "Essays",
+    matchReason: "Deep essays on science & engineering progress",
+    baseScore: 66,
+    keywords: ["science", "engineering", "history", "progress"],
+  },
+  {
+    id: "sug-aeon",
+    name: "Aeon Essays",
+    url: "https://aeon.co/feed.rss",
+    site_url: "https://aeon.co",
+    type: "rss" as const,
+    description: "Long-form journalism spanning philosophy, science, and culture.",
+    category: "Essays",
+    matchReason: "Reflective essays on science & society",
+    baseScore: 62,
+    keywords: ["philosophy", "science", "culture", "society"],
+  },
+  {
+    id: "sug-lrb",
+    name: "London Review of Books",
+    url: "https://www.lrb.co.uk/feeds/rss",
+    site_url: "https://www.lrb.co.uk",
+    type: "rss" as const,
+    description: "British literary and cultural criticism, politics, and history essays.",
+    category: "UK Essays",
+    matchReason: "UK long-form essays and cultural review",
+    baseScore: 58,
+    keywords: ["uk", "london", "culture", "history"],
+  },
+  {
+    id: "sug-undark",
+    name: "Undark Magazine",
+    url: "https://undark.org/feed/",
+    site_url: "https://undark.org",
+    type: "rss" as const,
+    description: "Independent science journalism examining truth, nuance, and ethics.",
+    category: "Science",
+    matchReason: "Investigative reporting at science & society intersections",
+    baseScore: 54,
+    keywords: ["science", "journalism", "ethics", "technology"],
+  },
 ];
+
+const MAX_CATALOGUE_SUGGESTIONS = 50;
+const MIN_SUGGESTION_SUITABILITY_SCORE = 40;
 
 /**
  * GET /api/sources
@@ -202,6 +455,14 @@ const CATALOGUE_SUGGESTIONS = [
  */
 sourcesRouter.get("/", (_req: Request, res: Response) => {
   try {
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        ensureDefaultSystemSourcesSeeded();
+        syncFeedbackSystemSource();
+      } catch {
+        // Non-fatal if feedback doc unavailable
+      }
+    }
     const rows = db
       .prepare(`SELECT * FROM sources ORDER BY id DESC`)
       .all();
@@ -219,14 +480,33 @@ sourcesRouter.get("/", (_req: Request, res: Response) => {
  */
 sourcesRouter.get("/suggestions", (_req: Request, res: Response) => {
   try {
-    const existingRows = db.prepare(`SELECT url, name FROM sources`).all() as { url: string; name: string }[];
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        ensureDefaultSystemSourcesSeeded();
+      } catch {
+        // Ignore seed failure
+      }
+    }
+    const existingRows = db
+      .prepare(`SELECT url, name, description FROM sources`)
+      .all() as { url: string; name: string; description: string | null }[];
     const existingUrls = new Set(existingRows.map((r) => r.url.trim().toLowerCase()));
     const existingNames = new Set(existingRows.map((r) => r.name.trim().toLowerCase()));
+    const existingCorpus = existingRows
+      .map((r) => `${r.name} ${r.description || ""}`)
+      .join(" ")
+      .toLowerCase();
 
     const userNotes = (getSetting<string>("userPreferencesNotes", "") || "").toLowerCase();
 
-    // Filter out already subscribed feeds and adjust score by About Me affinity
-    const suggestions = CATALOGUE_SUGGESTIONS
+    // Always surface any unsubscribed built-in Valet system sources at the top
+    const systemSuggestions = SYSTEM_SOURCES_CATALOGUE.filter((sug) => {
+      const urlNorm = sug.url.trim().toLowerCase();
+      return !existingUrls.has(urlNorm);
+    });
+
+    // Filter out already subscribed feeds, adjust score by About Me & existing sources affinity, and cap at 50 (>=40% match)
+    const catalogueSuggestions = CATALOGUE_SUGGESTIONS
       .filter((sug) => {
         const urlNorm = sug.url.trim().toLowerCase();
         const nameNorm = sug.name.trim().toLowerCase();
@@ -234,10 +514,13 @@ sourcesRouter.get("/suggestions", (_req: Request, res: Response) => {
       })
       .map((sug) => {
         let score = sug.baseScore;
-        // Boost if keywords appear directly in user preferences notes
-        const matchedKw = sug.keywords.filter((kw) => userNotes.includes(kw));
-        if (matchedKw.length > 0) {
-          score = Math.min(99, score + matchedKw.length * 2);
+        const matchedNotesKw = sug.keywords.filter((kw) => userNotes.includes(kw));
+        if (matchedNotesKw.length > 0) {
+          score = Math.min(99, score + matchedNotesKw.length * 2);
+        }
+        const matchedCorpusKw = sug.keywords.filter((kw) => existingCorpus.includes(kw));
+        if (matchedCorpusKw.length > 0) {
+          score = Math.min(99, score + Math.min(4, matchedCorpusKw.length));
         }
         return {
           id: sug.id,
@@ -251,9 +534,11 @@ sourcesRouter.get("/suggestions", (_req: Request, res: Response) => {
           suitabilityScore: score,
         };
       })
-      .sort((a, b) => b.suitabilityScore - a.suitabilityScore);
+      .filter((sug) => sug.suitabilityScore >= MIN_SUGGESTION_SUITABILITY_SCORE)
+      .sort((a, b) => b.suitabilityScore - a.suitabilityScore)
+      .slice(0, Math.max(0, MAX_CATALOGUE_SUGGESTIONS - systemSuggestions.length));
 
-    res.json({ suggestions });
+    res.json({ suggestions: [...systemSuggestions, ...catalogueSuggestions] });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });
@@ -274,6 +559,10 @@ sourcesRouter.get("/inspect", async (req: Request, res: Response) => {
 
     try {
       const targetUrl = new URL(urlParam);
+      if (targetUrl.protocol !== "http:" && targetUrl.protocol !== "https:") {
+        res.status(400).json({ error: "Only HTTP and HTTPS URLs are permitted" });
+        return;
+      }
       const origin = targetUrl.origin;
       const defaultFavicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(targetUrl.hostname)}&sz=64`;
 
@@ -390,11 +679,39 @@ sourcesRouter.post("/", async (req: Request, res: Response) => {
       });
 
     const source = parseSourceRecord(insertedRow);
+    if (isSystemSource(source)) {
+      const defaultTags = JSON.stringify([
+        { tag: "valet", origin: "auto" },
+        { tag: "system", origin: "auto" },
+      ]);
+      db.prepare(`UPDATE sources SET tags_json = ? WHERE id = ?`).run(defaultTags, source.id);
+      if (source.url === VALET_FEEDBACK_SOURCE_URL) {
+        try {
+          syncFeedbackSystemSource({ force: true });
+        } catch {
+          // Ignore sync failure on initial creation
+        }
+      } else if (source.url === VALET_STATUS_SOURCE_URL) {
+        try {
+          const { inspectSystemEngineHealth } = await import("./system");
+          await inspectSystemEngineHealth(true);
+        } catch {
+          // Ignore sync failure on initial creation
+        }
+      }
+      const updated = db.prepare("SELECT * FROM sources WHERE id = ?").get(source.id);
+      res.status(201).json({
+        source: updated ? parseSourceRecord(updated) : source,
+        gathererRestart: { triggered: false, output: "System source synced immediately" },
+      });
+      return;
+    }
+
     // Automatically tag newly added source in the background
     void tagSingleSource(source.id).catch((err) =>
       console.warn(`[Source Tagger] Auto-tag failed for source #${source.id}:`, err)
     );
-    void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => {});
+    void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => { });
     const pm2Result = await triggerGathererRestart();
 
     res.status(201).json({
@@ -447,7 +764,7 @@ sourcesRouter.post("/:id/retag", async (req: Request, res: Response) => {
     res.json({ tags, source: updated ? parseSourceRecord(updated) : null });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ error: message });
+    res.status(message.includes("not found") ? 404 : 500).json({ error: message });
   }
 });
 
@@ -471,7 +788,7 @@ sourcesRouter.post("/:id/tags", (req: Request, res: Response) => {
     res.json({ tags });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ error: message });
+    res.status(message.includes("not found") ? 404 : 500).json({ error: message });
   }
 });
 
@@ -482,7 +799,7 @@ sourcesRouter.post("/:id/tags", (req: Request, res: Response) => {
 sourcesRouter.delete("/:id/tags/:tag", (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
-    const tag = decodeURIComponent(String(req.params.tag || ""));
+    const tag = String(req.params.tag || "");
     if (!Number.isInteger(id) || id <= 0 || !tag.trim()) {
       res.status(400).json({ error: "Invalid source ID or tag" });
       return;
@@ -491,7 +808,7 @@ sourcesRouter.delete("/:id/tags/:tag", (req: Request, res: Response) => {
     res.json({ tags });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    res.status(500).json({ error: message });
+    res.status(message.includes("not found") ? 404 : 500).json({ error: message });
   }
 });
 
@@ -499,7 +816,7 @@ sourcesRouter.delete("/:id/tags/:tag", (req: Request, res: Response) => {
  * PATCH /api/sources/:id/toggle
  * Enables or disables an existing data source.
  */
-sourcesRouter.patch("/:id/toggle", (req: Request, res: Response) => {
+sourcesRouter.patch("/:id/toggle", async (req: Request, res: Response) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) {
@@ -521,7 +838,24 @@ sourcesRouter.patch("/:id/toggle", (req: Request, res: Response) => {
       return;
     }
 
-    res.json({ source: parseSourceRecord(updated) });
+    const parsed = parseSourceRecord(updated);
+    if (parsed.enabled && isSystemSource(parsed)) {
+      if (parsed.url === VALET_FEEDBACK_SOURCE_URL) {
+        try {
+          syncFeedbackSystemSource({ force: true });
+        } catch {}
+      } else if (parsed.url === VALET_STATUS_SOURCE_URL) {
+        try {
+          const { inspectSystemEngineHealth } = await import("./system");
+          await inspectSystemEngineHealth(true);
+        } catch {}
+      }
+      const refreshed = db.prepare("SELECT * FROM sources WHERE id = ?").get(id);
+      res.json({ source: refreshed ? parseSourceRecord(refreshed) : parsed });
+      return;
+    }
+
+    res.json({ source: parsed });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });
@@ -547,6 +881,25 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
     }
 
     const source = parseSourceRecord(sourceRow);
+    if (isSystemSource(source)) {
+      let syncedCount = 0;
+      if (source.url === VALET_FEEDBACK_SOURCE_URL) {
+        const result = syncFeedbackSystemSource({ force: true });
+        syncedCount = result.synced;
+      } else if (source.url === VALET_STATUS_SOURCE_URL) {
+        const { inspectSystemEngineHealth } = await import("./system");
+        const health = await inspectSystemEngineHealth(true);
+        syncedCount = health.warnings.length || 1;
+      }
+      const updatedSource = db.prepare("SELECT * FROM sources WHERE id = ?").get(id);
+      res.json({
+        success: true,
+        insertedCount: syncedCount,
+        latencyMs: 0,
+        source: updatedSource ? parseSourceRecord(updatedSource) : source,
+      });
+      return;
+    }
     const tFetchStart = Date.now();
     let httpStatus: number | null = null;
 
@@ -555,8 +908,10 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
         extractReadableText,
         parseRssFeed,
         computeContentHash,
+        normalizeCanonicalUrl,
         parseFeedMetadata,
         parseHtmlMetadata,
+        getMaxArticleAgeDays,
       } = await import("../../gatherer/index");
       const response = await fetch(source.url, {
         headers: {
@@ -600,19 +955,27 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
       );
 
       const insertStmt = db.prepare(`
-        INSERT INTO content (source_id, source_url, raw_text, content_hash, image_url, published_at, status)
-        VALUES (@source_id, @source_url, @raw_text, @content_hash, @image_url, @published_at, 'pending')
+        INSERT INTO content (source_id, source_url, canonical_url, raw_text, content_hash, image_url, published_at, status)
+        VALUES (@source_id, @source_url, @canonical_url, @raw_text, @content_hash, @image_url, @published_at, 'pending')
       `);
 
       let inserted = 0;
+      let skippedOld = 0;
+      const maxArticleAgeDays = getMaxArticleAgeDays();
       if (isRss) {
         const items = parseRssFeed(rawBody, source.url);
         for (const item of items.slice(0, 8)) {
+          if (!isArticleWithinMaxAge(item.publishedAt, maxArticleAgeDays)) {
+            skippedOld++;
+            continue;
+          }
+          const itemUrl = item.url || source.url;
           const hash = computeContentHash(item.text, item.title);
           if (!checkDuplicateStmt.get(hash)) {
             insertStmt.run({
               source_id: source.id,
-              source_url: item.url || source.url,
+              source_url: itemUrl,
+              canonical_url: normalizeCanonicalUrl(itemUrl),
               raw_text: item.text,
               content_hash: hash,
               image_url: item.imageUrl || null,
@@ -629,6 +992,7 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
             insertStmt.run({
               source_id: source.id,
               source_url: source.url,
+              canonical_url: normalizeCanonicalUrl(source.url),
               raw_text: text,
               content_hash: hash,
               image_url: null,
@@ -658,7 +1022,7 @@ sourcesRouter.post("/:id/refresh", async (req: Request, res: Response) => {
         description: extractedDescription,
         siteUrl: extractedSiteUrl,
       });
-      res.json({ success: true, refreshed: true, inserted });
+      res.json({ success: true, refreshed: true, inserted, skippedOld });
     } catch (err) {
       const latencyMs = Date.now() - tFetchStart;
       const message = err instanceof Error ? err.message : String(err);
@@ -696,13 +1060,23 @@ sourcesRouter.delete("/:id", (req: Request, res: Response) => {
       return;
     }
 
-    const info = db.prepare(`DELETE FROM sources WHERE id = @id`).run({ id });
-    if (info.changes === 0) {
+    const existing = db.prepare("SELECT * FROM sources WHERE id = ?").get(id) as
+      | { id: number; type?: string; url?: string }
+      | undefined;
+    if (!existing) {
       res.status(404).json({ error: "Source not found" });
       return;
     }
 
-    void syncClassifierIncremental().catch(() => {});
+    db.transaction(() => {
+      db.prepare("DELETE FROM content WHERE source_id = ?").run(id);
+      db.prepare(
+        "DELETE FROM stories WHERE representative_content_id NOT IN (SELECT id FROM content)"
+      ).run();
+      db.prepare(`DELETE FROM sources WHERE id = @id`).run({ id });
+    })();
+
+    void syncClassifierIncremental().catch(() => { });
     res.json({ deleted: true, id });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -778,24 +1152,41 @@ export function parseOpml(xml: string): Array<{
   while ((match = tagRegex.exec(xml)) !== null) {
     const attrsStr = match[1];
     const getAttr = (name: string): string | undefined => {
-      const m = attrsStr.match(new RegExp(`${name}=["']([^"']+)["']`, "i"));
-      return m ? m[1] : undefined;
+      const m = attrsStr.match(new RegExp(`\\b${name}=(?:"([^"]*)"|'([^']*)')`, "i"));
+      return m ? (m[1] ?? m[2]) : undefined;
     };
 
-    const feedUrl = getAttr("xmlUrl") || getAttr("url");
-    if (!feedUrl) continue;
-
-    let name = getAttr("text") || getAttr("title");
-    if (!name) {
-      try {
-        name = new URL(feedUrl).hostname.replace(/^www\./, "");
-      } catch {
-        name = "Imported Feed";
+    const feedUrlRaw = getAttr("xmlUrl") || getAttr("url");
+    if (!feedUrlRaw) continue;
+    const feedUrl = decodeHtmlEntities(feedUrlRaw).trim();
+    let parsedFeedUrl: URL;
+    try {
+      parsedFeedUrl = new URL(feedUrl);
+      if (parsedFeedUrl.protocol !== "http:" && parsedFeedUrl.protocol !== "https:") {
+        continue;
       }
+    } catch {
+      continue;
     }
 
-    const htmlUrl = getAttr("htmlUrl") || getAttr("site_url");
-    const desc = getAttr("description");
+    const rawName = getAttr("text") || getAttr("title");
+    let name = rawName ? decodeHtmlEntities(rawName).trim() : "";
+    if (!name) {
+      name = parsedFeedUrl.hostname.replace(/^www\./, "") || "Imported Feed";
+    }
+
+    const rawHtmlUrl = getAttr("htmlUrl") || getAttr("site_url");
+    let htmlUrl = rawHtmlUrl ? decodeHtmlEntities(rawHtmlUrl).trim() : undefined;
+    if (htmlUrl) {
+      try {
+        const u = new URL(htmlUrl);
+        if (u.protocol !== "http:" && u.protocol !== "https:") htmlUrl = undefined;
+      } catch {
+        htmlUrl = undefined;
+      }
+    }
+    const rawDesc = getAttr("description");
+    const desc = rawDesc ? decodeHtmlEntities(rawDesc) : undefined;
     const rawType = (getAttr("type") || "").toLowerCase();
     const type = rawType === "json" ? "json" : rawType === "web" ? "web" : "rss";
 
@@ -817,7 +1208,7 @@ export function parseOpml(xml: string): Array<{
  */
 sourcesRouter.get(["/opml/export", "/export.opml"], (_req: Request, res: Response) => {
   try {
-    const rawRows = db.prepare("SELECT * FROM sources ORDER BY name ASC").all() as Array<{
+    const rawRows = db.prepare("SELECT * FROM sources WHERE type != 'system' ORDER BY name ASC").all() as Array<{
       name: string;
       url: string;
       type: string;
@@ -898,7 +1289,7 @@ sourcesRouter.post("/opml/import", async (req: Request, res: Response) => {
     // If new feeds were added, trigger Gatherer restart
     if (importedCount > 0) {
       void triggerGathererRestart();
-      void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => {});
+      void syncClassifierIncremental({ triggerFullIfEmpty: true }).catch(() => { });
     }
 
     res.json({
