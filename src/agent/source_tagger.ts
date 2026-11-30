@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db } from "../db";
 import { SourceTagEntrySchema, type SourceTagEntry } from "../db/schema";
 import { getActiveModelSettings } from "./index";
+import { resolveRuntimeModelForRole } from "./model_resolver";
 
 const SourceProfileLlmSchema = z.object({
   tags: z.array(z.string().trim().min(2).max(40)).max(4),
@@ -38,13 +39,10 @@ export function parseSourceTags(tagsJson: string | null | undefined): SourceTagE
 async function fetchSourceWebContext(siteUrl: string | null): Promise<string> {
   if (!siteUrl || !siteUrl.startsWith("http")) return "";
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
     const res = await fetch(siteUrl, {
-      signal: controller.signal,
+      signal: AbortSignal.timeout(3000),
       headers: { "User-Agent": "ValetAI-SourceTagger/1.0" },
     });
-    clearTimeout(timer);
     if (!res.ok) return "";
     const html = (await res.text()).slice(0, 24000);
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -128,10 +126,11 @@ export async function tagSingleSource(sourceId: number): Promise<SourceTagEntry[
   }).filter(Boolean);
 
   const settings = getActiveModelSettings();
+  const resolvedThinking = await resolveRuntimeModelForRole("thinking", settings);
   const userProfile = settings.userPreferencesNotes || "";
   const client = createOpenAI({
-    baseURL: settings.llmBaseUrl,
-    apiKey: settings.llmApiKey || "lm-studio",
+    baseURL: resolvedThinking.baseUrl,
+    apiKey: resolvedThinking.apiKey,
     compatibility: "compatible",
   });
 
@@ -156,7 +155,7 @@ export async function tagSingleSource(sourceId: number): Promise<SourceTagEntry[
     `Respond ONLY with valid raw JSON: {"tags": string[], "locale": string | null, "isLocalToUser": boolean}`;
 
   const res = await generateText({
-    model: client(settings.llmModel),
+    model: client(resolvedThinking.modelId),
     messages: [
       {
         role: "system",
@@ -167,6 +166,7 @@ export async function tagSingleSource(sourceId: number): Promise<SourceTagEntry[
     ],
     temperature: 0.1,
     maxTokens: 160,
+    abortSignal: AbortSignal.timeout(90_000),
   });
 
   const cleaned = res.text

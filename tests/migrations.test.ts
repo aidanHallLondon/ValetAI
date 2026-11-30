@@ -17,6 +17,7 @@ describe("Database Migrations & Ledger", () => {
     expect(hasColumn(db, "content", "id")).toBe(true);
     expect(hasColumn(db, "content", "status")).toBe(true);
     expect(hasColumn(db, "content", "canonical_url")).toBe(true);
+    expect(hasColumn(db, "content", "read_at")).toBe(true);
     expect(hasColumn(db, "content", "non_existent_column_xyz")).toBe(false);
   });
 

@@ -491,8 +491,17 @@ describe("Hierarchical Classifier Topic Precision & Regional Scoping", () => {
       )
     ).toBe(0);
     expect(
-      computeUrlTopicBoost("https://www.bbc.co.uk/sport/snooker/123", "iptc-sport-rugby")
+      computeUrlTopicBoost("https://www.bbc.co.uk/sport/snooker/123", "iptc-sport-other")
+    ).toBeCloseTo(0.08, 5);
+    expect(
+      computeUrlTopicBoost("https://www.bbc.co.uk/sport/boxing/456", "iptc-sport-other")
+    ).toBeCloseTo(0.08, 5);
+    expect(
+      computeUrlTopicBoost("https://www.bbc.co.uk/sport/rowing/123", "iptc-sport-rugby")
     ).toBeCloseTo(0.05, 5);
+    expect(
+      computeUrlTopicBoost("https://www.bbc.co.uk/sport/rugby-union/123", "iptc-sport-rugby")
+    ).toBeCloseTo(0.08, 5);
     expect(
       computeUrlTopicBoost("https://www.bbc.co.uk/news/uk-12345", "iptc-sport-football")
     ).toBe(0);
@@ -511,5 +520,33 @@ describe("Hierarchical Classifier Topic Precision & Regional Scoping", () => {
     expect(footNode.label).toBe("Football");
     expect(fixture.shropshireNode.children).toEqual([]);
     expect(syncCanonicalTreeLabels(fixture.roots)).toBe(false);
+  });
+
+  it("suppresses weak secondary sport tags on non-sport primary articles", () => {
+    const fixture = buildFixtureTree();
+    syncCanonicalTreeLabels(fixture.roots);
+
+    // Primary Markets (0.45) with borderline secondary Rugby (0.42 < 0.46 guard threshold)
+    const nonSportVec = buildUnitVec({ 2: 0.45, 1: 0.42 });
+    const paths = classifyArticleAgainstTree(
+      {
+        id: 2215,
+        source_id: 1,
+        source_url: "https://www.bbc.co.uk/news/articles/train-trial",
+        rawVector: nonSportVec,
+      },
+      {
+        level2IptcNodes: fixture.level2IptcNodes,
+        nodeById: fixture.nodeById,
+        localeNodes: [],
+        domainNodes: [],
+        rescueNodeIds: [],
+        emergentStoryNodes: [],
+        softThreshold: 0.36,
+        maxPathsPerArticle: 2,
+        softAssignment: true,
+      }
+    );
+    expect(paths.map((p) => p.nodeId)).toEqual(["iptc-econ-markets"]);
   });
 });

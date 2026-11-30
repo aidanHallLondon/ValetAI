@@ -89,6 +89,21 @@ describe("Content Hashing & HTML Normalization", () => {
     expect(decoded).toBe("Valet & AI 'Assistant' \"Ready\" ...");
   });
 
+  it("decodes typographic named entities, accents, double-encoded text, and Unicode code points", () => {
+    expect(
+      decodeHtmlEntities(
+        "Claude&rsquo;s &ldquo;harness-less&rdquo; &lsquo;test&rsquo; &mdash; 10&ndash;20 &pound;5 &euro;9 &eacute;clair"
+      )
+    ).toBe("Claude’s “harness-less” ‘test’ — 10–20 £5 €9 éclair");
+
+    expect(decodeHtmlEntities("A&amp;rsquo;s &amp;ldquo;quote&amp;rdquo;")).toBe(
+      "A’s “quote”"
+    );
+    expect(decodeHtmlEntities("Rocket &#x1F680; &amp; &#128640;")).toBe(
+      "Rocket 🚀 & 🚀"
+    );
+  });
+
   it("strips HTML tags and script elements", () => {
     const html = "<div><p>Article paragraph text.</p><script>alert(1)</script><span>More text.</span></div>";
     const stripped = stripHtmlAndEntities(html);
@@ -123,6 +138,15 @@ describe("Content Hashing & HTML Normalization", () => {
     const html = "<p>First paragraph.</p><p>Second paragraph.</p>";
     const stripped = stripHtmlAndEntities(html, false);
     expect(stripped).toBe("First paragraph. Second paragraph.");
+  });
+
+  it("preserves plain inequality expressions and rejects NUL entity code points", () => {
+    expect(stripHtmlAndEntities("Growth &lt; 5% and &gt; 2%", false)).toBe(
+      "Growth < 5% and > 2%"
+    );
+    expect(decodeHtmlEntities("Null&#0;Byte&#x0;Here")).toBe(
+      "Null&#0;Byte&#x0;Here"
+    );
   });
 });
 

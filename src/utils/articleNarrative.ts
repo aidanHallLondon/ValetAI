@@ -1,6 +1,7 @@
 /**
  * Splits article content into a headline and non-repeating opening summary.
  */
+import { decodeHtmlEntities } from "./text";
 
 export interface ArticleNarrative {
   /** Clean headline opening */
@@ -103,7 +104,8 @@ export function extractArticleNarrative(item: {
   source_name?: string | null;
   id?: number | null;
 }): ArticleNarrative {
-  const rawLines = (item.raw_text || "")
+  const decodedRawText = item.raw_text ? decodeHtmlEntities(item.raw_text) : "";
+  const rawLines = decodedRawText
     .replace(/\r\n/g, "\n")
     .split("\n")
     .map((l) => l.trim())
@@ -112,8 +114,8 @@ export function extractArticleNarrative(item: {
   const rawFirstLine = rawLines[0] || "";
   const rawRemaining = rawLines.slice(1).join(" ").trim();
 
-  const rawTitle = (item.analysis?.title || "").trim();
-  const rawSummary = (item.analysis?.summary || "").trim();
+  const rawTitle = decodeHtmlEntities(item.analysis?.title || "").trim();
+  const rawSummary = decodeHtmlEntities(item.analysis?.summary || "").trim();
 
   let headline = "";
 
@@ -236,7 +238,10 @@ function chunkMonolithParagraph(paragraph: string): string[] {
  */
 export function formatArticleParagraphs(rawText: string): string[] {
   if (!rawText) return [];
-  const normalized = rawText.replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  const normalized = decodeHtmlEntities(rawText)
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .trim();
   if (!normalized) return [];
 
   // 1. Initial split on double (or multiple) newlines

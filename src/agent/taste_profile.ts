@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { db, getSetting } from "../db";
+import { db, getSetting, bufferToFloat32Array } from "../db";
+import { getTokenWeight } from "../ui/utils/algorithm";
 
 const FeedPreferencesTasteSchema = z.object({
   articleVotes: z.record(z.enum(["up", "down"])).default({}),
@@ -23,17 +24,6 @@ const ClassifierTreeNodeSchema: z.ZodType<ClassifierTreeNode> = z.lazy(() =>
 
 const ClassifierTreeSchema = z.array(ClassifierTreeNodeSchema);
 const CentroidsMapSchema = z.record(z.array(z.number()));
-
-function bufferToFloat32Array(buf: Buffer): Float32Array {
-  const byteOffset = buf.byteOffset;
-  const byteLength = buf.byteLength;
-  const floatLen = Math.floor(byteLength / 4);
-  if (byteOffset % 4 === 0) {
-    return new Float32Array(buf.buffer, byteOffset, floatLen);
-  }
-  const copy = Buffer.from(buf);
-  return new Float32Array(copy.buffer, copy.byteOffset, floatLen);
-}
 
 function normalizeVec(v: Float32Array): Float32Array {
   let norm = 0;
@@ -126,8 +116,7 @@ export function computeArticleTasteScores(): Record<number, number> {
 
         const visit = (nodes: ClassifierTreeNode[]) => {
           for (const n of nodes) {
-            const key = n.label.trim().toLowerCase();
-            const w = tokenWeights[key] ?? 0;
+            const w = getTokenWeight(prefs as any, n.label);
             const rawC = centroids[n.id];
             if (w !== 0 && Array.isArray(rawC) && rawC.length === dim) {
               const cVec = normalizeVec(Float32Array.from(rawC));

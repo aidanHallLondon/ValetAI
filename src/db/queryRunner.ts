@@ -36,29 +36,32 @@ export interface DatabaseSummary {
  * Validates that an SQL statement only executes read-only operations.
  */
 export function isReadOnlySql(sql: string): boolean {
-  const normalized = sql.trim().toUpperCase();
+  const normalized = sql.trim().replace(/\s+/g, " ").toUpperCase();
   const allowedPrefixes = ["SELECT", "PRAGMA", "EXPLAIN", "WITH"];
-  const isAllowedPrefix = allowedPrefixes.some((prefix) => normalized.startsWith(prefix));
+  const isAllowedPrefix = allowedPrefixes.some((prefix) =>
+    normalized === prefix || normalized.startsWith(`${prefix} `)
+  );
 
   if (!isAllowedPrefix) {
     return false;
   }
 
-  // Reject destructive SQL keywords
-  const forbiddenKeywords = [
-    "INSERT ",
-    "UPDATE ",
-    "DELETE ",
-    "DROP ",
-    "ALTER ",
-    "CREATE ",
-    "VACUUM",
-    "ATTACH ",
-    "DETACH ",
-    "REINDEX",
-  ];
+  // Reject mutating PRAGMA assignments (e.g. PRAGMA journal_mode = DELETE) while allowing read-only PRAGMA calls
+  if (normalized.startsWith("PRAGMA")) {
+    if (normalized.includes("=")) {
+      return false;
+    }
+    const pragmaCallMatch = normalized.match(/^PRAGMA\s+([A-Z0-9_]+)\s*\(/);
+    if (pragmaCallMatch && pragmaCallMatch[1] !== "TABLE_INFO" && pragmaCallMatch[1] !== "INDEX_LIST" && pragmaCallMatch[1] !== "FOREIGN_KEY_LIST") {
+      return false;
+    }
+  }
 
-  return !forbiddenKeywords.some((keyword) => normalized.includes(keyword));
+  // Reject destructive SQL keywords regardless of surrounding whitespace
+  const forbiddenKeywordPattern =
+    /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|VACUUM|ATTACH|DETACH|REINDEX)\b/;
+
+  return !forbiddenKeywordPattern.test(normalized);
 }
 
 /**
@@ -143,6 +146,9 @@ export function executeReadOnlyQuery<T = Record<string, unknown>>(
 
   const startTime = Date.now();
   const statement = databaseInstance.prepare(sql);
+  if (!statement.readonly) {
+    throw new Error("Only read-only SELECT or PRAGMA statements are permitted.");
+  }
   const rows = (statement.all(...params) as T[]).slice(0, maxRows);
   const executionTimeMs = Date.now() - startTime;
 

@@ -139,6 +139,7 @@ export const CONFIG = {
     FETCH_TIMEOUT_MS: 15000,
     CONCURRENCY: 4,
     MAX_TEXT_LENGTH: 5000,
+    DEFAULT_MAX_ARTICLE_AGE_DAYS: 30,
     USER_AGENT: "Valet-Personal-Intelligence-Hub/1.0",
     ACCEPT_HEADER:
       "text/html,application/xhtml+xml,application/xml,application/json,text/plain,*/*",

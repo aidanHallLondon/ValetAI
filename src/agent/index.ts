@@ -18,6 +18,14 @@ import {
   type ModelSettings,
 } from "../db";
 import { getActivePromptVersions } from "./prompt_versioning";
+import { resolveRuntimeModelForRole } from "./model_resolver";
+import {
+  IPTC_PARENT_CHILDREN,
+  canonicalizeTokenKey,
+  getTokenWeight,
+  isTokenMuted,
+  type AlgorithmPreferences,
+} from "../ui/utils/algorithm";
 
 /**
  * Loads active model settings from SQLite with fallback defaults.
@@ -26,6 +34,9 @@ export function getActiveModelSettings(): ModelSettings {
   return getSetting<ModelSettings>("modelSettings", {
     llmBaseUrl: process.env.LM_STUDIO_BASE_URL || CONFIG.LM_STUDIO.DEFAULT_BASE_URL,
     llmModel: CONFIG.LM_STUDIO.MODELS.LLM,
+    llmModelPreferences: [CONFIG.LM_STUDIO.MODELS.LLM],
+    preferLoadedModel: true,
+    autoFallbackToAvailableModel: true,
     llmApiKey: process.env.LM_STUDIO_API_KEY || CONFIG.LM_STUDIO.DEFAULT_API_KEY,
     useCommonServerForThinking: true,
     thinkingBaseUrl: "",
@@ -52,6 +63,9 @@ export function getActiveModelSettings(): ModelSettings {
     curatorSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_CURATOR_SYSTEM_PROMPT,
     scoutEnabled: CONFIG.LM_STUDIO.DEFAULT_SCOUT_ENABLED,
     scoutModel: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL,
+    scoutModelPreferences: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL
+      ? [CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL]
+      : [],
     scoutMinScore: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MIN_SCORE,
     scoutSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT,
     scoutPromptTemplate: CONFIG.LM_STUDIO.DEFAULT_SCOUT_PROMPT_TEMPLATE,
@@ -67,14 +81,34 @@ export function getActiveModelSettings(): ModelSettings {
 /**
  * Creates an OpenAI client for LM Studio endpoints.
  */
-export function getModelClient(customBaseUrl?: string) {
+export function getModelClient(customBaseUrl?: string, customApiKey?: string) {
   const settings = getActiveModelSettings();
   const baseURL = customBaseUrl || settings.llmBaseUrl;
   return createOpenAI({
     baseURL,
-    apiKey: settings.llmApiKey || "lm-studio",
+    apiKey: customApiKey || settings.llmApiKey || "lm-studio",
     compatibility: "compatible",
   });
+}
+
+/**
+ * Resolves the OpenAI client for thinking, fast, or embedding model roles.
+ */
+function getClientForRole(settings: ModelSettings, role: "thinking" | "fast" | "embedding") {
+  if (role === "fast" && settings.useCommonServerForFast === false && settings.scoutBaseUrl) {
+    return getModelClient(settings.scoutBaseUrl, settings.scoutApiKey);
+  }
+  if (role === "thinking" && settings.useCommonServerForThinking === false && settings.thinkingBaseUrl) {
+    return getModelClient(settings.thinkingBaseUrl, settings.thinkingApiKey);
+  }
+  if (role === "embedding") {
+    const useCustom =
+      settings.useCommonServerForEmbedding === false || settings.useCustomEmbeddingsEndpoint === true;
+    if (useCustom && settings.embeddingsBaseUrl) {
+      return getModelClient(settings.embeddingsBaseUrl, settings.embeddingsApiKey);
+    }
+  }
+  return getModelClient(settings.llmBaseUrl, settings.llmApiKey);
 }
 
 /**
@@ -130,11 +164,12 @@ export function cleanupStaleProcessingItems(maxAgeMinutes: number = 3): number {
     const result = db.prepare(`
       UPDATE content
       SET status = CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END,
+          scout_status = CASE WHEN scout_status = 'processing' THEN (CASE WHEN analysis_json IS NOT NULL THEN 'passed' ELSE 'pending' END) ELSE scout_status END,
           reader_status = CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END,
           organiser_status = CASE WHEN organiser_status = 'processing' THEN (CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END) ELSE organiser_status END,
           curator_status = CASE WHEN curator_status = 'processing' THEN (CASE WHEN analysis_json IS NOT NULL THEN 'completed' ELSE 'pending' END) ELSE curator_status END,
           updated_at = datetime('now')
-      WHERE (status = 'processing' OR reader_status = 'processing' OR organiser_status = 'processing' OR curator_status = 'processing')
+      WHERE (status = 'processing' OR scout_status = 'processing' OR reader_status = 'processing' OR organiser_status = 'processing' OR curator_status = 'processing')
         AND updated_at < datetime('now', '-' || ? || ' minutes')
     `).run(maxAgeMinutes);
 
@@ -213,19 +248,150 @@ export interface ScoutTriageResult {
   timeMs: number;
 }
 
+export interface DeterministicSportFilterResult {
+  blocked: boolean;
+  matchedTopic?: string;
+  reason?: string;
+}
+
+const SUB_SPORT_URL_RULES: Array<{ topic: string; patterns: string[] }> = [
+  { topic: "motorsport", patterns: ["/sport/formula1/", "/sport/motorsport/", "/motorsport/", "/formula1/"] },
+  { topic: "football", patterns: ["/sport/football/", "/football/", "/soccer/"] },
+  { topic: "cricket", patterns: ["/sport/cricket/", "/cricket/"] },
+  { topic: "rugby", patterns: ["/sport/rugby/", "/sport/rugby-union/", "/sport/rugby-league/", "/rugby/"] },
+  { topic: "tennis & golf", patterns: ["/sport/tennis/", "/sport/golf/"] },
+  {
+    topic: "other sports",
+    patterns: [
+      "/sport/snooker/",
+      "/sport/boxing/",
+      "/sport/athletics/",
+      "/sport/cycling/",
+      "/sport/darts/",
+      "/sport/olympics/",
+      "/sport/horse-racing/",
+      "/sport/swimming/",
+    ],
+  },
+];
+
+/**
+ * Checks whether a sport URL is blocked by user preferences before triage.
+ */
+export function evaluateDeterministicSportFilter(
+  sourceUrl: string | null | undefined,
+  prefs: Partial<AlgorithmPreferences> | undefined
+): DeterministicSportFilterResult {
+  if (!sourceUrl || !prefs) return { blocked: false };
+  let pathname: string;
+  try {
+    pathname = new URL(sourceUrl).pathname.toLowerCase();
+  } catch {
+    return { blocked: false };
+  }
+  const normPath = pathname.endsWith("/") ? pathname : `${pathname}/`;
+
+  const sportMuted = isTokenMuted(prefs as AlgorithmPreferences, "sport");
+  const sportSuppressed = sportMuted || getTokenWeight(prefs as AlgorithmPreferences, "sport") <= -3;
+
+  for (const rule of SUB_SPORT_URL_RULES) {
+    if (!rule.patterns.some((pat) => normPath.includes(pat))) continue;
+    const subMuted = isTokenMuted(prefs as AlgorithmPreferences, rule.topic);
+    const subWeight = getTokenWeight(prefs as AlgorithmPreferences, rule.topic);
+    const hasMotorsportAliasBoost =
+      rule.topic === "motorsport" &&
+      (getTokenWeight(prefs as AlgorithmPreferences, "f1") > 0 ||
+        getTokenWeight(prefs as AlgorithmPreferences, "formula 1") > 0);
+    if (!subMuted && (subWeight > 0 || hasMotorsportAliasBoost)) {
+      return { blocked: false };
+    }
+    if (subMuted || subWeight <= -3 || sportSuppressed) {
+      return {
+        blocked: true,
+        matchedTopic: rule.topic,
+        reason: `Excluded sport URL (${rule.topic}) matched user preferences`,
+      };
+    }
+    return { blocked: false };
+  }
+
+  if ((normPath.includes("/sport/") || normPath.includes("/sports/")) && sportSuppressed) {
+    return {
+      blocked: true,
+      matchedTopic: "sport",
+      reason: "Excluded generic sport URL matched user preferences",
+    };
+  }
+
+  return { blocked: false };
+}
+
+function buildScoutPreferenceDirectives(prefs: Partial<AlgorithmPreferences> | undefined): string {
+  if (!prefs) return "";
+  const weights = prefs.tokenWeights || prefs.tagTemperatures || {};
+  const muted = prefs.tokenMuted || prefs.tagMuted || {};
+  const activeSources = new Set(
+    (db.prepare("SELECT name FROM sources").all() as Array<{ name: string }>).map((s) =>
+      s.name.trim().toLowerCase()
+    )
+  );
+
+  const excludes = new Set<string>();
+  const exceptions = new Set<string>();
+
+  for (const [k, isBlocked] of Object.entries(muted)) {
+    if (!isBlocked) continue;
+    const canon = canonicalizeTokenKey(k);
+    if (!activeSources.has(canon) && canon !== "general") excludes.add(canon);
+  }
+  for (const [k, w] of Object.entries(weights)) {
+    if (typeof w !== "number") continue;
+    const canon = canonicalizeTokenKey(k);
+    if (activeSources.has(canon) || canon === "general") continue;
+    if (w <= -2) excludes.add(canon);
+  }
+
+  for (const parent of excludes) {
+    const children = IPTC_PARENT_CHILDREN[parent] || [];
+    for (const child of children) {
+      if (!isTokenMuted(prefs as AlgorithmPreferences, child) && getTokenWeight(prefs as AlgorithmPreferences, child) > 0) {
+        exceptions.add(child);
+      }
+    }
+  }
+
+  const lines: string[] = [];
+  if (excludes.size > 0) {
+    lines.push(
+      `STRICTLY EXCLUDE (set pass=false, relevanceScore<=10): ${Array.from(excludes).join(", ")}`
+    );
+  }
+  if (exceptions.size > 0) {
+    lines.push(
+      `WHITELISTED EXCEPTIONS (allow even if parent excluded): ${Array.from(exceptions).join(", ")}`
+    );
+  }
+  return lines.join("\n");
+}
+
 /**
  * Runs Scout triage classification on a single content item.
  */
 export async function triageSingleContentItem(
   contentOrId: ContentRecord | number
 ): Promise<ScoutTriageResult> {
-  const item: ContentRecord =
-    typeof contentOrId === "number"
-      ? parseContentRecord(db.prepare("SELECT * FROM content WHERE id = ?").get(contentOrId))
-      : contentOrId;
-
-  if (!item) {
-    throw new Error(`Content item not found`);
+  let item: ContentRecord;
+  if (typeof contentOrId === "number") {
+    const rawRow = db.prepare("SELECT * FROM content WHERE id = ?").get(contentOrId);
+    if (!rawRow) {
+      throw new Error(`Content item #${contentOrId} not found`);
+    }
+    item = parseContentRecord(rawRow);
+  } else {
+    if (!contentOrId) {
+      throw new Error("Content item not found");
+    }
+    item = contentOrId;
   }
 
   const settings = getActiveModelSettings();
@@ -251,13 +417,46 @@ export async function triageSingleContentItem(
     };
   }
 
-  db.prepare(`UPDATE content SET scout_status = 'processing' WHERE id = ?`).run(item.id);
+  const rawPrefs = getSetting<Partial<AlgorithmPreferences>>(
+    "feedPreferences",
+    getSetting<Partial<AlgorithmPreferences>>("algorithmPreferences", {})
+  );
+  const deterministicSport = evaluateDeterministicSportFilter(item.source_url, rawPrefs);
+  if (deterministicSport.blocked) {
+    const reason = deterministicSport.reason || "Excluded sport article matched user preferences";
+    db.prepare(`
+      UPDATE content
+      SET status = 'triage_discarded',
+          scout_status = 'discarded',
+          scout_version = @scout_version,
+          scout_reason = @reason,
+          scout_score = 5,
+          updated_at = datetime('now')
+      WHERE id = @id
+    `).run({
+      id: item.id,
+      reason,
+      scout_version: activeVersions.scout.version,
+    });
+    console.log(`[Agent] 🎯 Deterministic filter DISCARDED content #${item.id}: "${reason}"`);
+    return {
+      passed: false,
+      score: 5,
+      reason,
+      category: "sport",
+      timeMs: 0,
+    };
+  }
+
+  db.prepare(`UPDATE content SET scout_status = 'processing', updated_at = datetime('now') WHERE id = ?`).run(item.id);
   const tScoutStart = Date.now();
 
   try {
     const cleanItemText = stripHtmlAndEntities(item.raw_text, true);
-    const scoutModel = settings.scoutModel || settings.llmModel;
+    const resolvedFast = await resolveRuntimeModelForRole("fast", settings);
+    const scoutModel = resolvedFast.modelId;
     const userDirectives = settings.assistantMasterDirective || settings.userPreferencesNotes || "";
+    const prefDirectivesBlock = buildScoutPreferenceDirectives(rawPrefs);
     const sourceRow = item.source_id
       ? (db.prepare("SELECT name FROM sources WHERE id = ?").get(item.source_id) as { name: string } | undefined)
       : undefined;
@@ -271,14 +470,17 @@ export async function triageSingleContentItem(
     const scoutSystemPrompt = (
       "Do NOT think. Do NOT write <think> tags or conversational prose. Immediately output ONLY the raw JSON object.\n\n" +
       baseScoutPrompt +
+      (prefDirectivesBlock ? `\n\n${prefDirectivesBlock}` : "") +
       "\n\nRespond strictly with a valid JSON object in this format:\n" +
       '{"pass": boolean, "reason": string, "category": string, "relevanceScore": number}'
     ).replace("{{userDirectives}}", userDirectives);
 
     const userContent = `=== INCOMING ARTICLE TO EVALUATE ===\nTitle: ${articleTitle}\nSource: ${sourceName}\nContent Preview:\n${articlePreview}\n\nRespond strictly with raw JSON:`;
 
-    console.log(`[Agent] 🎯 Scout triaging content #${item.id} with ${scoutModel}...`);
-    const llmClient = getModelClient(settings.llmBaseUrl);
+    console.log(
+      `[Agent] 🎯 Scout triaging content #${item.id} with ${scoutModel} (${resolvedFast.reason})...`
+    );
+    const llmClient = getModelClient(resolvedFast.baseUrl, resolvedFast.apiKey);
     const scoutRes = await generateText({
       model: llmClient(scoutModel),
       messages: [
@@ -287,6 +489,7 @@ export async function triageSingleContentItem(
       ],
       temperature: 0.1,
       maxTokens: 160,
+      abortSignal: AbortSignal.timeout(90_000),
     });
 
     const scoutTimeMs = Date.now() - tScoutStart;
@@ -325,7 +528,7 @@ export async function triageSingleContentItem(
     if (score > 0 && score <= 10) {
       score = score * 10;
     }
-    const minScore = Number(settings.scoutMinScore || 35);
+    const minScore = Number(settings.scoutMinScore ?? 35);
     const shouldPass = parsedScout?.pass === false ? false : score >= minScore;
     const reason = parsedScout?.reason || (shouldPass ? "Passed triage filter" : "Low relevance or excluded category");
     const category = parsedScout?.category || "general";
@@ -421,19 +624,21 @@ export async function processSingleContentItem(
 ): Promise<ProcessedAnalysis> {
   const itemStartTime = Date.now();
   let scoutTimeMs = 0;
+  let triageScore: number | null = null;
   let embedTimeMs = 0;
   let readerTimeMs = 0;
   let clusterTimeMs = 0;
 
   const settings = getActiveModelSettings();
   const activeVersions = getActivePromptVersions();
+  const resolvedThinking = await resolveRuntimeModelForRole("thinking", settings);
 
   console.log(
-    `[Agent] Processing content #${item.id} using LLM=${settings.llmModel}, Embed=${settings.embeddingModel}, Scout=${settings.scoutModel}`
+    `[Agent] Processing content #${item.id} using LLM=${resolvedThinking.modelId} (${resolvedThinking.reason}), Embed=${settings.embeddingModel}, Scout=${settings.scoutModel}`
   );
 
-  const embedClient = getModelClient(settings.embeddingsBaseUrl || settings.llmBaseUrl);
-  const llmClient = getModelClient(settings.llmBaseUrl);
+  const embedClient = getClientForRole(settings, "embedding");
+  const llmClient = getModelClient(resolvedThinking.baseUrl, resolvedThinking.apiKey);
 
   // Step 0: Clean raw text to ensure no unescaped HTML entities, markup, or base64 tokens reach models
   // Preserve paragraph newlines so headline and body remain distinctly identifiable
@@ -443,6 +648,7 @@ export async function processSingleContentItem(
   if (settings.scoutEnabled !== false) {
     const triage = await triageSingleContentItem(item);
     scoutTimeMs = triage.timeMs;
+    triageScore = triage.score;
 
     if (!triage.passed) {
       const totalMs = Date.now() - itemStartTime;
@@ -477,6 +683,7 @@ export async function processSingleContentItem(
   const embedRes = await embed({
     model: embedClient.embedding(settings.embeddingModel),
     value: cleanItemText,
+    abortSignal: AbortSignal.timeout(30_000),
   });
   embedTimeMs = Date.now() - tEmbedStart;
   const embedding = embedRes.embedding;
@@ -600,7 +807,12 @@ export async function processSingleContentItem(
       new Set(entityMatches.filter((e) => !stopWords.has(e) && e.length >= 3))
     ).slice(0, 6);
 
-    const relevanceScore = item.scout_score && item.scout_score > 0 ? item.scout_score : 70;
+    const relevanceScore =
+      triageScore !== null && triageScore > 0
+        ? triageScore
+        : item.scout_score && item.scout_score > 0
+          ? item.scout_score
+          : 70;
 
     validatedAnalysis = {
       title: articleTitle,
@@ -619,20 +831,21 @@ export async function processSingleContentItem(
     promptRecord = JSON.stringify(messages, null, 2);
     try {
       db.prepare(`UPDATE content SET last_prompt = ? WHERE id = ?`).run(promptRecord, item.id);
-    } catch {}
+    } catch { }
 
     try {
       const tLlmStart = Date.now();
       const genRes = await generateText({
-        model: llmClient(settings.llmModel),
+        model: llmClient(resolvedThinking.modelId),
         messages,
         temperature: 0.1,
+        abortSignal: AbortSignal.timeout(90_000),
       });
       readerTimeMs = Date.now() - tLlmStart;
       rawOutput = genRes.text;
       if (genRes.usage) {
         recordTokenUsage(
-          settings.llmModel,
+          resolvedThinking.modelId,
           "llm",
           genRes.usage.promptTokens || 0,
           genRes.usage.completionTokens || 0
@@ -651,7 +864,7 @@ export async function processSingleContentItem(
       }
       try {
         db.prepare(`UPDATE content SET last_response = ? WHERE id = ?`).run(llmErrMsg, item.id);
-      } catch {}
+      } catch { }
       if (llmErr instanceof Error) {
         llmErr.message = llmErrMsg;
       }
@@ -669,7 +882,7 @@ export async function processSingleContentItem(
     if (!jsonMatch) {
       try {
         db.prepare(`UPDATE content SET last_response = ? WHERE id = ?`).run(rawOutput, item.id);
-      } catch {}
+      } catch { }
       throw new Error(`LLM output did not contain valid JSON: ${cleanedText.slice(0, 150)}`);
     }
 
@@ -679,12 +892,30 @@ export async function processSingleContentItem(
     } catch (parseErr) {
       try {
         db.prepare(`UPDATE content SET last_response = ? WHERE id = ?`).run(rawOutput, item.id);
-      } catch {}
+      } catch { }
       throw new Error(`JSON parsing failed: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`);
     }
 
     validatedAnalysis = ProcessedAnalysisSchema.parse(parsedJson);
   }
+
+  // Persist analysis before story clustering so Organiser reads synthesized title, summary, and entities
+  db.prepare(
+    `UPDATE content
+     SET analysis_json = @analysis_json,
+         reader_version = @reader_version,
+         reader_status = 'completed',
+         last_prompt = @last_prompt,
+         last_response = @last_response,
+         updated_at = datetime('now')
+     WHERE id = @id`
+  ).run({
+    id: item.id,
+    analysis_json: JSON.stringify(validatedAnalysis),
+    reader_version: activeVersions.reader.version,
+    last_prompt: promptRecord,
+    last_response: rawOutput,
+  });
 
   // Step 5: Cluster completed article into active stories / threads
   try {
@@ -705,26 +936,17 @@ export async function processSingleContentItem(
     total: totalTimeMs,
   };
 
-  // Step 6: Save parsed JSON results and timing logs to the database and mark 'completed'
+  // Step 6: Save timing logs and mark 'completed'
   db.prepare(
     `UPDATE content
      SET status = 'completed',
-         analysis_json = @analysis_json,
-         reader_version = @reader_version,
-         reader_status = 'completed',
          error_message = NULL,
-         last_prompt = @last_prompt,
-         last_response = @last_response,
          processing_time_ms = @processing_time_ms,
          stage_timings = @stage_timings,
          updated_at = datetime('now')
      WHERE id = @id`
   ).run({
     id: item.id,
-    analysis_json: JSON.stringify(validatedAnalysis),
-    reader_version: activeVersions.reader.version,
-    last_prompt: promptRecord,
-    last_response: rawOutput,
     processing_time_ms: totalTimeMs,
     stage_timings: JSON.stringify(stageTimings),
   });

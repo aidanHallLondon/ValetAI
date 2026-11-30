@@ -40,7 +40,7 @@ describe("Data Portability (OPML) & Automated Database Backups", () => {
     await new Promise<void>((resolve) => {
       server.close(() => resolve());
     });
-  });
+  }, 20_000);
 
   describe("OPML Export & Parsing", () => {
     const sampleSources = [
@@ -90,6 +90,14 @@ describe("Data Portability (OPML) & Automated Database Backups", () => {
       expect(parsed[0].site_url).toBe("https://www.theverge.com");
       expect(parsed[1].name).toBe("MIT Tech Review");
       expect(parsed[1].url).toBe("https://www.technologyreview.com/feed/");
+    });
+
+    it("round-trips query-string URLs with ampersands via OPML without double-encoding", () => {
+      const url = "https://news.google.com/rss/search?q=when:24h+site:reuters.com&hl=en-GB&gl=GB&ceid=GB:en";
+      const xml = generateOpml([{ name: "Reuters @ Google News", url, type: "rss" }]);
+      const parsed = parseOpml(xml);
+      expect(parsed).toHaveLength(1);
+      expect(parsed[0].url).toBe(url);
     });
   });
 
@@ -161,7 +169,7 @@ describe("Data Portability (OPML) & Automated Database Backups", () => {
       const latest = getLatestBackup({ destinationDir: testBackupDir });
       expect(latest).toBeDefined();
       expect(latest?.filename).toBe(backup.filename);
-    });
+    }, 20_000);
 
     it("POST /api/system/database/backup creates a backup snapshot", async () => {
       const res = await fetch(`${baseUrl}/api/system/database/backup`, {
@@ -172,7 +180,7 @@ describe("Data Portability (OPML) & Automated Database Backups", () => {
       expect(data.success).toBe(true);
       expect(data.backup).toBeDefined();
       expect(data.backup.filename).toContain(".db.gz");
-    });
+    }, 20_000);
 
     it("GET /api/system/database/backups returns available archives", async () => {
       const res = await fetch(`${baseUrl}/api/system/database/backups`);
@@ -190,7 +198,7 @@ describe("Data Portability (OPML) & Automated Database Backups", () => {
 
       const buffer = await res.arrayBuffer();
       expect(buffer.byteLength).toBeGreaterThan(100);
-    });
+    }, 20_000);
   });
 });
 

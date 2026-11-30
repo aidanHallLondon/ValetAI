@@ -3,9 +3,13 @@ import {
   normalizeTokenKey,
   normalizeTagKey,
   weightToSourceMultiplier,
+  weightToTopicMultiplier,
   calculateArticleEffectiveScore,
   filterCleanEntities,
   extractArticleTags,
+  canonicalizeTokenKey,
+  migrateLegacyPreferenceKeys,
+  recordVectorVote,
   DEFAULT_ALGORITHM_PREFERENCES,
   type AlgorithmPreferences,
 } from "../src/ui/utils/algorithm";
@@ -28,6 +32,13 @@ describe("Algorithm Normalization & Weights", () => {
     expect(weightToSourceMultiplier(-1)).toBe(0.7);
     expect(weightToSourceMultiplier(-2)).toBe(0.4);
     expect(weightToSourceMultiplier(-3)).toBe(0.1);
+  });
+
+  it("caps source multipliers above +3 and applies strong topic suppression", () => {
+    expect(weightToSourceMultiplier(9)).toBeLessThanOrEqual(2.8);
+    expect(weightToTopicMultiplier(-3)).toBe(0.05);
+    expect(weightToTopicMultiplier(3)).toBe(2.1);
+    expect(canonicalizeTokenKey("Football & Soccer")).toBe("football");
   });
 });
 
@@ -173,6 +184,179 @@ describe("Article Scoring & Ranking", () => {
       categoryLabels: ["Geopolitics"],
     });
     expect(categoryBoosted.effectiveScore).toBeGreaterThan(baseline.effectiveScore);
+  });
+
+  it("prevents high source boosts from outranking suppressed -3 sport topics", () => {
+    const sportItem: HydratedContentRecord = {
+      ...baseItem,
+      id: 901,
+      source_name: "BBC News",
+      analysis: {
+        title: "Helm signs new Middlesex contract",
+        summary: "Cricket contract news.",
+        category: "general",
+        sentiment: "neutral",
+        keyEntities: ["Helm", "Middlesex"],
+        actionItems: [],
+        relevanceScore: 70,
+      },
+    };
+    const techItem: HydratedContentRecord = {
+      ...baseItem,
+      id: 902,
+      source_name: "Independent Tech Blog",
+      analysis: {
+        title: "New Compiler Optimizations",
+        summary: "Systems programming benchmarks.",
+        category: "technology",
+        sentiment: "neutral",
+        keyEntities: ["LLVM"],
+        actionItems: [],
+        relevanceScore: 70,
+      },
+    };
+
+    const prefs: AlgorithmPreferences = {
+      ...DEFAULT_ALGORITHM_PREFERENCES,
+      tokenWeights: {
+        "bbc news": 9,
+        sport: -3,
+        cricket: -3,
+      },
+    };
+
+    const sportScore = calculateArticleEffectiveScore(sportItem, prefs, {
+      categoryLabels: ["Sport", "Cricket"],
+      categoryPaths: [["Sport", "Cricket"]],
+    });
+    const techScore = calculateArticleEffectiveScore(techItem, prefs, {
+      categoryLabels: ["Science & Tech", "Software & Cloud"],
+      categoryPaths: [["Science & Tech", "Software & Cloud"]],
+    });
+
+    expect(sportScore.rankScore).toBeLessThan(techScore.rankScore * 0.1);
+    expect(sportScore.vectorMultiplier).toBeLessThanOrEqual(0.05);
+  });
+
+  it("supports legacy category aliases and migrates legacy preference keys", () => {
+    const prefsWithLegacy: AlgorithmPreferences = {
+      ...DEFAULT_ALGORITHM_PREFERENCES,
+      tokenWeights: {
+        "football & soccer": -3,
+        "tennis, golf & athletics": -3,
+        "science & technology": 2,
+      },
+      votedVectors: {
+        "football & soccer": {
+          id: "football & soccer",
+          tags: ["football & soccer"],
+          weight: -3,
+          updatedAt: 1,
+        },
+      },
+    };
+
+    const footballScore = calculateArticleEffectiveScore(baseItem, prefsWithLegacy, {
+      categoryLabels: ["Sport", "Football"],
+      categoryPaths: [["Sport", "Football"]],
+    });
+    const neutralScore = calculateArticleEffectiveScore(baseItem, DEFAULT_ALGORITHM_PREFERENCES, {
+      categoryLabels: ["Sport", "Football"],
+      categoryPaths: [["Sport", "Football"]],
+    });
+    expect(footballScore.rankScore).toBeLessThan(neutralScore.rankScore * 0.2);
+
+    const migrated = migrateLegacyPreferenceKeys(prefsWithLegacy);
+    expect(migrated.tokenWeights.football).toBe(-3);
+    expect(migrated.tokenWeights["tennis & golf"]).toBe(-3);
+    expect(migrated.tokenWeights["science & tech"]).toBe(2);
+    expect(migrated.votedVectors?.football?.tags).toEqual(["football"]);
+  });
+
+  it("rescues a muted parent only via its boosted child subtopic, never via siblings or sources", () => {
+    const prefs: AlgorithmPreferences = {
+      ...DEFAULT_ALGORITHM_PREFERENCES,
+      tokenMuted: { sport: true },
+      tokenWeights: {
+        sport: -3,
+        motorsport: 1,
+        "london news": 2,
+        "bbc news": 9,
+      },
+    };
+
+    const f1Score = calculateArticleEffectiveScore(
+      { ...baseItem, source_name: "BBC News" },
+      prefs,
+      {
+        categoryLabels: ["Sport", "Motorsport"],
+        categoryPaths: [["Sport", "Motorsport"]],
+      }
+    );
+    expect(f1Score.isMuted).toBe(false);
+    expect(f1Score.rankScore).toBeGreaterThan(0);
+
+    const footballLondonScore = calculateArticleEffectiveScore(
+      { ...baseItem, source_name: "BBC News" },
+      prefs,
+      {
+        categoryLabels: ["Sport", "Football", "Local", "London News"],
+        categoryPaths: [
+          ["Sport", "Football"],
+          ["Local", "London News"],
+        ],
+      }
+    );
+    expect(footballLondonScore.isMuted).toBe(true);
+    expect(footballLondonScore.rankScore).toBe(0);
+  });
+
+  it("omits placeholder general category when rich categoryLabels exist and avoids cross-topic vector bleed", () => {
+    const bbcGeneralItem: HydratedContentRecord = {
+      ...baseItem,
+      source_name: "BBC News",
+      analysis: {
+        title: "Match Report",
+        summary: "Football match",
+        category: "general",
+        sentiment: "neutral",
+        keyEntities: ["Arsenal"],
+        actionItems: [],
+        relevanceScore: 70,
+      },
+    };
+    const tags = extractArticleTags(bbcGeneralItem, ["Sport", "Football"]);
+    expect(tags).not.toContain("general");
+    expect(tags).toContain("sport");
+    expect(tags).toContain("football");
+
+    const { nextPrefs } = recordVectorVote(
+      DEFAULT_ALGORITHM_PREFERENCES,
+      ["bbc news", "general", "cricket"],
+      "down",
+      10
+    );
+    const techOnBbcScore = calculateArticleEffectiveScore(
+      {
+        ...bbcGeneralItem,
+        id: 999,
+        analysis: {
+          title: "UK Semiconductor Research",
+          summary: "New chip lab opens.",
+          category: "general",
+          sentiment: "neutral",
+          keyEntities: ["ARM"],
+          actionItems: [],
+          relevanceScore: 70,
+        },
+      },
+      nextPrefs,
+      {
+        categoryLabels: ["Science & Tech", "Hardware"],
+        categoryPaths: [["Science & Tech", "Hardware"]],
+      }
+    );
+    expect(techOnBbcScore.vectorMultiplier).toBe(1);
   });
 });
 

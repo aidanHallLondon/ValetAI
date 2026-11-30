@@ -120,5 +120,28 @@ describe("Article Narrative Extraction & Deduplication", () => {
     expect(reconstructed).toContain("Scientists at CERN");
     expect(reconstructed).toContain("Further papers will be published");
   });
+
+  it("decodes residual HTML entities in headlines, summaries, and paragraphs", () => {
+    const item = {
+      raw_text:
+        "&ldquo;What&rsquo;s Next?&rdquo;\n\nClaude&rsquo;s &ldquo;harness-less&rdquo; environment test.",
+      analysis: {
+        title: "&ldquo;What&rsquo;s Next?&rdquo;",
+        summary: "Claude&rsquo;s &ldquo;harness-less&rdquo; summary.",
+      },
+      source_name: "Hacker News",
+      id: 777,
+    };
+
+    const narrative = extractArticleNarrative(item);
+    expect(narrative.headline).toBe("“What’s Next?”");
+    expect(narrative.opening).toBe("Claude’s “harness-less” summary.");
+
+    const paragraphs = formatArticleParagraphs(item.raw_text);
+    expect(paragraphs).toEqual([
+      "“What’s Next?”",
+      "Claude’s “harness-less” environment test.",
+    ]);
+  });
 });
 

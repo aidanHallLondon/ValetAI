@@ -186,6 +186,7 @@ export function getDatabaseTelemetry(): {
     processing: 0,
     completed: 0,
     failed: 0,
+    triage_discarded: 0,
   };
 
   for (const row of countsRaw) {
@@ -219,6 +220,18 @@ export function toFloat32VectorBuffer(vector: number[]): Buffer {
     floatArray.byteOffset,
     floatArray.byteLength
   );
+}
+
+/**
+ * Converts a SQLite BLOB Buffer into an alignment-safe Float32Array vector.
+ */
+export function bufferToFloat32Array(buffer: Buffer): Float32Array {
+  const floatLen = Math.floor(buffer.byteLength / Float32Array.BYTES_PER_ELEMENT);
+  if (buffer.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0) {
+    return new Float32Array(buffer.buffer, buffer.byteOffset, floatLen);
+  }
+  const copy = Buffer.from(buffer);
+  return new Float32Array(copy.buffer, copy.byteOffset, floatLen);
 }
 
 /**
@@ -412,14 +425,21 @@ export function getTokenUsageSummary(): TokenUsageSummary {
       totalTokens += t;
       totalCalls += count;
 
-      byModel[r.model] = {
-        model: r.model,
-        type: r.type,
-        promptTokens: p,
-        completionTokens: c,
-        totalTokens: t,
-        callCount: count,
-      };
+      if (byModel[r.model]) {
+        byModel[r.model].promptTokens += p;
+        byModel[r.model].completionTokens += c;
+        byModel[r.model].totalTokens += t;
+        byModel[r.model].callCount += count;
+      } else {
+        byModel[r.model] = {
+          model: r.model,
+          type: r.type,
+          promptTokens: p,
+          completionTokens: c,
+          totalTokens: t,
+          callCount: count,
+        };
+      }
     }
 
     return {

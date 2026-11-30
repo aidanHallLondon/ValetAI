@@ -1,4 +1,4 @@
-import { db, ProcessedAnalysisSchema, type ProcessedAnalysis } from "../db";
+import { db, ProcessedAnalysisSchema, bufferToFloat32Array as bufferToFloatArray, type ProcessedAnalysis } from "../db";
 import { CONFIG } from "../config";
 import type { HydratedContentRecord } from "../db/schema";
 import { getActivePromptVersions } from "./prompt_versioning";
@@ -31,17 +31,6 @@ export function cosineSimilarity(vecA: number[] | Float32Array, vecB: number[] |
 
   if (normA === 0 || normB === 0) return 0;
   return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
-}
-
-/**
- * Converts a database buffer into a Float32Array vector.
- */
-function bufferToFloatArray(buffer: Buffer): Float32Array {
-  return new Float32Array(
-    buffer.buffer,
-    buffer.byteOffset,
-    buffer.byteLength / Float32Array.BYTES_PER_ELEMENT
-  );
 }
 
 /**

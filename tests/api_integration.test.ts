@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { Server } from "node:http";
 import { app } from "../src/ui";
+import { db } from "../src/db";
 
 describe("API Integration Test Suite", () => {
   let server: Server;
@@ -83,6 +84,41 @@ describe("API Integration Test Suite", () => {
         body: JSON.stringify({ is_read: true }),
       });
       expect(res.status).toBe(404);
+    });
+
+    it("PATCH /api/content/:id/read sets read_at when marked read and clears it when unread", async () => {
+      const inserted = db
+        .prepare(
+          `INSERT INTO content (raw_text, status, is_read)
+           VALUES ('Temporary test article for read_at', 'completed', 0)`
+        )
+        .run();
+      const testId = Number(inserted.lastInsertRowid);
+
+      try {
+        const markReadRes = await fetch(`${baseUrl}/api/content/${testId}/read`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ is_read: true }),
+        });
+        expect(markReadRes.status).toBe(200);
+        const readData = await markReadRes.json();
+        expect(readData.item.is_read).toBe(true);
+        expect(typeof readData.item.read_at).toBe("string");
+        expect(Number.isFinite(Date.parse(readData.item.read_at))).toBe(true);
+
+        const markUnreadRes = await fetch(`${baseUrl}/api/content/${testId}/read`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ is_read: false }),
+        });
+        expect(markUnreadRes.status).toBe(200);
+        const unreadData = await markUnreadRes.json();
+        expect(unreadData.item.is_read).toBe(false);
+        expect(unreadData.item.read_at).toBeNull();
+      } finally {
+        db.prepare("DELETE FROM content WHERE id = ?").run(testId);
+      }
     });
   });
 

@@ -2,6 +2,7 @@ import { generateText } from "ai";
 import { z } from "zod";
 import { db, getSetting, setSetting, recordTokenUsage, ProcessedAnalysisSchema } from "../db";
 import { getActiveModelSettings, getModelClient } from "./index";
+import { resolveRuntimeModelForRole } from "./model_resolver";
 import { CONFIG } from "../config";
 
 const PreferenceSupervisorResultSchema = z.object({
@@ -88,8 +89,9 @@ export async function checkUserPreferencesWithSupervisor(
   preferencesText: string
 ): Promise<PreferenceSupervisorResult> {
   const settings = getActiveModelSettings();
-  const llmClient = getModelClient(settings.llmBaseUrl);
-  const model = settings.llmModel;
+  const resolved = await resolveRuntimeModelForRole("thinking", settings);
+  const llmClient = getModelClient(resolved.baseUrl, resolved.apiKey);
+  const model = resolved.modelId;
 
   const supervisorSystem =
     settings.assistantSupervisorPrompt ||
@@ -132,6 +134,7 @@ export async function checkUserPreferencesWithSupervisor(
         { role: "user", content: prompt },
       ],
       temperature: 0.1,
+      abortSignal: AbortSignal.timeout(90_000),
     });
 
     if (res.usage) {
@@ -191,8 +194,9 @@ export async function synthesizeAssistantDirective(
   rawPreferencesNotes?: string
 ): Promise<AssistantSynthesisResult> {
   const settings = getActiveModelSettings();
-  const llmClient = getModelClient(settings.llmBaseUrl);
-  const model = settings.llmModel;
+  const resolved = await resolveRuntimeModelForRole("thinking", settings);
+  const llmClient = getModelClient(resolved.baseUrl, resolved.apiKey);
+  const model = resolved.modelId;
 
   const userNotes =
     rawPreferencesNotes ||
@@ -226,16 +230,52 @@ export async function synthesizeAssistantDirective(
   const articleVotes: Record<number, "up" | "down"> = rawPrefs.articleVotes || {};
   const tokenWeights: Record<string, number> =
     rawPrefs.tokenWeights || rawPrefs.tagTemperatures || {};
+  const tokenMuted: Record<string, boolean> =
+    rawPrefs.tokenMuted || rawPrefs.tagMuted || {};
   let upvoteCount = 0;
   let downvoteCount = 0;
   const votedItemsSummary: string[] = [];
 
-  for (const [token, weight] of Object.entries(tokenWeights)) {
-    if (typeof weight === "number" && weight !== 0) {
-      votedItemsSummary.push(
-        `- [TOPIC/TAG ${weight > 0 ? `+${weight}` : weight}] ${token}`
-      );
+  // Separate sources from topics so positive topics never get dumped into Exclusions.
+  const allSources = db
+    .prepare("SELECT name, url FROM sources WHERE enabled = 1")
+    .all() as Array<{ name: string; url: string }>;
+  const sourceNameSet = new Set(allSources.map((s) => s.name.trim().toLowerCase()));
+
+  const boostedTopics: string[] = [];
+  const suppressedTopics: string[] = [];
+  const boostedSources: string[] = [];
+
+  for (const [rawToken, mutedFlag] of Object.entries(tokenMuted)) {
+    if (mutedFlag) {
+      suppressedTopics.push(`- [BLOCKED TOPIC] ${rawToken}`);
     }
+  }
+
+  for (const [token, weight] of Object.entries(tokenWeights)) {
+    if (typeof weight !== "number" || weight === 0) continue;
+    const norm = token.trim().toLowerCase();
+    if (norm === "general") continue;
+    if (sourceNameSet.has(norm)) {
+      if (weight > 0) boostedSources.push(`- [BOOSTED SOURCE +${weight}] ${token}`);
+      else suppressedTopics.push(`- [DEMOTED SOURCE ${weight}] ${token}`);
+      continue;
+    }
+    if (weight > 0) {
+      boostedTopics.push(`- [BOOSTED TOPIC +${weight}] ${token}`);
+    } else if (!tokenMuted[token] && !tokenMuted[norm]) {
+      suppressedTopics.push(`- [SUPPRESSED TOPIC ${weight}] ${token}`);
+    }
+  }
+
+  if (boostedSources.length > 0) {
+    votedItemsSummary.push("ACTIVE SOURCES:\n" + boostedSources.join("\n"));
+  }
+  if (boostedTopics.length > 0) {
+    votedItemsSummary.push("BOOSTED TOPICS (+):\n" + boostedTopics.join("\n"));
+  }
+  if (suppressedTopics.length > 0) {
+    votedItemsSummary.push("SUPPRESSED/BLOCKED TOPICS (-):\n" + suppressedTopics.join("\n"));
   }
 
   for (const [idStr, dir] of Object.entries(articleVotes)) {
@@ -253,10 +293,8 @@ export async function synthesizeAssistantDirective(
     }
   }
 
-  // 3. Gather Active Sources
-  const activeSources = db
-    .prepare("SELECT name, url FROM sources WHERE enabled = 1")
-    .all() as Array<{ name: string; url: string }>;
+  // 3. Gather Active Sources (reusing query from Step 2)
+  const activeSources = allSources;
 
   // 4. Assistant Synthesis Prompt constructed with discrete system role and context messages
   const systemPrompt =
@@ -327,6 +365,7 @@ export async function synthesizeAssistantDirective(
       model: llmClient(model),
       messages,
       temperature: 0.2,
+      abortSignal: AbortSignal.timeout(90_000),
     });
 
     if (res.usage) {
@@ -392,6 +431,7 @@ export async function synthesizeAssistantDirective(
       model: llmClient(model),
       messages: [{ role: "user", content: supervisorAuditPrompt }],
       temperature: 0.1,
+      abortSignal: AbortSignal.timeout(90_000),
     });
 
     if (supRes.usage) {

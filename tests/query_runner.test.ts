@@ -22,6 +22,11 @@ describe("queryRunner utilities", () => {
     expect(isReadOnlySql("DROP TABLE sources")).toBe(false);
     expect(isReadOnlySql("ALTER TABLE content ADD COLUMN evil TEXT")).toBe(false);
     expect(isReadOnlySql("CREATE TABLE hacked (id INT)")).toBe(false);
+    expect(isReadOnlySql("WITH x AS (SELECT 1)\nDELETE\nFROM content")).toBe(false);
+    expect(isReadOnlySql("REPLACE INTO sources (name) VALUES ('evil')")).toBe(false);
+    expect(isReadOnlySql("PRAGMA journal_mode = DELETE")).toBe(false);
+    expect(isReadOnlySql("PRAGMA writable_schema = ON")).toBe(false);
+    expect(isReadOnlySql("PRAGMA journal_mode")).toBe(true);
   });
 
   it("inspects database schema and table columns from in-memory SQLite", () => {

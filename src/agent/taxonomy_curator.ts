@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { db, ProcessedAnalysisSchema, type ProcessedAnalysis } from "../db";
+import { db, ProcessedAnalysisSchema, type ProcessedAnalysis, bufferToFloat32Array as bufferToFloatArray } from "../db";
 import { cosineSimilarity } from "./story_clusterer";
 import { getActivePromptVersions } from "./prompt_versioning";
 
@@ -43,17 +43,6 @@ export interface TaxonomyCuratorResult {
   totalEntitiesConsolidated: number;
   shelves: CuratedShelf[];
   lastCuratedAt: string;
-}
-
-/**
- * Converts a database buffer into a Float32Array vector.
- */
-function bufferToFloatArray(buffer: Buffer): Float32Array {
-  return new Float32Array(
-    buffer.buffer,
-    buffer.byteOffset,
-    buffer.byteLength / Float32Array.BYTES_PER_ELEMENT
-  );
 }
 
 // Canonical shelf archetypes for theme classification

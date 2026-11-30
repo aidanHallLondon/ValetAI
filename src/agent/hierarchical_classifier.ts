@@ -1,10 +1,22 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { embedMany, generateText } from "ai";
 import { z } from "zod";
-import { db } from "../db";
+import { db, bufferToFloat32Array } from "../db";
 import { getActiveModelSettings } from "./index";
+import { resolveRuntimeModelForRole } from "./model_resolver";
 import { IPTC_MEDIA_TOPICS } from "./iptc_topics";
 import { parseSourceTags } from "./source_tagger";
+
+async function getThinkingLlmClient() {
+  const settings = getActiveModelSettings();
+  const resolved = await resolveRuntimeModelForRole("thinking", settings);
+  const client = createOpenAI({
+    baseURL: resolved.baseUrl,
+    apiKey: resolved.apiKey,
+    compatibility: "compatible",
+  });
+  return { client, modelId: resolved.modelId };
+}
 
 const LlmClusterLabelSchema = z.object({
   label: z.string().trim().min(2).max(60),
@@ -205,18 +217,8 @@ export const STORY_LINK_THRESHOLD = 0.78;
 
 // ============================================================================
 // Pure Vector & Clustering Math (exported for unit testing)
-// ============================================================================
-
-/**
- * Converts a SQLite BLOB Buffer into a Float32Array.
- */
-export function bufferToFloat32Array(buffer: Buffer): Float32Array {
-  return new Float32Array(
-    buffer.buffer,
-    buffer.byteOffset,
-    buffer.byteLength / Float32Array.BYTES_PER_ELEMENT
-  );
-}
+// Re-export alignment-safe buffer reader from db module
+export { bufferToFloat32Array };
 
 /**
  * Returns an L2-normalized copy of a vector.
@@ -900,12 +902,7 @@ function buildHierarchyBottomUp(
 async function labelLeavesBatchWithLlm(
   batch: InternalNode[]
 ): Promise<Map<string, { label: string; description: string }>> {
-  const settings = getActiveModelSettings();
-  const client = createOpenAI({
-    baseURL: settings.llmBaseUrl,
-    apiKey: settings.llmApiKey || "lm-studio",
-    compatibility: "compatible",
-  });
+  const { client, modelId } = await getThinkingLlmClient();
 
   const clustersText = batch
     .map(
@@ -918,7 +915,7 @@ async function labelLeavesBatchWithLlm(
     .join("\n\n---\n\n");
 
   const res = await generateText({
-    model: client(settings.llmModel),
+    model: client(modelId),
     messages: [
       {
         role: "system",
@@ -932,6 +929,7 @@ async function labelLeavesBatchWithLlm(
     ],
     temperature: 0.1,
     maxTokens: 700,
+    abortSignal: AbortSignal.timeout(90_000),
   });
 
   const cleaned = res.text
@@ -960,19 +958,14 @@ async function organizeMacroHierarchyWithLlm(
   globalDocFreq: Map<string, number>,
   totalCorpusSize: number
 ): Promise<InternalNode[]> {
-  const settings = getActiveModelSettings();
-  const client = createOpenAI({
-    baseURL: settings.llmBaseUrl,
-    apiKey: settings.llmApiKey || "lm-studio",
-    compatibility: "compatible",
-  });
+  const { client, modelId } = await getThinkingLlmClient();
 
   const leafListText = leaves
     .map((l) => `- ${l.id}: "${l.label}" (${l.directArticleIds.length} articles) — ${l.description || l.topEntities.slice(0, 4).join(", ")}`)
     .join("\n");
 
   const res = await generateText({
-    model: client(settings.llmModel),
+    model: client(modelId),
     messages: [
       {
         role: "system",
@@ -988,6 +981,7 @@ async function organizeMacroHierarchyWithLlm(
     ],
     temperature: 0.1,
     maxTokens: 1200,
+    abortSignal: AbortSignal.timeout(90_000),
   });
 
   const cleaned = res.text
@@ -1076,13 +1070,7 @@ async function labelNodeWithLlm(
   node: InternalNode,
   siblingLabels: string[]
 ): Promise<{ label: string; description: string }> {
-  const settings = getActiveModelSettings();
-  const client = createOpenAI({
-    baseURL: settings.llmBaseUrl,
-    apiKey: settings.llmApiKey || "lm-studio",
-    compatibility: "compatible",
-  });
-  const modelName = settings.llmModel;
+  const { client, modelId } = await getThinkingLlmClient();
 
   const childContext =
     node.children.length > 0
@@ -1103,7 +1091,7 @@ async function labelNodeWithLlm(
     `Respond ONLY with valid raw JSON: {"label": string, "description": string}`;
 
   const res = await generateText({
-    model: client(modelName),
+    model: client(modelId),
     messages: [
       {
         role: "system",
@@ -1114,6 +1102,7 @@ async function labelNodeWithLlm(
     ],
     temperature: 0.1,
     maxTokens: 160,
+    abortSignal: AbortSignal.timeout(90_000),
   });
 
   const cleaned = res.text
@@ -1383,6 +1372,7 @@ async function buildIptcTaxonomyTree(): Promise<InternalNode[]> {
     const res = await embedMany({
       model: client.embedding(modelKey),
       values: allSubtopics.map((s) => s.text),
+      abortSignal: AbortSignal.timeout(45_000),
     });
 
     vecMap = new Map<string, Float32Array>();
@@ -1515,13 +1505,10 @@ function discoverTightMicroClusters(
 async function fetchSourceWebContext(siteUrl: string | null): Promise<string> {
   if (!siteUrl || !siteUrl.startsWith("http")) return "";
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
     const res = await fetch(siteUrl, {
-      signal: controller.signal,
+      signal: AbortSignal.timeout(3000),
       headers: { "User-Agent": "ValetAI-SourceProfiler/1.0" },
     });
-    clearTimeout(timer);
     if (!res.ok) return "";
     const html = (await res.text()).slice(0, 24000);
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -1546,12 +1533,7 @@ async function profileSourceWithAgent(
   userProfile: string,
   articleCount: number
 ): Promise<SourceProfile> {
-  const settings = getActiveModelSettings();
-  const client = createOpenAI({
-    baseURL: settings.llmBaseUrl,
-    apiKey: settings.llmApiKey || "lm-studio",
-    compatibility: "compatible",
-  });
+  const { client, modelId } = await getThinkingLlmClient();
 
   const needsWeb =
     !source.description ||
@@ -1574,7 +1556,7 @@ async function profileSourceWithAgent(
     `Respond ONLY with valid raw JSON: {"tags": string[], "locale": string | null, "isLocalToUser": boolean, "summary": string}`;
 
   const res = await generateText({
-    model: client(settings.llmModel),
+    model: client(modelId),
     messages: [
       {
         role: "system",
@@ -1585,6 +1567,7 @@ async function profileSourceWithAgent(
     ],
     temperature: 0.1,
     maxTokens: 200,
+    abortSignal: AbortSignal.timeout(90_000),
   });
 
   const cleaned = res.text
@@ -1827,7 +1810,12 @@ export function computeUrlTopicBoost(
   ) {
     return nodeId === "iptc-sport-football" ? 0.08 : 0;
   }
-  if (normPath.includes("/sport/rugby/") || normPath.includes("/rugby/")) {
+  if (
+    normPath.includes("/sport/rugby/") ||
+    normPath.includes("/sport/rugby-union/") ||
+    normPath.includes("/sport/rugby-league/") ||
+    normPath.includes("/rugby/")
+  ) {
     return nodeId === "iptc-sport-rugby" ? 0.08 : 0;
   }
   if (normPath.includes("/sport/cricket/") || normPath.includes("/cricket/")) {
@@ -1842,12 +1830,21 @@ export function computeUrlTopicBoost(
   }
   if (
     normPath.includes("/sport/tennis/") ||
-    normPath.includes("/sport/golf/") ||
-    normPath.includes("/sport/athletics/") ||
-    normPath.includes("/sport/boxing/") ||
-    normPath.includes("/sport/olympics/")
+    normPath.includes("/sport/golf/")
   ) {
     return nodeId === "iptc-sport-tennis-golf" ? 0.08 : 0;
+  }
+  if (
+    normPath.includes("/sport/boxing/") ||
+    normPath.includes("/sport/snooker/") ||
+    normPath.includes("/sport/athletics/") ||
+    normPath.includes("/sport/olympics/") ||
+    normPath.includes("/sport/cycling/") ||
+    normPath.includes("/sport/darts/") ||
+    normPath.includes("/sport/horse-racing/") ||
+    normPath.includes("/sport/swimming/")
+  ) {
+    return nodeId === "iptc-sport-other" ? 0.08 : 0;
   }
   if (normPath.includes("/sport/") || normPath.includes("/sports/")) {
     return nodeId.startsWith("iptc-sport-") ? 0.05 : 0;
@@ -2038,22 +2035,31 @@ export function classifyArticleAgainstTree(
   }
   scored.sort((a, b) => b.score - a.score);
 
+  const isSportNode = (node: InternalNode) =>
+    node.parentId === "iptc-sport" || node.id.startsWith("iptc-sport-");
+
   const topScore = scored[0]?.score ?? 0;
-  const eligible = scored.filter(
-    (s, idx) =>
-      s.score >= softThreshold && (s.score >= topScore - 0.035 || idx === 0)
-  );
+  const topIsSport = scored[0] ? isSportNode(scored[0].node) : false;
+  const eligible = scored.filter((s, idx) => {
+    if (idx === 0) return s.score >= softThreshold;
+    if (s.score < softThreshold || s.score < topScore - 0.035) return false;
+    // Block spurious secondary sport tags on non-sport articles unless URL or confidence confirms sport.
+    if (!topIsSport && isSportNode(s.node)) {
+      const urlBoost = computeUrlTopicBoost(article.source_url, s.node.id);
+      if (urlBoost <= 0 && s.score < Math.max(softThreshold + 0.08, 0.46)) {
+        return false;
+      }
+    }
+    return true;
+  });
 
   // Enforce at most one sub-sport tag so Premier League articles do not pick up sibling sports.
   const chosen: Array<{ node: InternalNode; score: number }> = [];
   let hasSportChoice = false;
   for (const candidate of eligible) {
-    const isSportNode =
-      candidate.node.parentId === "iptc-sport" ||
-      candidate.node.id.startsWith("iptc-sport-");
-    if (isSportNode && hasSportChoice) continue;
+    if (isSportNode(candidate.node) && hasSportChoice) continue;
     chosen.push(candidate);
-    if (isSportNode) hasSportChoice = true;
+    if (isSportNode(candidate.node)) hasSportChoice = true;
     if (chosen.length >= maxPaths) break;
   }
 
@@ -2533,12 +2539,7 @@ async function executePipeline(
         })
         .join("\n");
 
-      const settings = getActiveModelSettings();
-      const client = createOpenAI({
-        baseURL: settings.llmBaseUrl,
-        apiKey: settings.llmApiKey || "lm-studio",
-        compatibility: "compatible",
-      });
+      const { client, modelId } = await getThinkingLlmClient();
 
       const RESCUE_BATCH = 10;
       state.progress = {
@@ -2560,7 +2561,7 @@ async function executePipeline(
 
         try {
           const res = await generateText({
-            model: client(settings.llmModel),
+            model: client(modelId),
             messages: [
               {
                 role: "system",
@@ -2574,6 +2575,7 @@ async function executePipeline(
             ],
             temperature: 0.1,
             maxTokens: 900,
+            abortSignal: AbortSignal.timeout(90_000),
           });
 
           const cleaned = res.text
@@ -2669,6 +2671,7 @@ async function executePipeline(
       );
     }
 
+    if (runId !== activeRunId) return;
     state.stage = "done";
     state.status = "completed";
     state.progress = {
@@ -2682,6 +2685,7 @@ async function executePipeline(
     );
     saveClassifierSnapshotToDb();
   } catch (err) {
+    if (runId !== activeRunId) return;
     const msg = err instanceof Error ? err.message : String(err);
     state.status = "error";
     state.error = msg;
@@ -3109,8 +3113,13 @@ function recomputeTreeStatsFromAssignments(): void {
     computeCounts(root);
   }
 
-  const totalKnownArticles =
-    Object.keys(state.assignments).length + state.uncategorizedIds.length;
+  const knownIds = new Set<number>(state.uncategorizedIds);
+  for (const [aidStr, paths] of Object.entries(state.assignments)) {
+    if (paths.length > 0) {
+      knownIds.add(Number(aidStr));
+    }
+  }
+  const totalKnownArticles = knownIds.size;
   state.stats = {
     totalArticles: totalKnownArticles,
     totalVectors: totalKnownArticles,

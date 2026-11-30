@@ -1,4 +1,4 @@
-import { db, initDb } from "./index";
+import { db } from "./index";
 import { normalizeCanonicalUrl } from "../gatherer";
 
 /**
@@ -8,9 +8,6 @@ export function deduplicateExistingContent(): {
   migratedCount: number;
   deletedDuplicatesCount: number;
 } {
-  // Ensure tables and columns exist
-  initDb();
-
   console.log("[Deduplicate] Normalizing canonical URLs for all existing content...");
   const rows = db.prepare("SELECT id, source_id, source_url, canonical_url, status, is_read, published_at FROM content").all() as Array<{
     id: number;

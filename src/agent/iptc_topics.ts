@@ -25,7 +25,8 @@ export const IPTC_MEDIA_TOPICS: IptcMacroTopicDef[] = [
       { id: "iptc-sport-rugby", label: "Rugby", description: "Rugby union, rugby league, Six Nations, All Blacks, England rugby, Twickenham, tries." },
       { id: "iptc-sport-cricket", label: "Cricket", description: "Cricket, Test matches, Ashes, T20, ODI, wickets, batting, bowling, Pat Cummins." },
       { id: "iptc-sport-motorsport", label: "Motorsport", description: "Formula 1, F1, Grand Prix, MotoGP, racing drivers, constructors, qualifying." },
-      { id: "iptc-sport-tennis-golf", label: "Tennis & Golf", description: "Tennis, WTA, ATP, Grand Slam, golf, Olympics, athletics, swimming, boxing." },
+      { id: "iptc-sport-tennis-golf", label: "Tennis & Golf", description: "Tennis, WTA, ATP, Wimbledon, Grand Slam, Davis Cup, golf, PGA, Ryder Cup, Masters." },
+      { id: "iptc-sport-other", label: "Other Sports", description: "Boxing, heavyweight fight, snooker, UK Championship snooker, darts, athletics, swimming, cycling, Olympics, horse racing, UFC, MMA." },
     ],
   },
   {

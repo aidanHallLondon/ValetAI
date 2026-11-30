@@ -3,8 +3,31 @@ import { db, getSetting, parseSourceRecord, parseContentRecord } from "../db";
 import type { SourceRecord } from "../db/schema";
 import { CONFIG } from "../config";
 import { decodeHtmlEntities, stripHtmlAndEntities } from "../utils/text";
+import {
+  clampMaxArticleAgeDays,
+  DEFAULT_MAX_ARTICLE_AGE_DAYS,
+  formatAgeDuration,
+  isArticleWithinMaxAge,
+} from "../utils/articleAge";
 
 export { decodeHtmlEntities, stripHtmlAndEntities };
+
+/**
+ * Returns the configured maximum article age in days.
+ */
+export function getMaxArticleAgeDays(): number {
+  try {
+    const settings = getSetting<{ maxArticleAgeDays?: unknown }>("gathererSettings", {
+      maxArticleAgeDays: CONFIG.GATHERER.DEFAULT_MAX_ARTICLE_AGE_DAYS,
+    });
+    return clampMaxArticleAgeDays(
+      settings?.maxArticleAgeDays,
+      DEFAULT_MAX_ARTICLE_AGE_DAYS
+    );
+  } catch {
+    return DEFAULT_MAX_ARTICLE_AGE_DAYS;
+  }
+}
 
 /**
  * Defines raw article data collected from an external source.
@@ -223,25 +246,40 @@ export function parseHtmlMetadata(html: string, baseUrl: string): { title?: stri
   return { title, description, link };
 }
 
+function sanitizeExternalHttpUrl(rawUrl: string | undefined, baseUrl: string): string | undefined {
+  if (!rawUrl) return undefined;
+  const decoded = decodeHtmlEntities(rawUrl.replace(/<!\[CDATA\[|\]\]>/g, "").trim()).trim();
+  if (!decoded) return undefined;
+  try {
+    const resolved = new URL(decoded, baseUrl);
+    if (resolved.protocol === "http:" || resolved.protocol === "https:") {
+      return resolved.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 /**
  * Parses RSS and Atom XML feeds into structured article items.
  */
 export function parseRssFeed(xml: string, baseUrl: string): ParsedGatheredItem[] {
   const items: ParsedGatheredItem[] = [];
-  const itemMatches = xml.match(/<item[\s\S]*?<\/item>/gi) || xml.match(/<entry[\s\S]*?<\/entry>/gi) || [];
+  const itemMatches = xml.match(/<item\b[\s\S]*?<\/item>/gi) || xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
 
   for (const block of itemMatches) {
-    const titleMatch = block.match(/<title>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
+    const titleMatch = block.match(/<title\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/title>/i);
     const descMatch =
-      block.match(/<content:encoded>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/content:encoded>/i) ||
-      block.match(/<content[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/content(?::[a-z]+)?>/i) ||
-      block.match(/<description>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i) ||
-      block.match(/<summary>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/summary>/i);
+      block.match(/<content:encoded\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/content:encoded>/i) ||
+      block.match(/<content\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/content(?::[a-z]+)?>/i) ||
+      block.match(/<description\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/description>/i) ||
+      block.match(/<summary\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/summary>/i);
     const linkMatch = block.match(/<link[^>]*href=["']([^"']+)["']/i) ||
-      block.match(/<link>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i);
-    const pubDateMatch = block.match(/<pubDate>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/pubDate>/i) ||
-      block.match(/<published>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/published>/i) ||
-      block.match(/<updated>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/updated>/i);
+      block.match(/<link\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/link>/i);
+    const pubDateMatch = block.match(/<pubDate\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/pubDate>/i) ||
+      block.match(/<published\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/published>/i) ||
+      block.match(/<updated\b[^>]*>(?:<!\[CDATA\[)?([\s\S]*?)(?:\]\]>)?<\/updated>/i);
 
     // Extract image thumbnail from media:thumbnail, media:content, or enclosure
     const mediaThumbMatch = block.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
@@ -251,11 +289,19 @@ export function parseRssFeed(xml: string, baseUrl: string): ParsedGatheredItem[]
 
     const title = titleMatch ? stripHtmlAndEntities(titleMatch[1], false) : "";
     const description = descMatch ? stripHtmlAndEntities(descMatch[1], true) : "";
-    const link = linkMatch ? linkMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : baseUrl;
+    const link = sanitizeExternalHttpUrl(linkMatch?.[1], baseUrl) || baseUrl;
     const pubDate = pubDateMatch ? pubDateMatch[1].replace(/<!\[CDATA\[|\]\]>/g, "").trim() : "";
-    const imageUrl = mediaThumbMatch ? mediaThumbMatch[1].trim() : undefined;
+    const imageUrl = sanitizeExternalHttpUrl(mediaThumbMatch?.[1], baseUrl);
 
     const rawText = combineTitleAndDesc(title, description);
+
+    let isoPublishedAt: string | undefined;
+    if (pubDate) {
+      const parsedDate = new Date(pubDate);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        isoPublishedAt = parsedDate.toISOString();
+      }
+    }
 
     if (rawText.length > 10) {
       items.push({
@@ -263,7 +309,7 @@ export function parseRssFeed(xml: string, baseUrl: string): ParsedGatheredItem[]
         url: link,
         text: rawText.slice(0, CONFIG.GATHERER.MAX_TEXT_LENGTH),
         imageUrl,
-        publishedAt: pubDate ? new Date(pubDate).toISOString() : undefined,
+        publishedAt: isoPublishedAt,
       });
     }
   }
@@ -403,9 +449,11 @@ async function fetchAndProcessSource(
     insertContentStmt: any;
     updateSourceFetchedStmt: any;
     updateSourceErrorStmt: any;
-  }
+  },
+  maxAgeDays: number = getMaxArticleAgeDays()
 ): Promise<number> {
   let insertedForThisSource = 0;
+  let skippedOldForThisSource = 0;
   let extractedDescription: string | null = null;
   let extractedSiteUrl: string | null = null;
   const tFetchStart = Date.now();
@@ -461,19 +509,43 @@ async function fetchAndProcessSource(
     }
 
     for (const item of itemsToInsert) {
+      if (!isArticleWithinMaxAge(item.publishedAt, maxAgeDays)) {
+        skippedOldForThisSource++;
+        continue;
+      }
+
       let finalItemUrl = item.url || source.url;
+      let canonicalUrl = normalizeCanonicalUrl(finalItemUrl);
+      let existingCanonical = !finalItemUrl.includes("news.google.com")
+        ? (stmts.checkCanonicalStmt.get(source.id, canonicalUrl) as
+            | { id: number; content_hash: string; raw_text: string }
+            | undefined)
+        : undefined;
+
+      // Skip expensive Google News redirect / full-article fetch if an unchanged item is already stored
+      if (existingCanonical && item.text.length >= 600) {
+        const preHash = computeContentHash(item.text, item.title);
+        if (existingCanonical.content_hash === preHash) {
+          continue;
+        }
+      }
+
       if (finalItemUrl.includes("news.google.com")) {
         try {
           const decoded = await decodeGoogleNewsUrl(finalItemUrl);
           if (decoded && decoded !== finalItemUrl) {
             finalItemUrl = decoded;
             item.url = decoded;
+            canonicalUrl = normalizeCanonicalUrl(finalItemUrl);
+            existingCanonical = stmts.checkCanonicalStmt.get(source.id, canonicalUrl) as
+              | { id: number; content_hash: string; raw_text: string }
+              | undefined;
           }
         } catch { }
       }
 
-      // If feed item contains only a short teaser, fetch full article text from destination URL
-      if (item.text.length < 600 && finalItemUrl.startsWith("http") && finalItemUrl !== source.url) {
+      // Only fetch full destination article text when item isn't already known (or is short & needs first-time enrichment)
+      if (!existingCanonical && item.text.length < 600 && finalItemUrl.startsWith("http") && finalItemUrl !== source.url) {
         try {
           const fullText = await fetchArticleFullText(finalItemUrl);
           if (fullText && fullText.length > item.text.length) {
@@ -485,13 +557,14 @@ async function fetchAndProcessSource(
         } catch { }
       }
 
-      const canonicalUrl = normalizeCanonicalUrl(finalItemUrl);
       const contentHash = computeContentHash(item.text, item.title);
 
       // 1. Check if this exact source article already exists via canonical URL
-      const existingCanonical = stmts.checkCanonicalStmt.get(source.id, canonicalUrl) as
-        | { id: number; content_hash: string; raw_text: string }
-        | undefined;
+      if (!existingCanonical) {
+        existingCanonical = stmts.checkCanonicalStmt.get(source.id, canonicalUrl) as
+          | { id: number; content_hash: string; raw_text: string }
+          | undefined;
+      }
 
       if (existingCanonical) {
         // If the text hasn't changed at all, skip
@@ -540,7 +613,12 @@ async function fetchAndProcessSource(
       );
     }
 
-    latencyMs = Date.now() - tFetchStart;
+    if (skippedOldForThisSource > 0) {
+      console.log(
+        `[Gatherer] Skipped ${skippedOldForThisSource} outdated item(s) older than ${formatAgeDuration(maxAgeDays)} for source #${source.id} (${source.name}).`
+      );
+    }
+
     stmts.updateSourceFetchedStmt.run({
       id: source.id,
       insertedCount: insertedForThisSource,
@@ -577,7 +655,7 @@ export async function runGathererOnce(): Promise<number> {
   console.log(`[Gatherer] Starting scheduled one-shot harvest at ${new Date().toISOString()}`);
 
   const rawSources = db
-    .prepare("SELECT * FROM sources WHERE enabled = 1 ORDER BY id ASC")
+    .prepare("SELECT * FROM sources WHERE enabled = 1 AND type != 'system' ORDER BY id ASC")
     .all();
 
   const sources = rawSources.map(parseSourceRecord);
@@ -643,10 +721,13 @@ export async function runGathererOnce(): Promise<number> {
     updateSourceErrorStmt,
   };
 
+  const maxAgeDays = getMaxArticleAgeDays();
+  console.log(`[Gatherer] Enforcing mandatory max article age: ${formatAgeDuration(maxAgeDays)} (${maxAgeDays} days).`);
+
   const results = await runWithConcurrency(
     sources,
     CONFIG.GATHERER.CONCURRENCY,
-    (source) => fetchAndProcessSource(source, stmts)
+    (source) => fetchAndProcessSource(source, stmts, maxAgeDays)
   );
 
   const insertedCount = results.reduce((sum, count) => sum + count, 0);
