@@ -51,13 +51,38 @@ export const SourceTagEntrySchema = z.object({
 export type SourceTagEntry = z.infer<typeof SourceTagEntrySchema>;
 
 /**
+ * Defines built-in internal system source URLs managed directly by Valet.
+ */
+export const SYSTEM_SOURCE_URLS = [
+  "valet://system/feedback",
+  "valet://system/status",
+] as const;
+
+/**
+ * Validates HTTP, HTTPS, or approved internal `valet://` system source URLs.
+ */
+export function isAllowedSourceUrl(raw: string): boolean {
+  if ((SYSTEM_SOURCE_URLS as readonly string[]).includes(raw.trim())) {
+    return true;
+  }
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Defines the database row structure for the sources table.
  */
 export const SourceRecordSchema = z.object({
   id: z.number().int().positive(),
   name: z.string().min(1),
-  url: z.string().url(),
-  type: z.enum(["rss", "web", "json"]).default("web"),
+  url: z.string().trim().min(1).refine(isAllowedSourceUrl, {
+    message: "Only HTTP, HTTPS, or Valet system source URLs are permitted",
+  }),
+  type: z.enum(["rss", "web", "json", "system"]).default("web"),
   enabled: z.union([z.boolean(), z.number().int()]).transform((val) => Boolean(val)),
   description: z.string().nullable().optional(),
   site_url: z.string().nullable().optional(),
@@ -88,10 +113,16 @@ export const CreateSourceInputSchema = z.object({
       CONFIG.UI.VALIDATION.SOURCE_NAME_MAX_LENGTH,
       `Source name cannot exceed ${CONFIG.UI.VALIDATION.SOURCE_NAME_MAX_LENGTH} characters`
     ),
-  url: z.string().trim().url("Must be a valid HTTP/HTTPS URL"),
-  type: z.enum(["rss", "web", "json"]).default("web"),
+  url: z.string().trim().url("Must be a valid HTTP/HTTPS URL").refine(isAllowedSourceUrl, {
+    message: "Only HTTP and HTTPS URLs are permitted",
+  }),
+  type: z.enum(["rss", "web", "json", "system"]).default("web"),
   description: z.string().max(1000).optional(),
-  site_url: z.string().url().optional(),
+  site_url: z
+    .string()
+    .url()
+    .refine(isAllowedSourceUrl, { message: "Only HTTP and HTTPS URLs are permitted" })
+    .optional(),
 });
 export type CreateSourceInput = z.infer<typeof CreateSourceInputSchema>;
 
@@ -101,6 +132,9 @@ export type CreateSourceInput = z.infer<typeof CreateSourceInputSchema>;
 export const ModelSettingsSchema = z.object({
   llmBaseUrl: z.string().trim().url(),
   llmModel: z.string().trim().min(1),
+  llmModelPreferences: z.array(z.string().trim().min(1)).default([]),
+  preferLoadedModel: z.boolean().default(true),
+  autoFallbackToAvailableModel: z.boolean().default(true),
   llmApiKey: z.string().default("lm-studio"),
   useCommonServerForThinking: z.boolean().default(true),
   thinkingBaseUrl: z.string().default(""),
@@ -186,6 +220,7 @@ export const ModelSettingsSchema = z.object({
   // Scout Gatekeeper Bot Settings
   scoutEnabled: z.boolean().default(true),
   scoutModel: z.string().default(CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL || "chaoliangUNSW/jev-style-qwen3.5-2b-decision"),
+  scoutModelPreferences: z.array(z.string().trim().min(1)).default([]),
   scoutMinScore: z.number().int().min(0).max(100).default(35),
   scoutSystemPrompt: z
     .string()
@@ -264,6 +299,7 @@ export const ContentRecordSchema = z.object({
   published_at: z.string().nullable().optional(),
   status: ContentStatusSchema.default("pending"),
   is_read: z.union([z.boolean(), z.number()]).transform(Boolean).default(false),
+  read_at: z.string().nullable().optional(),
   analysis_json: z.string().nullable(),
   error_message: z.string().nullable(),
   scout_version: z.string().nullable().optional(),
@@ -327,4 +363,43 @@ export const HydratedStoryRecordSchema = StoryRecordSchema.extend({
   sources: z.array(z.string()).default([]),
 });
 export type HydratedStoryRecord = z.infer<typeof HydratedStoryRecordSchema>;
+
+/**
+ * Defines valid status states for a UI feedback record in SQLite.
+ */
+export const FeedbackStatusSchema = z.enum(["open", "resolved"]);
+export type FeedbackStatus = z.infer<typeof FeedbackStatusSchema>;
+
+/**
+ * Defines valid categories for a UI feedback submission.
+ */
+export const FeedbackCategorySchema = z.enum(["suggestion", "bug", "ui", "ux"]);
+
+/**
+ * Defines metadata for one screenshot file stored under data/feedback-images/.
+ */
+export const FeedbackImageRecordSchema = z.object({
+  filename: z.string().min(1),
+  originalName: z.string().min(1),
+  relativePath: z.string().optional(),
+});
+export type FeedbackImageRecord = z.infer<typeof FeedbackImageRecordSchema>;
+
+/**
+ * Defines the database row structure for the feedback_items table.
+ */
+export const FeedbackItemRowSchema = z.object({
+  id: z.string().min(1),
+  status: FeedbackStatusSchema.default("open"),
+  category: z.string().min(1).default("suggestion"),
+  comment: z.string().default(""),
+  page_context_json: z.string().default("{}"),
+  tagged_elements_json: z.string().default("[]"),
+  images_json: z.string().default("[]"),
+  resolution: z.string().nullable().optional(),
+  created_at: z.string(),
+  resolved_at: z.string().nullable().optional(),
+  updated_at: z.string(),
+});
+export type FeedbackItemRow = z.infer<typeof FeedbackItemRowSchema>;
 

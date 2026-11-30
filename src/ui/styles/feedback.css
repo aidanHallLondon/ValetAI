@@ -1,0 +1,472 @@
+/* ==========================================================================
+   Floating Feedback Edge Tag & Draggable Dialog (src/ui/styles/feedback.css)
+   Semantic tokens only — adapts to Light and Dark themes automatically.
+   ========================================================================== */
+
+.feedback-widget-root {
+  position: relative;
+  z-index: 1200;
+}
+
+.feedback-edge-tab {
+  position: fixed;
+  right: 0;
+  bottom: 24px;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--primitive-space-2);
+  padding: 9px 12px 9px 11px;
+  border: 1px solid var(--border-subtle);
+  border-right: none;
+  border-radius: var(--primitive-radius-md) 0 0 var(--primitive-radius-md);
+  background: var(--surface-card);
+  color: var(--color-foreground-primary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--primitive-font-weight-semibold);
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  transition: transform var(--transition-fast, 150ms ease), background var(--transition-fast, 150ms ease), border-color var(--transition-fast, 150ms ease);
+}
+
+.feedback-edge-tab:hover,
+.feedback-edge-tab[aria-expanded="true"] {
+  background: var(--color-accent-default);
+  border-color: var(--color-accent-default);
+  color: var(--color-accent-text-on-btn);
+  transform: translateX(-3px);
+}
+
+.feedback-edge-tab:hover .feedback-edge-count,
+.feedback-edge-tab[aria-expanded="true"] .feedback-edge-count {
+  background: var(--surface-card);
+  color: var(--color-accent-default);
+}
+
+.feedback-edge-tab:focus-visible,
+.feedback-drag-handle:focus-visible,
+.feedback-close-btn:focus-visible,
+.feedback-action-btn:focus-visible,
+.feedback-chip-remove:focus-visible,
+.feedback-thumb-remove:focus-visible {
+  outline: 2px solid var(--color-accent-default);
+  outline-offset: 2px;
+}
+
+.feedback-edge-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--primitive-radius-full);
+  background: var(--color-accent-default);
+  color: var(--color-accent-text-on-btn);
+  font-size: 0.7rem;
+  font-weight: var(--primitive-font-weight-bold);
+}
+
+.feedback-dialog {
+  position: fixed;
+  z-index: 1210;
+  width: min(390px, calc(100vw - 24px));
+  max-height: min(640px, calc(100vh - 24px));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-radius: var(--primitive-radius-lg);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.36);
+  color: var(--color-foreground-primary);
+  overflow: hidden;
+}
+
+.feedback-dialog-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--primitive-space-2);
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.feedback-dialog-header.dragging {
+  cursor: grabbing;
+}
+
+.feedback-header-left {
+  display: flex;
+  align-items: center;
+  gap: var(--primitive-space-2);
+  min-width: 0;
+}
+
+.feedback-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 24px;
+  padding: 0;
+  border-radius: var(--primitive-radius-xs);
+  border: none;
+  background: transparent;
+  color: var(--color-foreground-muted);
+  cursor: inherit;
+  flex-shrink: 0;
+}
+
+.feedback-dialog-title {
+  margin: 0;
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--primitive-font-weight-semibold);
+  color: var(--color-foreground-primary);
+}
+
+.feedback-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.feedback-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--primitive-radius-xs);
+  border: none;
+  background: transparent;
+  color: var(--color-foreground-secondary);
+  cursor: pointer;
+  transition: color var(--motion-duration-hover) var(--motion-easing-default), background-color var(--motion-duration-hover) var(--motion-easing-default);
+}
+
+.feedback-close-btn:hover {
+  color: var(--color-foreground-primary);
+  background: var(--surface-interactive);
+}
+
+.feedback-dialog-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.feedback-dialog-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: var(--primitive-space-3);
+  padding: var(--primitive-space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.feedback-dialog-body.is-drag-over {
+  background: var(--color-accent-subtle);
+}
+
+.feedback-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.72rem;
+  color: var(--color-foreground-muted);
+}
+
+.feedback-context-pill {
+  padding: 2px 8px;
+  border-radius: var(--primitive-radius-full);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--color-foreground-secondary);
+  font-family: var(--font-family-code);
+}
+
+.feedback-tagged-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.feedback-tagged-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-radius: var(--primitive-radius-full);
+  background: var(--color-accent-subtle);
+  border: 1px solid var(--color-accent-default);
+  color: var(--color-accent-default);
+  font-size: 0.72rem;
+  font-family: var(--font-family-code);
+}
+
+.feedback-tagged-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feedback-chip-remove {
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.82rem;
+  line-height: 1;
+}
+
+.feedback-textarea {
+  width: 100%;
+  min-height: 92px;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: var(--primitive-radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--color-foreground-primary);
+  font-family: inherit;
+  font-size: var(--font-size-body-sm);
+  line-height: 1.45;
+  box-sizing: border-box;
+}
+
+.feedback-textarea:focus-visible {
+  outline: 2px solid var(--color-accent-default);
+  outline-offset: 1px;
+}
+
+.feedback-tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.feedback-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--primitive-radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  color: var(--color-foreground-primary);
+  font-size: 0.76rem;
+  font-weight: var(--primitive-font-weight-semibold);
+  cursor: pointer;
+}
+
+.feedback-action-btn:hover {
+  border-color: var(--color-accent-default);
+  color: var(--color-accent-default);
+}
+
+.feedback-action-btn.is-picking {
+  background: var(--color-status-warning-bg);
+  border-color: var(--color-status-warning-border);
+  color: var(--color-status-warning);
+}
+
+.feedback-thumbs-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feedback-thumb-item {
+  position: relative;
+  width: 68px;
+  height: 52px;
+  border-radius: var(--primitive-radius-sm);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  background: var(--surface-subtle);
+}
+
+.feedback-thumb-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.feedback-thumb-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--primitive-radius-full);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--color-foreground-primary);
+  font-size: 0.7rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.feedback-status-banner {
+  padding: 6px 10px;
+  border-radius: var(--primitive-radius-sm);
+  font-size: 0.76rem;
+  border: 1px solid var(--border-subtle);
+}
+
+.feedback-status-banner.is-success {
+  background: var(--color-status-success-bg);
+  border-color: var(--color-status-success-border);
+  color: var(--color-status-success);
+}
+
+.feedback-status-banner.is-error {
+  background: var(--color-status-danger-bg);
+  border-color: var(--color-status-danger-border);
+  color: var(--color-status-danger);
+}
+
+.feedback-dialog-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--primitive-space-2);
+  padding: 10px 12px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+}
+
+.feedback-submit-btn {
+  padding: 6px 14px;
+  border-radius: var(--primitive-radius-sm);
+  border: none;
+  background: var(--color-accent-default);
+  color: var(--color-accent-text-on-btn);
+  font-size: var(--font-size-caption);
+  font-weight: var(--primitive-font-weight-semibold);
+  cursor: pointer;
+}
+
+.feedback-submit-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.feedback-pick-highlight {
+  position: fixed;
+  pointer-events: none;
+  z-index: 1205;
+  border: 2px solid var(--color-accent-default);
+  background: var(--color-accent-subtle);
+  border-radius: var(--primitive-radius-xs);
+}
+
+.feedback-pick-badge {
+  position: absolute;
+  left: 0;
+  top: -22px;
+  padding: 2px 6px;
+  border-radius: var(--primitive-radius-xs);
+  background: var(--color-accent-default);
+  color: var(--color-accent-text-on-btn);
+  font-size: 0.68rem;
+  font-family: var(--font-family-code);
+  white-space: nowrap;
+}
+
+.feedback-draft-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--primitive-radius-full);
+  background: var(--color-status-warning);
+  flex-shrink: 0;
+}
+
+.feedback-footer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--primitive-space-2);
+}
+
+/* Open feedback items list inside the dialog */
+.feedback-open-items {
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+}
+
+.feedback-open-items-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.9rem;
+  border: 0;
+  background: transparent;
+  color: var(--color-foreground-secondary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.feedback-open-items-toggle:hover {
+  color: var(--color-foreground-primary);
+}
+
+.feedback-open-items-list {
+  margin: 0;
+  padding: 0 0.9rem 0.6rem;
+  list-style: none;
+  max-height: 8.5rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.feedback-open-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--primitive-radius-sm);
+  background: var(--surface-card);
+  font-size: 0.78rem;
+  color: var(--color-foreground-primary);
+}
+
+.feedback-open-item-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.feedback-open-item-meta {
+  flex-shrink: 0;
+  color: var(--color-foreground-muted);
+  font-size: 0.72rem;
+}

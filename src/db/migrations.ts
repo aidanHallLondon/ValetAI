@@ -268,6 +268,43 @@ export const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    id: "010_content_read_at",
+    name: "Add read_at timestamp column to content table",
+    up: (db) => {
+      if (!hasColumn(db, "content", "read_at")) {
+        db.exec("ALTER TABLE content ADD COLUMN read_at TEXT;");
+        db.exec(
+          "UPDATE content SET read_at = updated_at WHERE is_read = 1 AND read_at IS NULL;"
+        );
+        db.exec("CREATE INDEX IF NOT EXISTS idx_content_read_at ON content(read_at);");
+      }
+    },
+  },
+  {
+    id: "011_feedback_items",
+    name: "Create feedback_items table for SQLite-backed UI feedback storage",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS feedback_items (
+          id TEXT PRIMARY KEY,
+          status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+          category TEXT NOT NULL DEFAULT 'suggestion',
+          comment TEXT NOT NULL DEFAULT '',
+          page_context_json TEXT NOT NULL DEFAULT '{}',
+          tagged_elements_json TEXT NOT NULL DEFAULT '[]',
+          images_json TEXT NOT NULL DEFAULT '[]',
+          resolution TEXT,
+          created_at TEXT NOT NULL DEFAULT (datetime('now')),
+          resolved_at TEXT,
+          updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_feedback_items_status ON feedback_items(status);
+        CREATE INDEX IF NOT EXISTS idx_feedback_items_created_at ON feedback_items(created_at DESC);
+      `);
+    },
+  },
 ];
 
 /**

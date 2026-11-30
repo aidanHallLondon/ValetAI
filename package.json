@@ -12,6 +12,7 @@
     "dev:ui": "tsx src/ui/index.ts",
     "dev:agent": "tsx src/agent/index.ts",
     "dev:gatherer": "tsx src/gatherer/index.ts",
+    "feedback": "tsx src/cli/feedback.ts",
     "build:ui": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
