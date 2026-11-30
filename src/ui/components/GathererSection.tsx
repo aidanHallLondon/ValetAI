@@ -12,14 +12,24 @@ import {
 import { SourceItemRow } from "./sources/SourceItemRow";
 import { AddSourceModal } from "./sources/AddSourceModal";
 import { SuggestedSourcesList } from "./sources/SuggestedSourcesList";
+import { DurationPicker } from "./common/DurationPicker";
+import { EmptyState } from "./common/EmptyState";
+import { ContextualStatusBanner } from "./common/ContextualStatusBanner";
 import { useToast } from "../context/ToastContext";
+import type { SettingsTab } from "../utils/settingsNavigation";
+import {
+  DEFAULT_MAX_ARTICLE_AGE_DAYS,
+  formatAgeDuration,
+} from "../../utils/articleAge";
 
 export interface GathererSectionProps {
   sources: SourceRecord[];
   items?: HydratedContentRecord[];
   onRefreshSources: () => Promise<void>;
+  onRefreshItems?: () => Promise<void>;
   onTriggerRestart: () => Promise<void>;
   onNavigateToDb?: () => void;
+  onNavigateToSettingsTab?: (tab: SettingsTab) => void;
   preferences?: TagPreferencesState;
   onUpdatePreferences?: (newPrefs: TagPreferencesState) => void;
   onNavigateToFeedWithTag?: (
@@ -81,33 +91,61 @@ function ensureStrictlyDescendingWeights(
  * Initializes order and unique descending weights from sources and existing preferences.
  * By default: top source #1 has weight N, counting down to 1 for the lowest.
  */
-function computeInitialOrderAndWeights(
+export function computeInitialOrderAndWeights(
   sourcesList: SourceRecord[],
   preferences?: TagPreferencesState
 ): { order: number[]; weights: Record<number, number> } {
   const N = sourcesList.length;
   if (N === 0) return { order: [], weights: {} };
 
+  const isFeedbackSys = (s: SourceRecord) => s.url === "valet://system/feedback";
+
   const existingWList = sourcesList.map((s) => {
     const sKey = normalizeTagKey(s.name);
     const w = preferences?.tokenWeights?.[sKey] ?? preferences?.tagTemperatures?.[sKey];
-    return { id: s.id, weight: typeof w === "number" ? w : null };
+    return {
+      id: s.id,
+      isFeedback: isFeedbackSys(s),
+      weight: typeof w === "number" ? w : null,
+    };
   });
 
   const hasAnyPreference = existingWList.some((item) => item.weight !== null && item.weight !== 0);
+  const explicitWeights = existingWList
+    .map((item) => item.weight)
+    .filter((w): w is number => typeof w === "number");
+  const maxExplicitWeight = explicitWeights.length > 0 ? Math.max(...explicitWeights) : N;
 
   let sortedSources: SourceRecord[];
   if (hasAnyPreference) {
     sortedSources = [...sourcesList].sort((a, b) => {
       const sKeyA = normalizeTagKey(a.name);
       const sKeyB = normalizeTagKey(b.name);
-      const wA = preferences?.tokenWeights?.[sKeyA] ?? preferences?.tagTemperatures?.[sKeyA] ?? 0;
-      const wB = preferences?.tokenWeights?.[sKeyB] ?? preferences?.tagTemperatures?.[sKeyB] ?? 0;
+      const rawA = preferences?.tokenWeights?.[sKeyA] ?? preferences?.tagTemperatures?.[sKeyA];
+      const rawB = preferences?.tokenWeights?.[sKeyB] ?? preferences?.tagTemperatures?.[sKeyB];
+      const wA =
+        typeof rawA === "number"
+          ? rawA
+          : isFeedbackSys(a)
+            ? maxExplicitWeight + 1
+            : 0;
+      const wB =
+        typeof rawB === "number"
+          ? rawB
+          : isFeedbackSys(b)
+            ? maxExplicitWeight + 1
+            : 0;
       if (wB !== wA) return wB - wA;
       return a.id - b.id;
     });
   } else {
-    sortedSources = [...sourcesList];
+    // Place built-in Valet Feedback at rank #1 by default when no explicit ordering is saved
+    sortedSources = [...sourcesList].sort((a, b) => {
+      const aFb = isFeedbackSys(a) ? 1 : 0;
+      const bFb = isFeedbackSys(b) ? 1 : 0;
+      if (bFb !== aFb) return bFb - aFb;
+      return 0;
+    });
   }
 
   const order = sortedSources.map((s) => s.id);
@@ -118,7 +156,13 @@ function computeInitialOrderAndWeights(
       const s = sourcesList.find((src) => src.id === id);
       const sKey = s ? normalizeTagKey(s.name) : "";
       const w = preferences?.tokenWeights?.[sKey] ?? preferences?.tagTemperatures?.[sKey];
-      weights[id] = typeof w === "number" ? w : N - idx;
+      if (typeof w === "number") {
+        weights[id] = w;
+      } else if (s && isFeedbackSys(s)) {
+        weights[id] = maxExplicitWeight + 1;
+      } else {
+        weights[id] = N - idx;
+      }
     });
     const sanitized = ensureStrictlyDescendingWeights(order, weights);
     return { order, weights: sanitized };
@@ -181,8 +225,10 @@ export function GathererSection({
   sources,
   items = [],
   onRefreshSources,
+  onRefreshItems,
   onTriggerRestart,
   onNavigateToDb,
+  onNavigateToSettingsTab,
   preferences,
   onUpdatePreferences,
   onNavigateToFeedWithTag,
@@ -201,6 +247,57 @@ export function GathererSection({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isImportingOpml, setIsImportingOpml] = useState(false);
+
+  // Mandatory max article age setting (stored internally in days)
+  const [maxArticleAgeDays, setMaxArticleAgeDays] = useState<number>(
+    DEFAULT_MAX_ARTICLE_AGE_DAYS
+  );
+  const [isSavingMaxAge, setIsSavingMaxAge] = useState(false);
+  const [maxAgeStatus, setMaxAgeStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/settings/gatherer")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (active && typeof data?.maxArticleAgeDays === "number") {
+          setMaxArticleAgeDays(data.maxArticleAgeDays);
+        }
+      })
+      .catch(() => {
+        // Ignore fetch errors in Storybook or offline sandboxes
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleMaxAgeChange = async (nextDays: number) => {
+    const previousDays = maxArticleAgeDays;
+    setMaxArticleAgeDays(nextDays);
+    setIsSavingMaxAge(true);
+    setMaxAgeStatus("Saving…");
+    try {
+      const res = await fetch("/api/settings/gatherer", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ maxArticleAgeDays: nextDays }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || "Failed to update max article age");
+      }
+      const savedDays = data.maxArticleAgeDays ?? nextDays;
+      setMaxArticleAgeDays(savedDays);
+      setMaxAgeStatus(`Saved (${formatAgeDuration(savedDays)})`);
+    } catch (err) {
+      setMaxArticleAgeDays(previousDays);
+      setMaxAgeStatus(null);
+      toast.error(err instanceof Error ? err.message : "Failed to save max article age");
+    } finally {
+      setIsSavingMaxAge(false);
+    }
+  };
 
   const handleExportOpml = () => {
     window.open("/api/sources/opml/export", "_blank");
@@ -254,17 +351,19 @@ export function GathererSection({
   const sourceRowRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const [pendingScrollId, setPendingScrollId] = useState<number | null>(null);
 
-  // Ensure initial weights are synced to preferences
-  useEffect(() => {
-    if (sources.length > 0 && initialDataRef.current) {
-      syncWeightsToPreferences(initialDataRef.current.weights, sources, preferences, onUpdatePreferences);
-    }
-  }, []);
-
   // Synchronize when sources are added/removed from parent
   useEffect(() => {
-    const currentIdSet = new Set(orderedSourceIds);
     const incomingIds = sources.map((s) => s.id);
+    if (orderedSourceIds.length === 0 && incomingIds.length > 0) {
+      const initialized = computeInitialOrderAndWeights(sources, preferences);
+      setOrderedSourceIds(initialized.order);
+      setSourceWeights(initialized.weights);
+      targetOrderRef.current = initialized.order;
+      targetWeightsRef.current = initialized.weights;
+      return;
+    }
+
+    const currentIdSet = new Set(orderedSourceIds);
     const hasNew = incomingIds.some((id) => !currentIdSet.has(id));
     const hasRemoved = orderedSourceIds.some((id) => !incomingIds.includes(id));
 
@@ -552,10 +651,14 @@ export function GathererSection({
   const handleSourceAdded = async (createdSource: SourceRecord) => {
     setPendingScrollId(createdSource.id);
     const currentVals = Object.values(sourceWeights);
+    const isFeedbackSystem = createdSource.url === "valet://system/feedback";
+    const maxWeight = currentVals.length > 0 ? Math.max(...currentVals) : 0;
     const minWeight = currentVals.length > 0 ? Math.min(...currentVals) : 1;
-    const initialNewWeight = minWeight - 1;
+    const initialNewWeight = isFeedbackSystem ? maxWeight + 1 : minWeight - 1;
 
-    const nextOrder = [...orderedSourceIds, createdSource.id];
+    const nextOrder = isFeedbackSystem
+      ? [createdSource.id, ...orderedSourceIds.filter((id) => id !== createdSource.id)]
+      : [...orderedSourceIds, createdSource.id];
     const nextWeights = {
       ...sourceWeights,
       [createdSource.id]: initialNewWeight,
@@ -568,6 +671,11 @@ export function GathererSection({
 
     syncWeightsToPreferences(nextWeights, [...sources, createdSource], preferences, onUpdatePreferences);
     await onRefreshSources();
+    await onRefreshItems?.();
+
+    if (createdSource.type !== "system") {
+      void handleRefreshSingleSource(createdSource.id);
+    }
   };
 
   const handleRefreshSingleSource = async (id: number) => {
@@ -579,6 +687,7 @@ export function GathererSection({
         toast.error(`Refresh failed: ${data.error || "Unknown error"}`);
       } else {
         await onRefreshSources();
+        await onRefreshItems?.();
         toast.success("Source refreshed successfully");
       }
     } catch (err) {
@@ -678,26 +787,49 @@ export function GathererSection({
   const handleUnpauseAll = async () => {
     const paused = sources.filter((s) => !s.enabled);
     if (paused.length === 0) return;
-    for (const s of paused) {
-      await fetch(`/api/sources/${s.id}/toggle`, { method: "PATCH" });
+    try {
+      let succeeded = 0;
+      for (const s of paused) {
+        const res = await fetch(`/api/sources/${s.id}/toggle`, { method: "PATCH" });
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        succeeded++;
+      }
+      toast.success(`Unpaused ${succeeded} ${succeeded === 1 ? "source" : "sources"}`);
+      await onRefreshSources();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to unpause sources");
     }
-    toast.success(`Unpaused ${paused.length} ${paused.length === 1 ? "source" : "sources"}`);
-    await onRefreshSources();
   };
 
   const handleToggle = async (id: number) => {
-    await fetch(`/api/sources/${id}/toggle`, { method: "PATCH" });
-    await onRefreshSources();
+    try {
+      const res = await fetch(`/api/sources/${id}/toggle`, { method: "PATCH" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await onRefreshSources();
+      await onRefreshItems?.();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to toggle source");
+    }
   };
 
   const handleDelete = async (id: number) => {
     if (!confirm("Are you sure you want to remove this source?")) return;
-    await fetch(`/api/sources/${id}`, { method: "DELETE" });
-    await onRefreshSources();
+    try {
+      const res = await fetch(`/api/sources/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      await onRefreshSources();
+      await onRefreshItems?.();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove source");
+    }
   };
 
   return (
     <div className="gatherer-section admin-pane">
+      <ContextualStatusBanner tab="gatherer" onNavigateToTab={onNavigateToSettingsTab} />
+
       {/* Top Header Strip: Sources title, PM2 Schedule, and Actions directly on background */}
       <div className="gatherer-header-strip">
         <div className="gatherer-header-text">
@@ -705,7 +837,7 @@ export function GathererSection({
             Sources <span className="sources-count-diminished">({sources.length})</span>
           </h3>
           <p className="muted">
-            Managed feeds and web content for automatic ingestion • PM2 Schedule: <code>*/15 * * * *</code> (Runs strictly every 15 minutes and exits cleanly)
+            Managed feeds and system sources • Adding, reordering, or removing applies immediately • Background schedule: <code>*/15 * * * *</code>
           </p>
         </div>
         <div className="sources-header-actions-stack">
@@ -895,18 +1027,36 @@ export function GathererSection({
         </div>
       </div>
 
+      <div className="gatherer-policy-bar">
+        <DurationPicker
+          days={maxArticleAgeDays}
+          onChange={handleMaxAgeChange}
+          disabled={isSavingMaxAge}
+          label="Max Article Age (Mandatory)"
+          helperText="Gatherer skips feed items published older than this window."
+        />
+        {maxAgeStatus && (
+          <span className="gatherer-policy-status" aria-live="polite">
+            {maxAgeStatus}
+          </span>
+        )}
+      </div>
+
       <div className="sources-list">
           {sources.length === 0 ? (
-            <div className="sources-empty-state">
-              <p className="muted">No sources added yet.</p>
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => setIsAddModalOpen(true)}
-              >
-                Add your first source
-              </button>
-            </div>
+            <EmptyState
+              className="sources-empty-state"
+              title="No sources added yet."
+              action={
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => setIsAddModalOpen(true)}
+                >
+                  Add your first source
+                </button>
+              }
+            />
           ) : (
             orderedSourceIds.map((sourceId, index) => {
               const src = sources.find((s) => s.id === sourceId);

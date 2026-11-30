@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { HydratedContentRecord } from "../../../db/schema";
 import type {
@@ -6,8 +6,28 @@ import type {
   ClassifierPublicState,
 } from "../../../agent/hierarchical_classifier";
 import { FeedCard, type FeedCardExtraTag } from "./FeedCard";
+import { EmptyState } from "../common/EmptyState";
 import { LayoutSwitcher, FeedLayoutMode } from "../common/LayoutSwitcher";
+import { Toast } from "../common/Toast";
 import { FeedFilterBar } from "./FeedFilterBar";
+import { compareReadOrderDesc, parseUtcTimestampMs } from "../../utils/time";
+import { getFeedStatusPriority } from "../../utils/statusAlertPriority";
+import type { SettingsTab } from "../../utils/settingsNavigation";
+import {
+  CARD_GESTURE_THRESHOLDS,
+  buildGridRows,
+  compactGridRows,
+  computeFlipDeltas,
+  computeGridColumnCount,
+  findCardSlotHint,
+  reconcileGridRows,
+  restoreCardToGridRows,
+  resolveVoteSwipeDirection,
+  type CardDismissDirection,
+  type CardGestureDirection,
+  type CardSlotHint,
+  type FeedGridRow,
+} from "../../utils/cardGestures";
 import {
   TagPreferencesState,
   DEFAULT_PREFERENCES,
@@ -24,10 +44,12 @@ import {
 } from "../../utils/algorithm";
 import {
   UI_STORAGE_KEYS,
-  readStoredBoolean,
-  writeStoredBoolean,
   readStoredString,
   writeStoredString,
+  parseFeedViewFilterMode,
+  readStoredFeedViewFilter,
+  writeStoredFeedViewFilter,
+  type FeedViewFilterMode,
 } from "../../utils/uiStorage";
 
 export interface DynamicFilterTag {
@@ -47,19 +69,28 @@ interface ToastMessage {
 export type { FeedLayoutMode };
 
 interface DismissedCardState {
-  direction: "left" | "right";
-  isCollapsing: boolean;
+  direction: CardDismissDirection;
   isHidden: boolean;
-  collapseTimer: ReturnType<typeof setTimeout>;
-  hideTimer: ReturnType<typeof setTimeout>;
 }
 
 interface SwipedUndoItem {
   id: number;
   title: string;
-  direction: "left" | "right";
+  direction: CardDismissDirection;
   previousPrefs: TagPreferencesState;
   wasRead: boolean;
+  slotHint?: CardSlotHint;
+}
+
+export interface FeedExternalDismiss {
+  ids: number[];
+  primaryId: number;
+  direction: CardDismissDirection;
+  seq: number;
+  previousPrefs?: TagPreferencesState;
+  wasRead?: boolean;
+  title?: string;
+  onlyWhenHidingRead?: boolean;
 }
 
 export interface FeedViewProps {
@@ -72,6 +103,7 @@ export interface FeedViewProps {
   activeMode: string;
   onChangeMode: (mode: string) => void;
   onOpenSettings: () => void;
+  onOpenSettingsTab?: (tab: SettingsTab) => void;
   initialTagFilter?: {
     type: "source" | "category" | "entity" | "tokenset";
     value: string;
@@ -84,11 +116,17 @@ export interface FeedViewProps {
   onCategoryTagClick?: (nodeId: string, label: string, event?: React.MouseEvent) => void;
   isCategoriesMode?: boolean;
   tasteScores?: Record<number, number>;
+  onClearExternalTagFilter?: () => void;
   onNavigateToFeedFilter?: (
     type: "source" | "entity" | "category",
     value: string,
     additive: boolean
   ) => void;
+  activeReaderItemIds?: number[];
+  externalDismiss?: FeedExternalDismiss | null;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  hideInlineSearch?: boolean;
 }
 
 function findClassifierNodeAncestry(
@@ -115,13 +153,20 @@ export function FeedView({
   activeMode,
   onChangeMode,
   onOpenSettings,
+  onOpenSettingsTab,
   initialTagFilter = null,
   classifierState: propClassifierState,
   activeCategoryIds = [],
   onCategoryTagClick,
   isCategoriesMode = false,
   tasteScores = {},
+  onClearExternalTagFilter,
   onNavigateToFeedFilter,
+  activeReaderItemIds,
+  externalDismiss = null,
+  searchQuery: controlledSearchQuery,
+  onSearchChange: onControlledSearchChange,
+  hideInlineSearch = false,
 }: FeedViewProps) {
   const [internalClassifierState, setInternalClassifierState] =
     useState<ClassifierPublicState | null>(null);
@@ -135,7 +180,7 @@ export function FeedView({
         if (!res.ok) return;
         const data = (await res.json()) as ClassifierPublicState;
         if (active) setInternalClassifierState(data);
-      } catch {}
+      } catch { }
     };
     loadState();
     const handleUpdated = (e: Event) => {
@@ -172,18 +217,15 @@ export function FeedView({
     return "list";
   });
 
-  // Persistent toggles for unprocessed raw items and already-read articles
-  const [includeRawContent, setIncludeRawContent] = useState<boolean>(() =>
-    readStoredBoolean(UI_STORAGE_KEYS.INCLUDE_RAW, true)
+  // Persistent segmented radio filter for All, Favourites, Read, and Raw views
+  const [feedViewFilter, setFeedViewFilter] = useState<FeedViewFilterMode>(() =>
+    readStoredFeedViewFilter("all")
   );
 
-  const handleToggleIncludeRaw = () => {
-    setIncludeRawContent((prev) => {
-      const next = !prev;
-      writeStoredBoolean(UI_STORAGE_KEYS.INCLUDE_RAW, next);
-      return next;
-    });
-  };
+  const handleChangeFeedViewFilter = useCallback((mode: FeedViewFilterMode) => {
+    setFeedViewFilter(mode);
+    writeStoredFeedViewFilter(mode);
+  }, []);
 
   const handleSetLayoutMode = (mode: FeedLayoutMode) => {
     setLayoutMode(mode);
@@ -192,37 +234,24 @@ export function FeedView({
 
   // Dynamic filter tags clicked from cards (unified into the single filter bar)
   const [dynamicTags, setDynamicTags] = useState<DynamicFilterTag[]>([]);
-  const [unreadOnly, setUnreadOnly] = useState<boolean>(false);
-  const [includeReadContent, setIncludeReadContent] = useState<boolean>(() =>
-    readStoredBoolean(UI_STORAGE_KEYS.INCLUDE_READ, true)
-  );
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [localSearchQuery, setLocalSearchQuery] = useState<string>("");
+  const searchQuery =
+    controlledSearchQuery !== undefined ? controlledSearchQuery : localSearchQuery;
+  const setSearchQuery = onControlledSearchChange ?? setLocalSearchQuery;
 
-  const handleToggleIncludeRead = useCallback(() => {
-    if (unreadOnly) {
-      setUnreadOnly(false);
-      setIncludeReadContent(true);
-      writeStoredBoolean(UI_STORAGE_KEYS.INCLUDE_READ, true);
-      return;
+  // Sync external navigation modes (following / favourites) into radio filter
+  useEffect(() => {
+    if (activeMode === "following" || activeMode === "favourites") {
+      handleChangeFeedViewFilter("favourites");
+      onChangeMode("all");
     }
-    setIncludeReadContent((prev) => {
-      const next = !prev;
-      writeStoredBoolean(UI_STORAGE_KEYS.INCLUDE_READ, next);
-      return next;
-    });
-  }, [unreadOnly]);
+  }, [activeMode, handleChangeFeedViewFilter, onChangeMode]);
 
-  // Sync persistent Read, Raw, and layout preferences across browser tabs
+  // Sync persistent view filter and layout preferences across browser tabs
   useEffect(() => {
     const handleStorage = (e: StorageEvent) => {
-      if (e.key === UI_STORAGE_KEYS.INCLUDE_READ) {
-        setIncludeReadContent(
-          e.newValue === "true" ? true : e.newValue === "false" ? false : true
-        );
-      } else if (e.key === UI_STORAGE_KEYS.INCLUDE_RAW) {
-        setIncludeRawContent(
-          e.newValue === "true" ? true : e.newValue === "false" ? false : true
-        );
+      if (e.key === UI_STORAGE_KEYS.FEED_VIEW_FILTER) {
+        setFeedViewFilter(parseFeedViewFilterMode(e.newValue, "all"));
       } else if (e.key === UI_STORAGE_KEYS.READING_LAYOUT) {
         const stored = e.newValue;
         if (stored === "grid" || stored === "list" || stored === "compact") {
@@ -239,19 +268,192 @@ export function FeedView({
   // Toast notification state with Undo
   const [toast, setToast] = useState<ToastMessage | null>(null);
 
-  // Swipe dismiss state with delayed gap collapse
+  // Swipe & Read dismiss state with batched pause, row compaction, and FLIP gap fill
   const [dismissedMap, setDismissedMap] = useState<Map<number, DismissedCardState>>(new Map());
+  const [optimisticUnreadIds, setOptimisticUnreadIds] = useState<Set<number>>(new Set());
   const [undoStack, setUndoStack] = useState<SwipedUndoItem[]>([]);
+  const [flipTick, setFlipTick] = useState<number>(0);
+  const [gridCols, setGridCols] = useState<number>(() => {
+    if (layoutMode === "list") return 1;
+    const approxWidth =
+      typeof window !== "undefined" ? Math.min(window.innerWidth - 32, 1288) : 1288;
+    return computeGridColumnCount(layoutMode, approxWidth);
+  });
+  const [rowLayout, setRowLayout] = useState<{ resetKey: string; rows: FeedGridRow[] }>({
+    resetKey: "",
+    rows: [],
+  });
+  const streamRef = useRef<HTMLElement | null>(null);
+  const batchCollapseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingFlipRectsRef = useRef<Map<number, DOMRect> | null>(null);
+  const activeFlipAnimsRef = useRef<Map<HTMLElement, Animation>>(new Map());
+  const activeRowsRef = useRef<FeedGridRow[]>([]);
+  const dismissedMapRef = useRef<Map<number, DismissedCardState>>(dismissedMap);
+  const gridColsRef = useRef<number>(gridCols);
+  const layoutResetKeyRef = useRef<string>("");
 
-  // Cleanup active collapse timers on unmount
+  dismissedMapRef.current = dismissedMap;
+  gridColsRef.current = gridCols;
+
+  // Measure actual stream container width so JS grid rows match CSS Grid columns 1:1
+  useLayoutEffect(() => {
+    if (layoutMode === "list") {
+      setGridCols(1);
+      return;
+    }
+    const el = streamRef.current;
+    if (!el) return;
+
+    const updateCols = () => {
+      const width = el.clientWidth;
+      if (width > 0) {
+        const nextCols = computeGridColumnCount(layoutMode, width);
+        setGridCols((prev) => (prev === nextCols ? prev : nextCols));
+      }
+    };
+
+    updateCols();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateCols);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateCols);
+    return () => window.removeEventListener("resize", updateCols);
+  }, [layoutMode]);
+
+  // Clear optimistic unread overrides once items reflect is_read = false
+  useEffect(() => {
+    setOptimisticUnreadIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set(prev);
+      prev.forEach((id) => {
+        const found = items.find((it) => it.id === id);
+        if (!found || !found.is_read) {
+          next.delete(id);
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [items]);
+
+  const clearBatchGapTimers = useCallback(() => {
+    if (batchCollapseTimerRef.current) {
+      clearTimeout(batchCollapseTimerRef.current);
+      batchCollapseTimerRef.current = null;
+    }
+  }, []);
+
+  // Cleanup active batch timers and in-flight FLIP animations on unmount
   useEffect(() => {
     return () => {
-      dismissedMap.forEach((entry) => {
-        clearTimeout(entry.collapseTimer);
-        clearTimeout(entry.hideTimer);
-      });
+      clearBatchGapTimers();
+      activeFlipAnimsRef.current.forEach((anim) => anim.cancel());
+      activeFlipAnimsRef.current.clear();
     };
-  }, [dismissedMap]);
+  }, [clearBatchGapTimers]);
+
+  const captureFlipSnapshot = useCallback(() => {
+    if (!streamRef.current) return;
+    const snapshot = new Map<number, DOMRect>();
+    const wrappers = streamRef.current.querySelectorAll<HTMLElement>(
+      ".feed-card-wrapper[data-card-id]"
+    );
+    wrappers.forEach((el) => {
+      const cardId = Number(el.dataset.cardId);
+      if (Number.isFinite(cardId)) {
+        snapshot.set(cardId, el.getBoundingClientRect());
+      }
+    });
+    if (snapshot.size > 0) {
+      pendingFlipRectsRef.current = snapshot;
+    }
+  }, []);
+
+  const markAllDismissedHidden = useCallback(() => {
+    setDismissedMap((curr) => {
+      let changed = false;
+      const next = new Map(curr);
+      next.forEach((entry, entryId) => {
+        if (!entry.isHidden) {
+          next.set(entryId, { ...entry, isHidden: true });
+          changed = true;
+        }
+      });
+      return changed ? next : curr;
+    });
+  }, []);
+
+  const flushGapFill = useCallback(() => {
+    batchCollapseTimerRef.current = null;
+    captureFlipSnapshot();
+
+    const nextHiddenIds = new Set<number>();
+    dismissedMapRef.current.forEach((_entry, entryId) => {
+      nextHiddenIds.add(entryId);
+    });
+
+    const compacted = compactGridRows(
+      activeRowsRef.current,
+      nextHiddenIds,
+      gridColsRef.current
+    );
+    setRowLayout({
+      resetKey: layoutResetKeyRef.current,
+      rows: compacted,
+    });
+    markAllDismissedHidden();
+    setFlipTick((n) => n + 1);
+  }, [captureFlipSnapshot, markAllDismissedHidden]);
+
+  const scheduleBatchGapFill = useCallback(() => {
+    clearBatchGapTimers();
+    batchCollapseTimerRef.current = setTimeout(
+      flushGapFill,
+      CARD_GESTURE_THRESHOLDS.gapFillPauseMs
+    );
+  }, [clearBatchGapTimers, flushGapFill]);
+
+  const enqueueCardDismiss = useCallback(
+    (id: number, direction: CardDismissDirection) => {
+      setRowLayout({
+        resetKey: layoutResetKeyRef.current,
+        rows: activeRowsRef.current,
+      });
+      setDismissedMap((curr) => {
+        const next = new Map(curr);
+        next.set(id, {
+          direction,
+          isHidden: false,
+        });
+        return next;
+      });
+      scheduleBatchGapFill();
+    },
+    [scheduleBatchGapFill]
+  );
+
+  // Keep dismissed cards visible when viewing Favourites, Read, or Raw modes
+  const showReadItems = feedViewFilter !== "all";
+  const activeReaderIdSet = useMemo(
+    () => new Set(activeReaderItemIds || []),
+    [activeReaderItemIds]
+  );
+  const lastExternalSeqRef = useRef<number>(0);
+  const prevShowReadRef = useRef<boolean>(showReadItems);
+  useEffect(() => {
+    if (!prevShowReadRef.current && showReadItems) {
+      clearBatchGapTimers();
+      captureFlipSnapshot();
+      setDismissedMap((curr) => (curr.size > 0 ? new Map() : curr));
+      setRowLayout({ resetKey: "", rows: [] });
+      setFlipTick((n) => n + 1);
+    }
+    prevShowReadRef.current = showReadItems;
+  }, [showReadItems, clearBatchGapTimers, captureFlipSnapshot]);
 
   const showToast = useCallback((message: string, onUndo: () => void) => {
     const id = Date.now();
@@ -321,7 +523,7 @@ export function FeedView({
 
       onUpdatePreferences(nextPrefs);
 
-      const symbol = delta > 0 ? "▲" : "▼";
+      const symbol = delta > 0 ? "👍" : "👎";
       const actionName = delta > 0 ? "Upvoted" : "Downvoted";
       const label = description || tagName;
       showToast(`${symbol} Valet tuned: ${actionName} "${label}" (${formatWeightLabel(nextWeight)})`, () => {
@@ -545,110 +747,84 @@ export function FeedView({
       );
     }
     if (initialTagFilter.unreadOnly) {
-      setUnreadOnly(true);
+      handleChangeFeedViewFilter("all");
     }
-  }, [initialTagFilter, handleFilterByTokenSet]);
+  }, [initialTagFilter, handleFilterByTokenSet, handleChangeFeedViewFilter]);
 
   const handleRemoveDynamicTag = (tagToRemove: DynamicFilterTag) => {
     setDynamicTags((prev) => prev.filter((t) => t.id !== tagToRemove.id));
   };
 
-  const handleUnmuteTag = (tagKey: string) => {
-    const previous = { ...preferences };
-    const nextMuted = { ...(preferences.tokenMuted || preferences.tagMuted || {}) };
-    delete nextMuted[tagKey];
-
-    const nextPrefs: TagPreferencesState = {
-      ...preferences,
-      tokenMuted: nextMuted,
-      tagMuted: nextMuted,
-    };
-    onUpdatePreferences(nextPrefs);
-    showToast(`Unblocked "${tagKey}"`, () => {
-      onUpdatePreferences(previous);
-    });
-  };
-
-  // 'All Briefs' resets temporary filters while keeping persistent Read/Raw toggles
+  // 'All Briefs' resets filters and returns to default All view
   const handleClearAll = () => {
     onChangeMode("all");
     setDynamicTags([]);
-    setUnreadOnly(false);
+    onClearExternalTagFilter?.();
     setSearchQuery("");
-  };
-
-  // Toggle or select a preset mode
-  const handleToggleMode = (modeId: string) => {
-    if (activeMode === modeId) {
-      onChangeMode("all");
-    } else {
-      onChangeMode(modeId);
+    if (feedViewFilter !== "all") {
+      handleChangeFeedViewFilter("all");
     }
   };
 
-  // Content Steering on Article Cards: Up/downvoting an article records its combination of tags as a vector
-  const handleRateCard = (item: HydratedContentRecord, rating: "hot" | "not") => {
-    const previousPrefs = { ...preferences };
-    const direction = rating === "hot" ? "up" : "down";
-    const tags = extractArticleTags(item);
-
-    const { nextPrefs, newWeight } = recordVectorVote(
-      preferences,
-      tags,
-      direction,
-      item.id
-    );
-
-    onUpdatePreferences(nextPrefs);
-
-    const symbol = direction === "up" ? "▲" : "▼";
-    const actionDesc =
-      newWeight === 0
-        ? "Reset vector to neutral"
-        : newWeight > 0
-        ? `Upvoted vector (offset: +${newWeight})`
-        : `Downvoted vector (offset: ${newWeight})`;
-
-    // Human-readable summary of tags in this vector
-    const displayTags = (item.analysis?.keyEntities && item.analysis.keyEntities.length > 0)
-      ? item.analysis.keyEntities.slice(0, 3)
-      : tags.slice(0, 3);
-    const tagSummary = displayTags.join(", ");
-
-    showToast(
-      `${symbol} Valet vector tuned: ${actionDesc} [${tagSummary}].`,
-      () => {
-        onUpdatePreferences(previousPrefs);
-      }
-    );
+  const formatDismissToastMessage = (
+    direction: CardDismissDirection,
+    title: string
+  ): string => {
+    if (direction === "right") return `👍 Marked read & Upvoted "${title}"`;
+    if (direction === "left") return `👎 Marked read & Downvoted "${title}"`;
+    return `✓ Marked read "${title}"`;
   };
 
-  // Helper to undo any swiped entry from undo stack
+  // Helper to undo any swiped or marked-read dismissal from the undo stack
   const handleUndoEntry = useCallback(
     (entry: SwipedUndoItem) => {
-      setDismissedMap((curr) => {
-        const existing = curr.get(entry.id);
-        if (existing) {
-          clearTimeout(existing.collapseTimer);
-          clearTimeout(existing.hideTimer);
-          const next = new Map(curr);
-          next.delete(entry.id);
+      captureFlipSnapshot();
+      const wasHidden = Boolean(dismissedMapRef.current.get(entry.id)?.isHidden);
+
+      if (!entry.wasRead) {
+        setOptimisticUnreadIds((prev) => {
+          const next = new Set(prev);
+          next.add(entry.id);
           return next;
+        });
+      }
+
+      if (wasHidden) {
+        const restored = restoreCardToGridRows(
+          activeRowsRef.current,
+          entry.id,
+          gridColsRef.current,
+          entry.slotHint
+        );
+        setRowLayout({
+          resetKey: layoutResetKeyRef.current,
+          rows: restored,
+        });
+      }
+
+      setDismissedMap((curr) => {
+        if (!curr.has(entry.id)) return curr;
+        const next = new Map(curr);
+        next.delete(entry.id);
+        const hasPending = Array.from(next.values()).some((item) => !item.isHidden);
+        if (!hasPending) {
+          clearBatchGapTimers();
         }
-        return curr;
+        return next;
       });
+      setFlipTick((n) => n + 1);
 
       onMarkRead?.(entry.id, entry.wasRead);
-      onUpdatePreferences(entry.previousPrefs);
+      if (entry.direction === "left" || entry.direction === "right") {
+        onUpdatePreferences(entry.previousPrefs);
+      }
 
       setUndoStack((stack) => {
         const remaining = stack.filter((u) => u.id !== entry.id);
         if (remaining.length > 0) {
           const prevEntry = remaining[remaining.length - 1];
-          const prevSymbol = prevEntry.direction === "right" ? "▲" : "▼";
-          const prevVerb = prevEntry.direction === "right" ? "Upvoted" : "Downvoted";
           showToast(
-            `${prevSymbol} Marked read & ${prevVerb} "${prevEntry.title}"`,
+            formatDismissToastMessage(prevEntry.direction, prevEntry.title),
             () => handleUndoEntry(prevEntry)
           );
         } else {
@@ -657,70 +833,39 @@ export function FeedView({
         return remaining;
       });
     },
-    [onMarkRead, onUpdatePreferences, showToast]
+    [
+      captureFlipSnapshot,
+      clearBatchGapTimers,
+      onMarkRead,
+      onUpdatePreferences,
+      showToast,
+    ]
   );
 
-  // Swipe Dismiss Gesture Handler (Touch / Pointer drag deliberate swipe)
-  // Left: Downvote vector + Mark as Read + Tumble left off screen
-  // Right: Upvote vector + Mark as Read + Tumble right off screen
-  // Gap is held open for 2.2 seconds before slowly collapsing so user can swipe multiple cards without layout shift!
+  // 4-way card swipe or flick dismissal (horizontal vote + read, vertical read only)
   const handleSwipeDismiss = useCallback(
-    (item: HydratedContentRecord, swipeDirection: "left" | "right") => {
+    (item: HydratedContentRecord, swipeDirection: CardGestureDirection) => {
       const id = item.id;
       const title = item.analysis?.title || item.source_name || `Brief #${id}`;
       const previousPrefs = { ...preferences };
       const wasRead = Boolean(item.is_read);
+      const slotHint = findCardSlotHint(activeRowsRef.current, id);
 
       // 1. Mark article as read immediately in database & state
       onMarkRead?.(id, true);
 
-      // 2. Adjust personal vector weights
-      const direction = swipeDirection === "right" ? "up" : "down";
-      const tags = extractArticleTags(item);
-      const { nextPrefs } = recordVectorVote(preferences, tags, direction, id);
-      onUpdatePreferences(nextPrefs);
+      // 2. Adjust personal vector weights only for horizontal upvote/downvote swipes
+      if (swipeDirection === "left" || swipeDirection === "right") {
+        const voteDir = swipeDirection === "right" ? "up" : "down";
+        const paths = effectiveClassifierState?.assignments?.[id] || [];
+        const categoryLabels = Array.from(new Set(paths.flatMap((p) => p.pathLabels)));
+        const tags = extractArticleTags(item, categoryLabels);
+        const { nextPrefs } = recordVectorVote(preferences, tags, voteDir, id);
+        onUpdatePreferences(nextPrefs);
+      }
 
-      // 3. Clear existing timers if any
-      setDismissedMap((prev) => {
-        const existing = prev.get(id);
-        if (existing) {
-          clearTimeout(existing.collapseTimer);
-          clearTimeout(existing.hideTimer);
-        }
-
-        // Schedule delayed gap collapse:
-        // Keep card gap open for 2200ms so user can swipe subsequent cards without layout shift
-        const collapseTimer = setTimeout(() => {
-          setDismissedMap((curr) => {
-            const entry = curr.get(id);
-            if (!entry) return curr;
-            const next = new Map(curr);
-            next.set(id, { ...entry, isCollapsing: true });
-            return next;
-          });
-        }, 2200);
-
-        // Once collapsed (2200ms + 500ms = 2700ms), hide completely
-        const hideTimer = setTimeout(() => {
-          setDismissedMap((curr) => {
-            const entry = curr.get(id);
-            if (!entry) return curr;
-            const next = new Map(curr);
-            next.set(id, { ...entry, isHidden: true });
-            return next;
-          });
-        }, 2700);
-
-        const next = new Map(prev);
-        next.set(id, {
-          direction: swipeDirection,
-          isCollapsing: false,
-          isHidden: false,
-          collapseTimer,
-          hideTimer,
-        });
-        return next;
-      });
+      // 3. Queue shared batch pause before row-scoped FLIP compaction
+      enqueueCardDismiss(id, swipeDirection);
 
       // 4. Update Undo Stack & Show Undo Toast
       const undoItem: SwipedUndoItem = {
@@ -729,55 +874,194 @@ export function FeedView({
         direction: swipeDirection,
         previousPrefs,
         wasRead,
+        slotHint,
       };
 
       setUndoStack((prev) => [...prev, undoItem]);
-
-      const symbol = swipeDirection === "right" ? "▲" : "▼";
-      const verb = swipeDirection === "right" ? "Upvoted" : "Downvoted";
-      const toastMsg = `${symbol} Marked read & ${verb} "${title}"`;
-
-      showToast(toastMsg, () => handleUndoEntry(undoItem));
+      showToast(formatDismissToastMessage(swipeDirection, title), () =>
+        handleUndoEntry(undoItem)
+      );
     },
-    [preferences, onMarkRead, onUpdatePreferences, showToast, handleUndoEntry]
+    [
+      preferences,
+      onMarkRead,
+      onUpdatePreferences,
+      enqueueCardDismiss,
+      showToast,
+      handleUndoEntry,
+      effectiveClassifierState,
+    ]
   );
+
+  // Content Steering on Article Cards: delegate rating actions to the same swipe dismissal path
+  const handleRateCard = useCallback(
+    (item: HydratedContentRecord, rating: "hot" | "not") => {
+      handleSwipeDismiss(item, resolveVoteSwipeDirection(rating));
+    },
+    [handleSwipeDismiss]
+  );
+
+  // Mark read from the card button with a calm pause before closing the gap when hidden
+  const handleToggleReadFromCard = useCallback(
+    (id: number, nextRead: boolean) => {
+      onMarkRead?.(id, nextRead);
+
+      if (!nextRead) {
+        setDismissedMap((curr) => {
+          if (!curr.has(id)) return curr;
+          const next = new Map(curr);
+          next.delete(id);
+          return next;
+        });
+        return;
+      }
+
+      if (!showReadItems) {
+        const matchedItem = items.find((it) => it.id === id);
+        const title =
+          matchedItem?.analysis?.title || matchedItem?.source_name || `Brief #${id}`;
+        const slotHint = findCardSlotHint(activeRowsRef.current, id);
+        const undoItem: SwipedUndoItem = {
+          id,
+          title,
+          direction: "read",
+          previousPrefs: { ...preferences },
+          wasRead: false,
+          slotHint,
+        };
+        enqueueCardDismiss(id, "read");
+        setUndoStack((prev) => [...prev, undoItem]);
+        showToast(formatDismissToastMessage("read", title), () =>
+          handleUndoEntry(undoItem)
+        );
+      }
+    },
+    [
+      onMarkRead,
+      showReadItems,
+      items,
+      preferences,
+      enqueueCardDismiss,
+      showToast,
+      handleUndoEntry,
+    ]
+  );
+
+  useLayoutEffect(() => {
+    if (!externalDismiss) return;
+    if (externalDismiss.seq === lastExternalSeqRef.current) return;
+    lastExternalSeqRef.current = externalDismiss.seq;
+
+    if (externalDismiss.onlyWhenHidingRead && showReadItems) return;
+
+    const visibleIdsInRows = new Set<number>();
+    activeRowsRef.current.forEach((row) => {
+      row.slots.forEach((slot) => {
+        if (slot.type === "card") visibleIdsInRows.add(slot.id);
+      });
+    });
+
+    const matchingIds = externalDismiss.ids.filter((id) => visibleIdsInRows.has(id));
+    if (matchingIds.length === 0) return;
+
+    matchingIds.forEach((id) => {
+      const dir = id === externalDismiss.primaryId ? externalDismiss.direction : "read";
+      enqueueCardDismiss(id, dir);
+    });
+
+    if (matchingIds.includes(externalDismiss.primaryId)) {
+      const primaryId = externalDismiss.primaryId;
+      const matchedItem = items.find((it) => it.id === primaryId);
+      const title =
+        externalDismiss.title ||
+        matchedItem?.analysis?.title ||
+        matchedItem?.source_name ||
+        `Brief #${primaryId}`;
+      const slotHint = findCardSlotHint(activeRowsRef.current, primaryId);
+      const undoItem: SwipedUndoItem = {
+        id: primaryId,
+        title,
+        direction: externalDismiss.direction,
+        previousPrefs: externalDismiss.previousPrefs || { ...preferences },
+        wasRead: Boolean(externalDismiss.wasRead),
+        slotHint,
+      };
+      setUndoStack((prev) => [...prev, undoItem]);
+      showToast(formatDismissToastMessage(externalDismiss.direction, title), () =>
+        handleUndoEntry(undoItem)
+      );
+    }
+  }, [
+    externalDismiss,
+    showReadItems,
+    items,
+    preferences,
+    enqueueCardDismiss,
+    showToast,
+    handleUndoEntry,
+  ]);
 
   const candidateItems = useMemo(() => {
     return items.filter((item) => {
       const isRaw = item.status === "pending" || item.status === "processing";
-      if (isRaw && !includeRawContent) return false;
-      return true;
+      if (feedViewFilter === "raw") return isRaw;
+      if (feedViewFilter === "favourites") return Boolean(item.is_followed);
+      if (feedViewFilter === "read") return Boolean(item.is_read);
+      return !isRaw;
     });
-  }, [items, includeRawContent]);
+  }, [items, feedViewFilter]);
 
   const rawCount = items.filter(
     (item) => item.status === "pending" || item.status === "processing"
   ).length;
-
-  const followedCount = candidateItems.filter((i) => i.is_followed).length;
-  const urgentCount = candidateItems.filter(
-    (i) => (i.analysis?.relevanceScore && i.analysis.relevanceScore >= 75) || (i.scout_score && i.scout_score >= 75)
-  ).length;
-  const readCount = candidateItems.filter((i) => i.is_read).length;
+  const followedCount = items.filter((i) => i.is_followed).length;
+  const readCount = items.filter((i) => i.is_read).length;
 
   // Calculate effective scores and filter items
   const processedItems = useMemo(() => {
+    const pendingExternalDismissIdSet =
+      externalDismiss &&
+      externalDismiss.seq !== lastExternalSeqRef.current &&
+      !(externalDismiss.onlyWhenHidingRead && showReadItems)
+        ? new Set(externalDismiss.ids)
+        : null;
+
     const scored = candidateItems.map((item) => {
       const paths = effectiveClassifierState?.assignments?.[item.id] || [];
       const categoryLabels = Array.from(
         new Set(paths.flatMap((p) => p.pathLabels))
       );
+      const categoryPaths = paths.map((p) => p.pathLabels);
       const tasteScore = tasteScores[item.id] ?? 0;
       const scoreData = calculateArticleEffectiveScore(item, preferences, {
         categoryLabels,
+        categoryPaths,
         tasteScore,
       });
       return { item, scoreData };
     });
 
     const filtered = scored.filter(({ item, scoreData }) => {
-      // 0. Read Filter: exclude read items if read toggle is off or unreadOnly is active
-      if ((!includeReadContent || unreadOnly) && item.is_read) return false;
+      // 0. Read Filter: in All mode, hide read items unless transient; in Read mode, keep read items
+      const pendingDismiss = dismissedMap.get(item.id);
+      const keepDuringDismissPause = Boolean(pendingDismiss && !pendingDismiss.isHidden);
+      const keepDuringUndoRestore = optimisticUnreadIds.has(item.id);
+      const keepDuringActiveReader = activeReaderIdSet.has(item.id);
+      const keepDuringPendingExternalDismiss = Boolean(
+        pendingExternalDismissIdSet?.has(item.id)
+      );
+      const keepDuringTransient =
+        keepDuringDismissPause ||
+        keepDuringUndoRestore ||
+        keepDuringActiveReader ||
+        keepDuringPendingExternalDismiss;
+
+      if (feedViewFilter === "all" && item.is_read && !keepDuringTransient) {
+        return false;
+      }
+      if (feedViewFilter === "read" && !item.is_read) {
+        return false;
+      }
 
       // 1. Exclude if explicitly muted via settings
       if (scoreData.isMuted) return false;
@@ -859,11 +1143,22 @@ export function FeedView({
       return item.analysis?.category === activeMode;
     });
 
+    // In Read view, sort strictly by most recently read first.
+    if (feedViewFilter === "read") {
+      return filtered.sort((a, b) => compareReadOrderDesc(a.item, b.item));
+    }
+
     // Sort by:
-    // 1. Followed stories first
-    // 2. Rank score descending (multiplicative formula with HN decay)
-    // 3. Publication / creation time
+    // 1. Pinned App Status errors/warnings first (and general App Status info below normal feed)
+    // 2. Followed stories first
+    // 3. Rank score descending (multiplicative formula with HN decay)
+    // 4. Publication / creation time
     return filtered.sort((a, b) => {
+      const statusPriorityDiff = getFeedStatusPriority(b.item) - getFeedStatusPriority(a.item);
+      if (statusPriorityDiff !== 0) {
+        return statusPriorityDiff;
+      }
+
       const followA = a.item.is_followed ? 1 : 0;
       const followB = b.item.is_followed ? 1 : 0;
       if (followB !== followA) {
@@ -873,8 +1168,8 @@ export function FeedView({
       if (b.scoreData.rankScore !== a.scoreData.rankScore) {
         return b.scoreData.rankScore - a.scoreData.rankScore;
       }
-      const timeA = new Date(a.item.published_at || a.item.created_at).getTime();
-      const timeB = new Date(b.item.published_at || b.item.created_at).getTime();
+      const timeA = parseUtcTimestampMs(a.item.published_at || a.item.created_at);
+      const timeB = parseUtcTimestampMs(b.item.published_at || b.item.created_at);
       return timeB - timeA;
     });
   }, [
@@ -882,19 +1177,171 @@ export function FeedView({
     preferences,
     dynamicTags,
     activeMode,
-    unreadOnly,
-    includeReadContent,
+    feedViewFilter,
     searchQuery,
     effectiveClassifierState,
     tasteScores,
+    dismissedMap,
+    optimisticUnreadIds,
+    activeReaderIdSet,
+    externalDismiss,
+    showReadItems,
   ]);
 
-  // Active visible card order as displayed to the user for sequential reader navigation
+  const layoutResetKey = useMemo(
+    () =>
+      [
+        layoutMode,
+        gridCols,
+        activeMode,
+        feedViewFilter,
+        searchQuery,
+        dynamicTags.map((t) => `${t.type}:${t.value}`).join("|"),
+        activeCategoryIds.join("|"),
+      ].join("::"),
+    [
+      layoutMode,
+      gridCols,
+      activeMode,
+      feedViewFilter,
+      searchQuery,
+      dynamicTags,
+      activeCategoryIds,
+    ]
+  );
+
+  layoutResetKeyRef.current = layoutResetKey;
+
+  const hiddenIdSet = useMemo(() => {
+    const set = new Set<number>();
+    dismissedMap.forEach((entry, id) => {
+      if (entry.isHidden) set.add(id);
+    });
+    return set;
+  }, [dismissedMap]);
+
+  const processedById = useMemo(() => {
+    const map = new Map<number, (typeof processedItems)[number]>();
+    processedItems.forEach((entry) => {
+      map.set(entry.item.id, entry);
+    });
+    return map;
+  }, [processedItems]);
+
+  const processedIds = useMemo(
+    () => processedItems.map(({ item }) => item.id),
+    [processedItems]
+  );
+
+  const activeRows = useMemo(() => {
+    if (rowLayout.resetKey !== layoutResetKey || rowLayout.rows.length === 0) {
+      return buildGridRows(
+        processedIds.filter((id) => !hiddenIdSet.has(id)),
+        gridCols
+      );
+    }
+    return reconcileGridRows(rowLayout.rows, processedIds, hiddenIdSet, gridCols);
+  }, [rowLayout, layoutResetKey, processedIds, hiddenIdSet, gridCols]);
+
+  activeRowsRef.current = activeRows;
+
+  // Active visible card order matching rendered rows for sequential reader navigation
   const orderedItems = useMemo(() => {
-    return processedItems
-      .filter(({ item }) => !dismissedMap.get(item.id)?.isHidden)
-      .map(({ item }) => item);
-  }, [processedItems, dismissedMap]);
+    const list: HydratedContentRecord[] = [];
+    activeRows.forEach((row) => {
+      row.slots.forEach((slot) => {
+        if (slot.type !== "card") return;
+        const found = processedById.get(slot.id);
+        if (found) list.push(found.item);
+      });
+    });
+    return list;
+  }, [activeRows, processedById]);
+
+  // Smoothly FLIP visible surviving and newly revealed cards after pause commits
+  useLayoutEffect(() => {
+    const firstRects = pendingFlipRectsRef.current;
+    pendingFlipRectsRef.current = null;
+    if (!firstRects) return;
+
+    activeFlipAnimsRef.current.forEach((anim) => anim.cancel());
+    activeFlipAnimsRef.current.clear();
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const canAnimate =
+      typeof Element !== "undefined" && typeof Element.prototype.animate === "function";
+
+    if (prefersReducedMotion || !canAnimate || !streamRef.current) return;
+
+    const lastRects = new Map<number, DOMRect>();
+    const elById = new Map<number, HTMLElement>();
+    const wrappers = streamRef.current.querySelectorAll<HTMLElement>(
+      ".feed-card-wrapper[data-card-id]"
+    );
+    wrappers.forEach((el) => {
+      const cardId = Number(el.dataset.cardId);
+      if (Number.isFinite(cardId)) {
+        lastRects.set(cardId, el.getBoundingClientRect());
+        elById.set(cardId, el);
+      }
+    });
+
+    const trackFlipAnimation = (el: HTMLElement, anim: Animation) => {
+      activeFlipAnimsRef.current.set(el, anim);
+      const cleanup = () => {
+        if (activeFlipAnimsRef.current.get(el) === anim) {
+          activeFlipAnimsRef.current.delete(el);
+        }
+      };
+      anim.addEventListener("finish", cleanup, { once: true });
+      anim.addEventListener("cancel", cleanup, { once: true });
+    };
+
+    const plan = computeFlipDeltas(
+      firstRects,
+      lastRects,
+      window.innerHeight || 900,
+      300
+    );
+
+    plan.moved.forEach(({ id, dx, dy, delayMs }) => {
+      const el = elById.get(id);
+      if (!el) return;
+      const anim = el.animate(
+        [
+          { transform: `translate3d(${dx}px, ${dy}px, 0)` },
+          { transform: "translate3d(0, 0, 0)" },
+        ],
+        {
+          duration: 420,
+          delay: delayMs,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "backwards",
+        }
+      );
+      trackFlipAnimation(el, anim);
+    });
+
+    plan.entered.forEach((id) => {
+      const el = elById.get(id);
+      if (!el) return;
+      const anim = el.animate(
+        [
+          { opacity: 0, transform: "translate3d(0, 20px, 0) scale(0.97)" },
+          { opacity: 1, transform: "translate3d(0, 0, 0) scale(1)" },
+        ],
+        {
+          duration: 360,
+          easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+          fill: "backwards",
+        }
+      );
+      trackFlipAnimation(el, anim);
+    });
+  }, [activeRows, dismissedMap, flipTick]);
 
   // Console output for feed ranking debug data
   useEffect(() => {
@@ -919,30 +1366,22 @@ export function FeedView({
     );
     console.log(
       "--- TOP 5 RANKED ARTICLES DEBUG DUMPS (COPY/PASTEABLE) ---\n" +
-        processedItems
-          .slice(0, 5)
-          .map(
-            ({ item, scoreData }, idx) =>
-              `=== #${idx + 1} "${item.analysis?.title || item.source_name}" (Score: ${scoreData.rankScore.toFixed(2)}) ===\n` +
-              scoreData.debugTooltip
-          )
-          .join("\n\n")
+      processedItems
+        .slice(0, 5)
+        .map(
+          ({ item, scoreData }, idx) =>
+            `=== #${idx + 1} "${item.analysis?.title || item.source_name}" (Score: ${scoreData.rankScore.toFixed(2)}) ===\n` +
+            scoreData.debugTooltip
+        )
+        .join("\n\n")
     );
     console.groupEnd();
   }, [processedItems]);
 
-  const isAllActive = activeMode === "all" && dynamicTags.length === 0 && !unreadOnly;
-  const isFavouritesActive = activeMode === "following" || activeMode === "favourites";
-  const isUrgentActive = activeMode === "urgent" || activeMode === "high-relevance";
-  const mutedDict = preferences.tokenMuted || preferences.tagMuted || {};
-  const mutedTagKeys = Object.keys(mutedDict).filter(
-    (k) => mutedDict[k]
-  );
   const hasAnyFiltersActive =
     activeMode !== "all" ||
     dynamicTags.length > 0 ||
-    mutedTagKeys.length > 0 ||
-    unreadOnly ||
+    feedViewFilter !== "all" ||
     Boolean(searchQuery.trim());
 
   const unifiedBar = (
@@ -950,45 +1389,34 @@ export function FeedView({
       className={`feed-unified-bar ${portalTarget ? "in-header-row-2" : ""}`}
       aria-label="Unified feed controls and filters"
     >
-      {/* Compact 3-Mode Layout Switcher */}
-      <LayoutSwitcher
-        layoutMode={layoutMode}
-        onChangeLayoutMode={handleSetLayoutMode}
-      />
-
-      <span className="controls-divider" aria-hidden="true" />
-
-      {/* Unified Filter Pills Container */}
+      {/* Unified Filter Pills Container & Search */}
       <FeedFilterBar
-        isAllActive={isAllActive}
-        isFavouritesActive={isFavouritesActive}
-        isUrgentActive={isUrgentActive}
+        feedViewFilter={feedViewFilter}
+        onChangeFeedViewFilter={handleChangeFeedViewFilter}
         followedCount={followedCount}
-        urgentCount={urgentCount}
         rawCount={rawCount}
         readCount={readCount}
-        includeRawContent={includeRawContent}
-        includeReadContent={includeReadContent && !unreadOnly}
-        unreadOnly={unreadOnly}
         dynamicTags={dynamicTags}
-        mutedTagKeys={mutedTagKeys}
         preferences={preferences}
         hasAnyFiltersActive={hasAnyFiltersActive}
         searchQuery={searchQuery}
-        onSearchChange={setSearchQuery}
+        onSearchChange={hideInlineSearch ? undefined : setSearchQuery}
         onClearAll={handleClearAll}
-        onToggleMode={handleToggleMode}
-        onToggleIncludeRaw={handleToggleIncludeRaw}
-        onToggleIncludeRead={handleToggleIncludeRead}
         onRemoveDynamicTag={handleRemoveDynamicTag}
-        onUnsetUnreadOnly={() => setUnreadOnly(false)}
-        onUnmuteTag={handleUnmuteTag}
         onAdjustTagTemperature={handleAdjustTagTemperature}
         onRecordVectorVote={(tokens, dir) => {
           const { nextPrefs } = recordVectorVote(preferences, tokens, dir);
           onUpdatePreferences(nextPrefs);
         }}
         isCategoriesMode={isCategoriesMode}
+      />
+
+      <span className="controls-divider feed-layout-divider" aria-hidden="true" />
+
+      {/* Compact 3-Mode Layout Switcher aligned beneath Display Modifiers */}
+      <LayoutSwitcher
+        layoutMode={layoutMode}
+        onChangeLayoutMode={handleSetLayoutMode}
       />
     </section>
   );
@@ -998,176 +1426,191 @@ export function FeedView({
       {portalTarget ? createPortal(unifiedBar, portalTarget) : unifiedBar}
 
       {/* Main Stream of Articles (Stream or Grid layout) */}
-      <main className={`feed-stream feed-stream-${layoutMode}`} aria-label="Feed">
-        {processedItems.length === 0 ? (
-          <div className="feed-empty-state">
-            <div className="empty-icon" aria-hidden="true">
-              📰
-            </div>
-            <h3>No articles matched</h3>
-            <p>
-              {candidateItems.length === 0
+      <main
+        ref={streamRef}
+        tabIndex={-1}
+        className={`feed-stream feed-stream-${layoutMode}`}
+        style={
+          layoutMode !== "list"
+            ? ({ "--feed-grid-cols": gridCols } as React.CSSProperties)
+            : undefined
+        }
+        aria-label="Feed"
+      >
+        {activeRows.length === 0 ? (
+          <EmptyState
+            className="feed-empty-state"
+            icon="📰"
+            title="No articles matched"
+            description={
+              candidateItems.length === 0
                 ? "No articles found. Add your favorite RSS or Web feeds in Settings or enable raw content."
-                : "No items match your active filters or preferences."}
-            </p>
-            {hasAnyFiltersActive && (
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={handleClearAll}
-              >
-                Reset All Filters
-              </button>
-            )}
-            {candidateItems.length === 0 && (
-              <button
-                type="button"
-                className="primary-btn"
-                onClick={onOpenSettings}
-              >
-                Go to Settings
-              </button>
-            )}
-          </div>
+                : "No items match your active filters or preferences."
+            }
+            action={
+              (hasAnyFiltersActive || candidateItems.length === 0) ? (
+                <div className="feed-empty-actions">
+                  {hasAnyFiltersActive && (
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={handleClearAll}
+                    >
+                      Reset All Filters
+                    </button>
+                  )}
+                  {candidateItems.length === 0 && (
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      onClick={onOpenSettings}
+                    >
+                      Go to Settings
+                    </button>
+                  )}
+                </div>
+              ) : undefined
+            }
+          />
         ) : (
-          processedItems.map(({ item, scoreData }) => {
-            const dismissedState = dismissedMap.get(item.id);
-            if (dismissedState?.isHidden) {
-              return null;
-            }
-
-            const activeCategoryTagSet = new Set(
-              dynamicTags
-                .filter((t) => t.type === "category")
-                .map((t) => t.value.toLowerCase())
-            );
-            const activeCategoryIdSet = new Set(activeCategoryIds);
-
-            const extraTags: FeedCardExtraTag[] = [];
-            const paths = effectiveClassifierState?.assignments?.[item.id] || [];
-            if (paths.length > 0 && effectiveClassifierState) {
-              const splitMap = new Map<
-                string,
-                { label: string; nodeId: string; pathTooltip: string; score: number }
-              >();
-              for (const p of paths) {
-                const chain = findClassifierNodeAncestry(effectiveClassifierState.tree, p.nodeId);
-                if (chain && chain.length > 0) {
-                  chain.forEach((node, idx) => {
-                    const pathSoFar = chain
-                      .slice(0, idx + 1)
-                      .map((c) => c.label)
-                      .join(" › ");
-                    const existing = splitMap.get(node.id);
-                    if (!existing || p.score > existing.score) {
-                      splitMap.set(node.id, {
-                        label: node.label,
-                        nodeId: node.id,
-                        pathTooltip: `${pathSoFar} — ${Math.round(p.score * 100)}% (${p.score.toFixed(2)})`,
-                        score: p.score,
-                      });
-                    }
-                  });
-                } else {
-                  p.pathLabels.forEach((lbl, idx) => {
-                    const key = `lbl:${lbl.toLowerCase()}`;
-                    const pathSoFar = p.pathLabels.slice(0, idx + 1).join(" › ");
-                    const existing = splitMap.get(key);
-                    if (!existing || p.score > existing.score) {
-                      splitMap.set(key, {
-                        label: lbl,
-                        nodeId: p.nodeId,
-                        pathTooltip: `${pathSoFar} — ${Math.round(p.score * 100)}% (${p.score.toFixed(2)})`,
-                        score: p.score,
-                      });
-                    }
-                  });
-                }
+          activeRows.flatMap((row) =>
+            row.slots.map((slot) => {
+              if (slot.type === "gap") {
+                return (
+                  <div
+                    key={slot.key}
+                    className="feed-card-gap-slot"
+                    aria-hidden="true"
+                  />
+                );
               }
 
-              for (const t of splitMap.values()) {
-                const isActive = onCategoryTagClick
-                  ? activeCategoryIdSet.has(t.nodeId)
-                  : activeCategoryTagSet.has(t.label.toLowerCase()) ||
+              const processedEntry = processedById.get(slot.id);
+              if (!processedEntry) return null;
+              const { item, scoreData } = processedEntry;
+              const dismissedState = dismissedMap.get(item.id);
+
+              const activeCategoryTagSet = new Set(
+                dynamicTags
+                  .filter((t) => t.type === "category")
+                  .map((t) => t.value.toLowerCase())
+              );
+              const activeCategoryIdSet = new Set(activeCategoryIds);
+
+              const extraTags: FeedCardExtraTag[] = [];
+              const paths = effectiveClassifierState?.assignments?.[item.id] || [];
+              if (paths.length > 0 && effectiveClassifierState) {
+                const splitMap = new Map<
+                  string,
+                  { label: string; nodeId: string; pathTooltip: string; score: number }
+                >();
+                for (const p of paths) {
+                  const chain = findClassifierNodeAncestry(effectiveClassifierState.tree, p.nodeId);
+                  if (chain && chain.length > 0) {
+                    chain.forEach((node, idx) => {
+                      const pathSoFar = chain
+                        .slice(0, idx + 1)
+                        .map((c) => c.label)
+                        .join(" › ");
+                      const existing = splitMap.get(node.id);
+                      if (!existing || p.score > existing.score) {
+                        splitMap.set(node.id, {
+                          label: node.label,
+                          nodeId: node.id,
+                          pathTooltip: `${pathSoFar} — ${Math.round(p.score * 100)}% (${p.score.toFixed(2)})`,
+                          score: p.score,
+                        });
+                      }
+                    });
+                  } else {
+                    p.pathLabels.forEach((lbl, idx) => {
+                      const key = `lbl:${lbl.toLowerCase()}`;
+                      const pathSoFar = p.pathLabels.slice(0, idx + 1).join(" › ");
+                      const existing = splitMap.get(key);
+                      if (!existing || p.score > existing.score) {
+                        splitMap.set(key, {
+                          label: lbl,
+                          nodeId: p.nodeId,
+                          pathTooltip: `${pathSoFar} — ${Math.round(p.score * 100)}% (${p.score.toFixed(2)})`,
+                          score: p.score,
+                        });
+                      }
+                    });
+                  }
+                }
+
+                for (const t of splitMap.values()) {
+                  const isActive = onCategoryTagClick
+                    ? activeCategoryIdSet.has(t.nodeId)
+                    : activeCategoryTagSet.has(t.label.toLowerCase()) ||
                     (isCategoriesMode && activeCategoryIdSet.has(t.nodeId));
-                extraTags.push({
-                  label: t.label,
-                  active: isActive,
-                  tooltip: isCategoriesMode
-                    ? `${t.pathTooltip} (click to filter feed; Shift/Ctrl+click to add/toggle)`
-                    : isActive
-                    ? `Active filter "${t.label}" — ${t.pathTooltip} (click to clear; Shift/Ctrl+click to toggle)`
-                    : `${t.pathTooltip} (click to filter feed; Shift/Ctrl+click to add/toggle)`,
-                  onClick: (e) => {
-                    if (onCategoryTagClick) {
-                      onCategoryTagClick(t.nodeId, t.label, e);
-                    } else {
-                      handleFilterByCategory(
-                        t.label,
-                        Boolean(e?.shiftKey || e?.ctrlKey || e?.metaKey)
-                      );
-                    }
-                  },
-                });
-              }
-            }
-
-            return (
-              <FeedCard
-                key={item.id}
-                item={item}
-                preferences={preferences}
-                scoreData={scoreData}
-                layoutMode={layoutMode}
-                extraTags={extraTags}
-                rating={
-                  getArticleVote(preferences, item.id) === "up"
-                    ? "hot"
-                    : getArticleVote(preferences, item.id) === "down"
-                    ? "not"
-                    : null
+                  extraTags.push({
+                    label: t.label,
+                    active: isActive,
+                    tooltip: isCategoriesMode
+                      ? `${t.pathTooltip} (click to filter feed; Shift/Ctrl+click to add/toggle)`
+                      : isActive
+                        ? `Active filter "${t.label}" — ${t.pathTooltip} (click to clear; Shift/Ctrl+click to toggle)`
+                        : `${t.pathTooltip} (click to filter feed; Shift/Ctrl+click to add/toggle)`,
+                    onClick: (e) => {
+                      if (onCategoryTagClick) {
+                        onCategoryTagClick(t.nodeId, t.label, e);
+                      } else {
+                        handleFilterByCategory(
+                          t.label,
+                          Boolean(e?.shiftKey || e?.ctrlKey || e?.metaKey)
+                        );
+                      }
+                    },
+                  });
                 }
-                onSelect={(it) => onSelectItem(it, orderedItems)}
-                onFilterBySource={handleFilterBySource}
-                onFilterByEntity={handleFilterByEntity}
-                onToggleFollowStory={handleToggleFollowStory}
-                onRate={handleRateCard}
-                onAdjustTagTemperature={handleAdjustTagTemperature}
-                onSwipeDismiss={handleSwipeDismiss}
-                isDismissed={Boolean(dismissedState)}
-                tumblingDirection={dismissedState?.direction || null}
-                isCollapsing={Boolean(dismissedState?.isCollapsing)}
-              />
-            );
-          })
+              }
+
+              return (
+                <FeedCard
+                  key={item.id}
+                  item={item}
+                  preferences={preferences}
+                  scoreData={scoreData}
+                  layoutMode={layoutMode}
+                  extraTags={extraTags}
+                  rating={
+                    getArticleVote(preferences, item.id) === "up"
+                      ? "hot"
+                      : getArticleVote(preferences, item.id) === "down"
+                        ? "not"
+                        : null
+                  }
+                  onSelect={(it) => onSelectItem(it, orderedItems)}
+                  onFilterBySource={handleFilterBySource}
+                  onFilterByEntity={handleFilterByEntity}
+                  onToggleFollowStory={handleToggleFollowStory}
+                  onToggleRead={handleToggleReadFromCard}
+                  onRate={handleRateCard}
+                  onAdjustTagTemperature={handleAdjustTagTemperature}
+                  onSwipeDismiss={handleSwipeDismiss}
+                  onOpenSettingsTab={onOpenSettingsTab || (() => onOpenSettings())}
+                  isDismissed={Boolean(dismissedState)}
+                  tumblingDirection={dismissedState?.direction || null}
+                  isCollapsing={false}
+                />
+              );
+            })
+          )
         )}
       </main>
 
-      {/* Floating Undo Toast Notification */}
+      {/* Floating Undo Toast Notification (<Toast> already provides role="status" aria-live="polite") */}
       {toast && (
-        <aside className="undo-toast" role="status" aria-live="polite">
-          <div className="toast-content">
-            <span className="toast-message">{toast.message}</span>
-            <button
-              type="button"
-              className="toast-undo-btn"
-              onClick={() => {
-                toast.onUndo();
-                setToast(null);
-              }}
-            >
-              Undo
-            </button>
-          </div>
-          <button
-            type="button"
-            className="toast-dismiss-btn"
-            onClick={() => setToast(null)}
-            aria-label="Dismiss toast"
-          >
-            ✕
-          </button>
-        </aside>
+        <Toast
+          message={toast.message}
+          actionLabel="Undo"
+          onAction={() => {
+            toast.onUndo();
+            setToast(null);
+          }}
+          onDismiss={() => setToast(null)}
+        />
       )}
     </div>
   );

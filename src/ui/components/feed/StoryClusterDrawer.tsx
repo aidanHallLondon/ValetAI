@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { HydratedContentRecord } from "../../../db/schema";
 import { formatHumanAge } from "../../utils/time";
+import { toSafeHttpUrl } from "../../utils/url";
 
 export interface ChildArticleData {
   id: number;
@@ -35,7 +36,7 @@ export function StoryClusterDrawer({
   if (!childArticles || childArticles.length === 0) return null;
 
   return (
-    <div className={`story-cluster-container ${className}`.trim()}>
+    <div className={`story-cluster-drawer-container story-cluster-container ${className}`.trim()}>
       <button
         type="button"
         className="story-cluster-toggle-btn"
@@ -66,7 +67,7 @@ export function StoryClusterDrawer({
                   const u = new URL(child.source_url);
                   childDomain = u.hostname.replace(/^feeds\./, "").replace(/^bbci\./, "bbc.");
                   if (childDomain.includes("bbc")) childDomain = "bbc.co.uk";
-                } catch {}
+                } catch { }
               }
               const childFavicon = childDomain
                 ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(childDomain)}&sz=32`
@@ -85,24 +86,24 @@ export function StoryClusterDrawer({
                     {childAge && <span className="child-item-age">· {childAge}</span>}
                   </div>
                   <a
-                    href={child.source_url || "#"}
-                    target="_blank"
+                    href={toSafeHttpUrl(child.source_url) || "#"}
+                    target={toSafeHttpUrl(child.source_url) ? "_blank" : undefined}
                     rel="noopener noreferrer"
                     className="child-item-title"
                     onClick={(e) => {
-                      if (!child.source_url) {
+                      if (!toSafeHttpUrl(child.source_url)) {
                         e.preventDefault();
                         const childAnalysis = parentItem.analysis
                           ? { ...parentItem.analysis, title: child.title, summary: child.summary || "" }
                           : {
-                              title: child.title,
-                              summary: child.summary || "",
-                              category: "general",
-                              sentiment: "neutral" as const,
-                              keyEntities: [],
-                              actionItems: [],
-                              relevanceScore: 70,
-                            };
+                            title: child.title,
+                            summary: child.summary || "",
+                            category: "general",
+                            sentiment: "neutral" as const,
+                            keyEntities: [],
+                            actionItems: [],
+                            relevanceScore: 70,
+                          };
                         onSelectArticle?.({
                           ...parentItem,
                           id: child.id,

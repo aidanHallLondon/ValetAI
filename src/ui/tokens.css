@@ -75,6 +75,8 @@
      USAGE SCOPE: EXCLUSIVE TO PRIMARY ACTION BUTTONS. Do not use on general canvas/card surfaces.
      See Storybook: Tokens/Colors › ThemeComparison */
   --color-accent-text-on-btn: light-dark(#ffffff, #06101e);
+  /* Light text/border token reserved for dark media scrim overlays regardless of active theme */
+  --color-on-media-overlay: #ffffff;
 
   /* Status Colors
      See Storybook: Tokens/Colors › StatusPalette */
@@ -153,6 +155,7 @@
   --primitive-duration-moderate: 300ms;   /* Dialog/modal reveals, dropdown slide-downs */
   --primitive-duration-slow: 500ms;       /* Toast dismissals, drawer slide-outs, accordion */
   --primitive-duration-deliberate: 750ms; /* Complex progress indicators, state sync loops */
+  --primitive-duration-extended: 900ms;   /* Extended dwell threshold before contextual hints */
 
   /* Primitive Easing Curves (Cubic Bézier)
      See Storybook: Tokens/Timing & Motion › TimingOverview (Section 2) */
@@ -179,6 +182,7 @@
   --surface-interactive: var(--primitive-dark-neutral-750);
   --surface-overlay: var(--primitive-dark-neutral-950);
   --surface-dialog: var(--primitive-dark-neutral-725);
+  --surface-toast: var(--primitive-light-neutral-50);
 
   /* Foreground Text Colors (Strictly WCAG AA compliant >= 4.5:1)
      See Storybook: Tokens/Colors › ThemeComparison
@@ -188,17 +192,23 @@
   --color-foreground-muted: var(--primitive-dark-neutral-400);
   /* USAGE SCOPE: EXCLUSIVE TO INVERTED HIGH-CONTRAST CHIPS. Do not use on standard theme canvas. */
   --color-foreground-inverse: var(--primitive-dark-neutral-950);
+  --color-toast-fg: var(--primitive-light-neutral-950);
+  --color-toast-muted: var(--primitive-light-neutral-700);
 
   /* Borders & Dividers (3:1 minimum component contrast)
      See Storybook: Tokens/Colors › ThemeComparison */
   --border-subtle: var(--primitive-dark-neutral-600);
   --border-strong: var(--primitive-dark-neutral-400);
+  --border-toast: var(--primitive-light-neutral-400);
 
   /* Brand Accents
      See Storybook: Tokens/Colors › ThemeComparison */
   --color-accent-default: var(--primitive-accent-sky-dark);
   --color-accent-hover: var(--primitive-accent-sky-hover-dark);
   --color-accent-subtle: var(--primitive-accent-subtle-dark);
+  --color-toast-action-bg: var(--primitive-accent-sky-light);
+  --color-toast-action-fg: var(--primitive-light-neutral-50);
+  --color-toast-action-hover: var(--primitive-accent-sky-hover-light);
 
   /* Status Tokens
      See Storybook: Tokens/Colors › StatusPalette */
@@ -272,6 +282,8 @@
   --motion-duration-drawer: var(--primitive-duration-moderate);
   --motion-duration-toast: var(--primitive-duration-slow);
   --motion-duration-collapse: var(--primitive-duration-slow);
+  --motion-delay-hint-base: var(--primitive-duration-extended);
+  --motion-delay-short: var(--primitive-duration-fast);
 
   --motion-easing-default: var(--primitive-easing-standard);
   --motion-easing-enter: var(--primitive-easing-entrance);
@@ -313,21 +325,28 @@ html[data-theme="light"],
   --surface-interactive: var(--primitive-light-neutral-200);
   --surface-overlay: var(--primitive-light-neutral-50);
   --surface-dialog: var(--primitive-light-neutral-50);
+  --surface-toast: var(--primitive-dark-neutral-900);
 
   /* Foreground Text Colors */
   --color-foreground-primary: var(--primitive-light-neutral-950);
   --color-foreground-secondary: var(--primitive-light-neutral-700);
   --color-foreground-muted: var(--primitive-light-neutral-600);
   --color-foreground-inverse: var(--primitive-light-neutral-50);
+  --color-toast-fg: var(--primitive-dark-neutral-50);
+  --color-toast-muted: var(--primitive-dark-neutral-300);
 
   /* Borders & Dividers */
   --border-subtle: var(--primitive-light-neutral-300);
   --border-strong: var(--primitive-light-neutral-500);
+  --border-toast: var(--primitive-dark-neutral-600);
 
   /* Brand Accents */
   --color-accent-default: var(--primitive-accent-sky-light);
   --color-accent-hover: var(--primitive-accent-sky-hover-light);
   --color-accent-subtle: var(--primitive-accent-subtle-light);
+  --color-toast-action-bg: var(--primitive-accent-sky-dark);
+  --color-toast-action-fg: var(--primitive-dark-neutral-950);
+  --color-toast-action-hover: var(--primitive-accent-sky-hover-dark);
 
   /* Status Tokens */
   --color-status-success: var(--primitive-success-light);
@@ -389,21 +408,28 @@ html[data-theme="dark"],
   --surface-interactive: var(--primitive-dark-neutral-750);
   --surface-overlay: var(--primitive-dark-neutral-950);
   --surface-dialog: var(--primitive-dark-neutral-725);
+  --surface-toast: var(--primitive-light-neutral-50);
 
   /* Foreground Text Colors */
   --color-foreground-primary: var(--primitive-dark-neutral-100);
   --color-foreground-secondary: var(--primitive-dark-neutral-300);
   --color-foreground-muted: var(--primitive-dark-neutral-400);
   --color-foreground-inverse: var(--primitive-dark-neutral-950);
+  --color-toast-fg: var(--primitive-light-neutral-950);
+  --color-toast-muted: var(--primitive-light-neutral-700);
 
   /* Borders & Dividers */
   --border-subtle: var(--primitive-dark-neutral-600);
   --border-strong: var(--primitive-dark-neutral-400);
+  --border-toast: var(--primitive-light-neutral-400);
 
   /* Brand Accents */
   --color-accent-default: var(--primitive-accent-sky-dark);
   --color-accent-hover: var(--primitive-accent-sky-hover-dark);
   --color-accent-subtle: var(--primitive-accent-subtle-dark);
+  --color-toast-action-bg: var(--primitive-accent-sky-light);
+  --color-toast-action-fg: var(--primitive-light-neutral-50);
+  --color-toast-action-hover: var(--primitive-accent-sky-hover-light);
 
   /* Status Tokens */
   --color-status-success: var(--primitive-success-dark);
@@ -461,18 +487,25 @@ html[data-theme="dark"],
     --surface-interactive: var(--primitive-light-neutral-200);
     --surface-overlay: var(--primitive-light-neutral-50);
     --surface-dialog: var(--primitive-light-neutral-50);
+    --surface-toast: var(--primitive-dark-neutral-900);
 
     --color-foreground-primary: var(--primitive-light-neutral-950);
     --color-foreground-secondary: var(--primitive-light-neutral-700);
     --color-foreground-muted: var(--primitive-light-neutral-600);
     --color-foreground-inverse: var(--primitive-light-neutral-50);
+    --color-toast-fg: var(--primitive-dark-neutral-50);
+    --color-toast-muted: var(--primitive-dark-neutral-300);
 
     --border-subtle: var(--primitive-light-neutral-300);
     --border-strong: var(--primitive-light-neutral-500);
+    --border-toast: var(--primitive-dark-neutral-600);
 
     --color-accent-default: var(--primitive-accent-sky-light);
     --color-accent-hover: var(--primitive-accent-sky-hover-light);
     --color-accent-subtle: var(--primitive-accent-subtle-light);
+    --color-toast-action-bg: var(--primitive-accent-sky-dark);
+    --color-toast-action-fg: var(--primitive-dark-neutral-950);
+    --color-toast-action-hover: var(--primitive-accent-sky-hover-dark);
 
     --color-status-success: var(--primitive-success-light);
     --color-status-success-bg: var(--primitive-success-bg-light);
@@ -534,7 +567,7 @@ html[data-font-size="standard"],
 
 html[data-font-size="medium"],
 :root[data-font-size="medium"] {
-  font-size: 18.5px;
+  font-size: 16px;
   --font-scale: 1.15;
   --content-font-scale: 1.15;
   --font-size-caption: calc(var(--primitive-font-size-xs) * var(--font-scale));
@@ -548,7 +581,7 @@ html[data-font-size="medium"],
 
 html[data-font-size="large"],
 :root[data-font-size="large"] {
-  font-size: 21.5px;
+  font-size: 16px;
   --font-scale: 1.35;
   --content-font-scale: 1.30;
   --font-size-caption: calc(var(--primitive-font-size-xs) * var(--font-scale));
@@ -565,7 +598,9 @@ html[data-font-size="large"],
 @media (prefers-reduced-motion: reduce) {
   :root,
   [data-theme="light"],
-  [data-theme="dark"] {
+  [data-theme="dark"],
+  [data-color-scheme="light"],
+  [data-color-scheme="dark"] {
     --primitive-duration-instant: 0ms;
     --primitive-duration-fast: 0ms;
     --primitive-duration-normal: 0ms;

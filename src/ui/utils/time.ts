@@ -65,3 +65,44 @@ export function formatDateTime(dateInput: string | null | undefined): string {
   });
 }
 
+/**
+ * Parses an ISO or bare SQLite UTC timestamp into epoch milliseconds.
+ */
+export function parseUtcTimestampMs(value: string | null | undefined): number {
+  if (!value) return 0;
+  const trimmed = value.trim();
+  if (!trimmed) return 0;
+  const normalized = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(trimmed)
+    ? `${trimmed.replace(" ", "T")}Z`
+    : trimmed;
+  const ms = Date.parse(normalized);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+/**
+ * Compares two content records so the most recently read appears first.
+ */
+export function compareReadOrderDesc(
+  a: {
+    id: number;
+    read_at?: string | null;
+    updated_at?: string | null;
+    published_at?: string | null;
+    created_at?: string | null;
+  },
+  b: {
+    id: number;
+    read_at?: string | null;
+    updated_at?: string | null;
+    published_at?: string | null;
+    created_at?: string | null;
+  }
+): number {
+  const timeA = parseUtcTimestampMs(a.read_at || a.updated_at || a.published_at || a.created_at);
+  const timeB = parseUtcTimestampMs(b.read_at || b.updated_at || b.published_at || b.created_at);
+  if (timeB !== timeA) {
+    return timeB - timeA;
+  }
+  return b.id - a.id;
+}
+

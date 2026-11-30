@@ -1,5 +1,4 @@
 import { Router, Request, Response } from "express";
-import { exec } from "node:child_process";
 import { CONFIG } from "../../config";
 import {
   ModelSettingsSchema,
@@ -12,13 +11,26 @@ import {
   checkUserPreferencesWithSupervisor,
   synthesizeAssistantDirective,
 } from "../../agent/assistant";
+import {
+  clearModelMetadataCache,
+  fetchServerModelMetadata,
+  resolveRuntimeModelForRole,
+} from "../../agent/model_resolver";
 import { computeArticleTasteScores } from "../../agent/taste_profile";
+import { normalizePreferenceList } from "../../utils/modelPreferences";
+
+export { fetchServerModelMetadata };
 
 export const aiRouter = Router();
+
+const normalizeServerUrl = (url: string) => url.trim().replace(/\/+$/, "").toLowerCase();
 
 export const DEFAULT_MODEL_SETTINGS: ModelSettings = {
   llmBaseUrl: CONFIG.LM_STUDIO.DEFAULT_BASE_URL,
   llmModel: CONFIG.LM_STUDIO.MODELS.LLM,
+  llmModelPreferences: [CONFIG.LM_STUDIO.MODELS.LLM],
+  preferLoadedModel: true,
+  autoFallbackToAvailableModel: true,
   llmApiKey: CONFIG.LM_STUDIO.DEFAULT_API_KEY,
   useCommonServerForThinking: true,
   thinkingBaseUrl: "",
@@ -45,6 +57,9 @@ export const DEFAULT_MODEL_SETTINGS: ModelSettings = {
   curatorSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_CURATOR_SYSTEM_PROMPT,
   scoutEnabled: CONFIG.LM_STUDIO.DEFAULT_SCOUT_ENABLED,
   scoutModel: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL,
+  scoutModelPreferences: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL
+    ? [CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL]
+    : [],
   scoutMinScore: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MIN_SCORE,
   scoutSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT,
   scoutPromptTemplate: CONFIG.LM_STUDIO.DEFAULT_SCOUT_PROMPT_TEMPLATE,
@@ -55,91 +70,6 @@ export const DEFAULT_MODEL_SETTINGS: ModelSettings = {
   assistantSupervisorPrompt: CONFIG.LM_STUDIO.DEFAULT_ASSISTANT_SUPERVISOR_PROMPT,
   readerRewriteEnabled: false,
 };
-
-/**
- * Retrieves loaded model metadata from LM Studio CLI and HTTP endpoints.
- */
-export async function fetchServerModelMetadata(
-  baseUrl: string = CONFIG.LM_STUDIO.DEFAULT_BASE_URL
-): Promise<{
-  online: boolean;
-  models: LoadedModelMetadata[];
-  error?: string;
-}> {
-  let lmsModels: LoadedModelMetadata[] = [];
-  try {
-    const lmsOutput = await new Promise<string>((resolve, reject) => {
-      exec("lms ps --json", (error, stdout) => {
-        if (error || !stdout.trim()) {
-          reject(error || new Error("No output"));
-        } else {
-          resolve(stdout.trim());
-        }
-      });
-    });
-
-    const parsed = JSON.parse(lmsOutput) as Array<any>;
-    if (Array.isArray(parsed)) {
-      lmsModels = parsed.map((m) => ({
-        id: m.modelKey || m.identifier || "",
-        displayName: m.displayName || m.modelKey || "",
-        type: m.type === "embedding" ? "embedding" : "llm",
-        architecture: m.architecture,
-        contextLength: m.contextLength,
-        maxContextLength: m.maxContextLength,
-        paramsString: m.paramsString,
-        quantization: m.quantization?.name,
-        status: m.status,
-      }));
-    }
-  } catch {
-    // If lms CLI is not available or non-JSON, fallback to HTTP /v1/models
-  }
-
-  try {
-    const res = await fetch(`${baseUrl}/models`, {
-      headers: { Accept: "application/json" },
-      signal: AbortSignal.timeout(3000),
-    });
-
-    if (!res.ok) {
-      return {
-        online: false,
-        models: lmsModels,
-        error: `HTTP ${res.status} ${res.statusText}`,
-      };
-    }
-
-    const data = (await res.json()) as { data?: Array<{ id: string }> };
-    const httpIds = data.data?.map((m) => m.id) ?? [];
-
-    const mergedMap = new Map<string, LoadedModelMetadata>();
-    for (const lmsM of lmsModels) {
-      mergedMap.set(lmsM.id, lmsM);
-    }
-
-    for (const id of httpIds) {
-      if (!mergedMap.has(id)) {
-        mergedMap.set(id, {
-          id,
-          displayName: id,
-          type: id.includes("embed") ? "embedding" : "llm",
-        });
-      }
-    }
-
-    return {
-      online: true,
-      models: Array.from(mergedMap.values()),
-    };
-  } catch (err) {
-    return {
-      online: lmsModels.length > 0,
-      models: lmsModels,
-      error: err instanceof Error ? err.message : String(err),
-    };
-  }
-}
 
 /**
  * GET /api/settings/ai
@@ -173,8 +103,25 @@ aiRouter.post("/settings/ai", (req: Request, res: Response) => {
       return;
     }
 
-    setSetting("modelSettings", result.data);
-    res.json({ success: true, settings: result.data });
+    const llmPrefs = normalizePreferenceList(result.data.llmModelPreferences);
+    const effectiveLlmPrefs = llmPrefs.length > 0 ? llmPrefs : [result.data.llmModel];
+    const scoutPrefs = normalizePreferenceList(result.data.scoutModelPreferences);
+    const effectiveScoutPrefs =
+      scoutPrefs.length > 0
+        ? scoutPrefs
+        : normalizePreferenceList([result.data.scoutModel]);
+
+    const normalizedSettings: ModelSettings = {
+      ...result.data,
+      llmModelPreferences: effectiveLlmPrefs,
+      llmModel: effectiveLlmPrefs[0],
+      scoutModelPreferences: effectiveScoutPrefs,
+      scoutModel: effectiveScoutPrefs[0] || "",
+    };
+
+    setSetting("modelSettings", normalizedSettings);
+    clearModelMetadataCache();
+    res.json({ success: true, settings: normalizedSettings });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });
@@ -229,29 +176,28 @@ aiRouter.get("/preferences", (_req: Request, res: Response) => {
  */
 aiRouter.post("/preferences", (req: Request, res: Response) => {
   try {
-    const {
-      tokenWeights = {},
-      tokenMuted = {},
-      tokenSetWeights = {},
-      articleVotes = {},
-      votedVectors = {},
-      tagTemperatures = {},
-      tagMuted = {},
-      comboTemperatures = {},
-      articleRatings = {},
-      boostedTopics = [],
-      mutedTopics = [],
-    } = req.body || {};
+    const body = req.body || {};
+    const resolvedTokenWeights =
+      body.tokenWeights !== undefined ? body.tokenWeights : (body.tagTemperatures ?? {});
+    const resolvedTokenMuted =
+      body.tokenMuted !== undefined ? body.tokenMuted : (body.tagMuted ?? {});
+    const resolvedTokenSetWeights =
+      body.tokenSetWeights !== undefined ? body.tokenSetWeights : (body.comboTemperatures ?? {});
+    const articleVotes = body.articleVotes ?? {};
+    const votedVectors = body.votedVectors ?? {};
+    const articleRatings = body.articleRatings ?? {};
+    const boostedTopics = body.boostedTopics ?? [];
+    const mutedTopics = body.mutedTopics ?? [];
 
     const preferences = {
-      tokenWeights: Object.keys(tokenWeights).length > 0 ? tokenWeights : tagTemperatures,
-      tokenMuted: Object.keys(tokenMuted).length > 0 ? tokenMuted : tagMuted,
-      tokenSetWeights: Object.keys(tokenSetWeights).length > 0 ? tokenSetWeights : comboTemperatures,
+      tokenWeights: resolvedTokenWeights,
+      tokenMuted: resolvedTokenMuted,
+      tokenSetWeights: resolvedTokenSetWeights,
       articleVotes,
       votedVectors,
-      tagTemperatures: tokenWeights,
-      tagMuted: tokenMuted,
-      comboTemperatures: tokenSetWeights,
+      tagTemperatures: resolvedTokenWeights,
+      tagMuted: resolvedTokenMuted,
+      comboTemperatures: resolvedTokenSetWeights,
       articleRatings,
       boostedTopics,
       mutedTopics,
@@ -322,11 +268,15 @@ aiRouter.post("/settings/ai/test", async (req: Request, res: Response) => {
       target = "all",
       llmBaseUrl,
       llmModel,
+      llmModelPreferences,
+      preferLoadedModel = true,
+      autoFallbackToAvailableModel = true,
       llmApiKey,
       useCommonServerForThinking = true,
       thinkingBaseUrl,
       thinkingApiKey,
       scoutModel,
+      scoutModelPreferences,
       useCommonServerForFast = true,
       scoutBaseUrl,
       scoutApiKey,
@@ -340,11 +290,47 @@ aiRouter.post("/settings/ai/test", async (req: Request, res: Response) => {
     const commonUrl = llmBaseUrl || CONFIG.LM_STUDIO.DEFAULT_BASE_URL;
     const commonKey = llmApiKey || "lm-studio";
 
-    const thinkingUrl = (!useCommonServerForThinking && thinkingBaseUrl) ? thinkingBaseUrl : commonUrl;
-    const thinkingKey = (!useCommonServerForThinking && thinkingApiKey) ? thinkingApiKey : commonKey;
+    const testSettings: ModelSettings = {
+      ...DEFAULT_MODEL_SETTINGS,
+      llmBaseUrl: commonUrl,
+      llmModel: llmModel || CONFIG.LM_STUDIO.MODELS.LLM,
+      llmModelPreferences: normalizePreferenceList(
+        Array.isArray(llmModelPreferences) ? llmModelPreferences : [llmModel]
+      ),
+      preferLoadedModel: preferLoadedModel !== false,
+      autoFallbackToAvailableModel: autoFallbackToAvailableModel !== false,
+      llmApiKey: commonKey,
+      useCommonServerForThinking: useCommonServerForThinking !== false,
+      thinkingBaseUrl: thinkingBaseUrl || "",
+      thinkingApiKey: thinkingApiKey || "",
+      scoutModel: typeof scoutModel === "string" ? scoutModel : "",
+      scoutModelPreferences: normalizePreferenceList(
+        Array.isArray(scoutModelPreferences) ? scoutModelPreferences : [scoutModel]
+      ),
+      useCommonServerForFast: useCommonServerForFast !== false,
+      scoutBaseUrl: scoutBaseUrl || "",
+      scoutApiKey: scoutApiKey || "",
+      embeddingModel: embeddingModel || CONFIG.LM_STUDIO.MODELS.EMBEDDING,
+      useCommonServerForEmbedding: useCommonServerForEmbedding !== false,
+      embeddingsBaseUrl: embeddingsBaseUrl || "",
+      embeddingsApiKey: embeddingsApiKey || "",
+      useCustomEmbeddingsEndpoint: Boolean(useCustomEmbeddingsEndpoint),
+    };
 
-    const fastUrl = (!useCommonServerForFast && scoutBaseUrl) ? scoutBaseUrl : commonUrl;
-    const fastKey = (!useCommonServerForFast && scoutApiKey) ? scoutApiKey : commonKey;
+    const resolvedThinking =
+      target === "all" || target === "analyst"
+        ? await resolveRuntimeModelForRole("thinking", testSettings, { forceRefresh: true })
+        : null;
+    const resolvedFast =
+      target === "all" || target === "fast"
+        ? await resolveRuntimeModelForRole("fast", testSettings, { forceRefresh: true })
+        : null;
+
+    const thinkingUrl = resolvedThinking?.baseUrl || commonUrl;
+    const thinkingKey = resolvedThinking?.apiKey || commonKey;
+
+    const fastUrl = resolvedFast?.baseUrl || commonUrl;
+    const fastKey = resolvedFast?.apiKey || commonKey;
 
     const isEmbedCustom = !useCommonServerForEmbedding || useCustomEmbeddingsEndpoint;
     const embedUrl = (isEmbedCustom && embeddingsBaseUrl) ? embeddingsBaseUrl : commonUrl;
@@ -360,11 +346,12 @@ aiRouter.post("/settings/ai/test", async (req: Request, res: Response) => {
 
     let analystOk = false;
     let analystError: string | undefined;
+    const effectiveThinkingModel = resolvedThinking?.modelId || testSettings.llmModel;
 
     let fastOk = false;
     let fastError: string | undefined;
-    const isFastFallback = !scoutModel || scoutModel.trim() === "";
-    const effectiveFastModel = isFastFallback ? (llmModel || CONFIG.LM_STUDIO.MODELS.LLM) : scoutModel.trim();
+    const isFastFallback = resolvedFast?.source === "thinking_fallback";
+    const effectiveFastModel = resolvedFast?.modelId || effectiveThinkingModel;
 
     let embeddingOk = false;
     let embeddingError: string | undefined;
@@ -379,7 +366,7 @@ aiRouter.post("/settings/ai/test", async (req: Request, res: Response) => {
             Authorization: `Bearer ${thinkingKey}`,
           },
           body: JSON.stringify({
-            model: llmModel || CONFIG.LM_STUDIO.MODELS.LLM,
+            model: effectiveThinkingModel,
             messages: [{ role: "user", content: "ping" }],
             max_tokens: 3,
           }),
@@ -398,7 +385,11 @@ aiRouter.post("/settings/ai/test", async (req: Request, res: Response) => {
 
     // Test 2: Fast LLM model
     if (target === "all" || target === "fast") {
-      if (isFastFallback && target === "fast") {
+      if (
+        target === "fast" &&
+        testSettings.scoutModelPreferences.length === 0 &&
+        !testSettings.autoFallbackToAvailableModel
+      ) {
         fastOk = false;
         fastError = "No Fast LLM configured (using Thinking LLM fallback)";
       } else {
@@ -454,21 +445,43 @@ aiRouter.post("/settings/ai/test", async (req: Request, res: Response) => {
       }
     }
 
+    const testPassed =
+      target === "all"
+        ? meta.online && analystOk && embeddingOk && (fastOk || isFastFallback)
+        : target === "analyst"
+          ? analystOk
+          : target === "fast"
+            ? fastOk
+            : target === "embedding"
+              ? embeddingOk
+              : false;
+
+    const verifiedAt = testPassed ? new Date().toISOString() : undefined;
+    if (verifiedAt) {
+      setSetting("aiServerLastVerified", {
+        verifiedAt,
+        url: normalizeServerUrl(commonUrl),
+      });
+    }
+
     res.json({
       online: meta.online,
       models: meta.models,
       target,
+      verifiedAt,
       fast: {
         ok: fastOk,
         error: fastError,
         fallback: isFastFallback,
         model: effectiveFastModel,
+        reason: resolvedFast?.reason,
         url: fastUrl,
       },
       analyst: {
         ok: analystOk,
         error: analystError,
-        model: llmModel || CONFIG.LM_STUDIO.MODELS.LLM,
+        model: effectiveThinkingModel,
+        reason: resolvedThinking?.reason,
         url: thinkingUrl,
       },
       embedding: {

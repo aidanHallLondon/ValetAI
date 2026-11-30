@@ -41,9 +41,8 @@ export function FeedCardMetaRow({
     item.sources && item.sources.length > 0 ? item.sources : [sourceName];
   const isMultiSource = sourcesList.length > 1;
   const displaySourceText = isMultiSource
-    ? `${sourcesList.slice(0, 2).join(" + ")}${
-        sourcesList.length > 2 ? ` +${sourcesList.length - 2}` : ""
-      }`
+    ? `${sourcesList.slice(0, 2).join(" + ")}${sourcesList.length > 2 ? ` +${sourcesList.length - 2}` : ""
+    }`
     : sourceName;
 
   const prefs = preferences || DEFAULT_PREFERENCES;
@@ -60,8 +59,7 @@ export function FeedCardMetaRow({
     const payload = [
       `=== VALET ARTICLE RANKING DEBUG DATA ===`,
       `Title: ${title}`,
-      `ID: ${item.id} | Source: ${sourceName} (Weight: ${
-        score.sourceWeight >= 0 ? "+" : ""
+      `ID: ${item.id} | Source: ${sourceName} (Weight: ${score.sourceWeight >= 0 ? "+" : ""
       }${score.sourceWeight})`,
       `URL: ${item.source_url || "N/A"}`,
       `Published: ${item.published_at || item.created_at}`,
@@ -71,7 +69,7 @@ export function FeedCardMetaRow({
     ].join("\n");
     console.log(payload);
     if (navigator?.clipboard?.writeText) {
-      navigator.clipboard.writeText(payload).catch(() => {});
+      navigator.clipboard.writeText(payload).catch(() => { });
     }
   };
 
@@ -88,8 +86,8 @@ export function FeedCardMetaRow({
   }
   const faviconUrl = domain
     ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(
-        domain
-      )}&sz=64`
+      domain
+    )}&sz=64`
     : null;
 
   return (
@@ -99,12 +97,17 @@ export function FeedCardMetaRow({
           sourceName={sourceName}
           sources={sourcesList}
           faviconUrl={faviconUrl}
+          articleCount={
+            (item.child_articles?.length || 0) > 0
+              ? 1 + item.child_articles!.length
+              : undefined
+          }
           onClick={
             onFilterBySource
               ? (e) => {
-                  e.stopPropagation();
-                  onFilterBySource(sourceName);
-                }
+                e.stopPropagation();
+                onFilterBySource(sourceName);
+              }
               : undefined
           }
         />
@@ -131,19 +134,19 @@ export function FeedCardMetaRow({
               title={
                 item.stage_timings
                   ? (() => {
-                      try {
-                        const t = JSON.parse(item.stage_timings);
-                        const parts = [];
-                        if (t.scout) parts.push(`Scout: ${(t.scout / 1000).toFixed(1)}s`);
-                        if (t.reader) parts.push(`Reader: ${(t.reader / 1000).toFixed(1)}s`);
-                        if (t.organiser) parts.push(`Organiser: ${(t.organiser / 1000).toFixed(1)}s`);
-                        if (t.curator) parts.push(`Curator: ${(t.curator / 1000).toFixed(1)}s`);
-                        if (t.embed) parts.push(`Embed: ${(t.embed / 1000).toFixed(1)}s`);
-                        return `Processing Time: ${(item.processing_time_ms! / 1000).toFixed(2)}s (${parts.join(" · ")})`;
-                      } catch {
-                        return `Processing Time: ${(item.processing_time_ms! / 1000).toFixed(2)}s`;
-                      }
-                    })()
+                    try {
+                      const t = JSON.parse(item.stage_timings);
+                      const parts = [];
+                      if (t.scout) parts.push(`Scout: ${(t.scout / 1000).toFixed(1)}s`);
+                      if (t.reader) parts.push(`Reader: ${(t.reader / 1000).toFixed(1)}s`);
+                      if (t.organiser) parts.push(`Organiser: ${(t.organiser / 1000).toFixed(1)}s`);
+                      if (t.curator) parts.push(`Curator: ${(t.curator / 1000).toFixed(1)}s`);
+                      if (t.embed) parts.push(`Embed: ${(t.embed / 1000).toFixed(1)}s`);
+                      return `Processing Time: ${(item.processing_time_ms! / 1000).toFixed(2)}s (${parts.join(" · ")})`;
+                    } catch {
+                      return `Processing Time: ${(item.processing_time_ms! / 1000).toFixed(2)}s`;
+                    }
+                  })()
                   : `Processing Time: ${(item.processing_time_ms / 1000).toFixed(2)}s`
               }
             >
@@ -157,13 +160,14 @@ export function FeedCardMetaRow({
             <span className="meta-dot" aria-hidden="true">
               ·
             </span>
-            <span
+            <button
+              type="button"
               className="debug-score-pill"
               title={`${score.debugTooltip}\n\n(Click to copy & print to console)`}
               onClick={handleDebugClick}
             >
               ⚡ {score.rankScore.toFixed(1)}
-            </span>
+            </button>
           </>
         )}
       </div>

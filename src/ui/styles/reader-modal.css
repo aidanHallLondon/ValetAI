@@ -1,7 +1,7 @@
 /* ==========================================================================
    READER PAGE / FULL-PAGE ARTICLE EXPERIENCE
    ========================================================================== */
-.reader-page {
+.reader-page:not(dialog) {
   width: 100%;
   min-height: calc(100vh - var(--header-height-2row, 98px));
   background: var(--surface-background);
@@ -9,6 +9,261 @@
   flex-direction: column;
   position: relative;
   overflow-y: auto;
+}
+
+/* ==========================================================================
+   NATIVE MODAL DIALOG ARTICLE OVERLAY
+   ========================================================================== */
+dialog.reader-dialog {
+  position: fixed;
+  inset: 0;
+  min-height: 0;
+  height: fit-content;
+  width: min(860px, calc(100vw - 32px));
+  max-width: none;
+  max-height: min(90vh, calc(100dvh - 40px));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--primitive-radius-xl, 16px);
+  background: var(--surface-background);
+  color: var(--color-foreground-primary);
+  box-shadow: var(--shadow-modal, 0 20px 48px rgba(0, 0, 0, 0.55));
+  overflow: hidden;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.18s;
+  transition-timing-function: cubic-bezier(0.2, 0.85, 0.3, 1);
+  transition-behavior: allow-discrete;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  dialog.reader-dialog {
+    transform: translate3d(0, 24px, 0) scale(0.97);
+  }
+}
+
+dialog.reader-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.reader-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.reader-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background-color: rgba(0, 0, 0, 0.56);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  transition-property: opacity, display, overlay;
+  transition-duration: 0.18s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+:is(dialog.reader-dialog[open]):where(:not([data-closing])) {
+  opacity: 1;
+}
+
+@starting-style {
+  :is(dialog.reader-dialog[open]):where(:not([data-closing])) {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(dialog.reader-dialog[open]):where(:not([data-closing])) {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  @starting-style {
+    :is(dialog.reader-dialog[open]):where(:not([data-closing])) {
+      transform: translate3d(0, 24px, 0) scale(0.97);
+    }
+  }
+}
+
+:is(dialog.reader-dialog[open]):where(:not([data-closing]))::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  :is(dialog.reader-dialog[open]):where(:not([data-closing]))::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.reader-dialog,
+  dialog.reader-dialog::backdrop {
+    transition-duration: 0.12s;
+  }
+}
+
+.reader-dialog-surface {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  border-radius: inherit;
+  background: var(--surface-background);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+  touch-action: pan-y;
+}
+
+.reader-dialog-surface.is-dragging {
+  transition: box-shadow 0.12s ease;
+}
+
+.reader-dialog-surface.is-swiping-left {
+  box-shadow:
+    inset 10px 0 26px -6px color-mix(in srgb, var(--color-status-danger) 28%, transparent),
+    -12px 0 32px color-mix(in srgb, var(--color-status-danger) 22%, transparent);
+}
+
+.reader-dialog-surface.is-swiping-right {
+  box-shadow:
+    inset -10px 0 26px -6px color-mix(in srgb, var(--color-status-success) 28%, transparent),
+    12px 0 32px color-mix(in srgb, var(--color-status-success) 22%, transparent);
+}
+
+.reader-dialog-surface.is-swiping-down {
+  box-shadow:
+    inset 0 -10px 24px -6px color-mix(in srgb, var(--color-accent-default) 24%, transparent),
+    0 14px 34px rgba(0, 0, 0, 0.24);
+}
+
+.reader-dialog-surface.is-swipe-exiting-left {
+  transform: translate3d(-120%, 36px, 0) rotate(-10deg) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.26s cubic-bezier(0.2, 0.85, 0.3, 1), opacity 0.22s ease-out;
+}
+
+.reader-dialog-surface.is-swipe-exiting-right {
+  transform: translate3d(120%, 36px, 0) rotate(10deg) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.26s cubic-bezier(0.2, 0.85, 0.3, 1), opacity 0.22s ease-out;
+}
+
+.reader-dialog-surface.is-swipe-exiting-down {
+  transform: translate3d(0, 120%, 0) scale(0.96);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.26s cubic-bezier(0.2, 0.85, 0.3, 1), opacity 0.22s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reader-dialog-surface.is-swipe-exiting-left,
+  .reader-dialog-surface.is-swipe-exiting-right,
+  .reader-dialog-surface.is-swipe-exiting-down {
+    transform: none;
+    opacity: 0;
+    transition: opacity 0.15s ease-out;
+  }
+}
+
+.reader-swipe-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--primitive-space-6, 1.5rem);
+  border-radius: inherit;
+}
+
+.reader-swipe-overlay.is-swiping-down {
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: var(--primitive-space-8, 2rem);
+}
+
+.reader-swipe-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: var(--primitive-radius-full, 9999px);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--primitive-font-weight-bold);
+  background: var(--surface-card);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  transition: transform 0.15s ease, opacity 0.15s ease;
+}
+
+.reader-swipe-badge.is-left {
+  color: var(--color-status-danger);
+  border-color: var(--color-status-danger-border);
+}
+
+.reader-swipe-badge.is-right {
+  color: var(--color-status-success);
+  border-color: var(--color-status-success-border);
+  margin-left: auto;
+}
+
+.reader-swipe-badge.is-down {
+  color: var(--color-accent-default);
+  border-color: var(--color-accent-default);
+}
+
+.reader-swipe-badge.is-armed {
+  transform: scale(1.12);
+}
+
+.reader-swipe-badge .vote-thumb-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.reader-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px var(--primitive-space-5, 1.25rem) 10px;
+  background: var(--surface-card);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.reader-drag-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: var(--primitive-radius-full, 9999px);
+  background: var(--border-strong);
+  margin: 0 auto;
+  opacity: 0.7;
+}
+
+.reader-dialog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--primitive-space-3, 12px);
+  flex-wrap: wrap;
+}
+
+.reader-dialog-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  outline: none;
 }
 
 .reader-container {
@@ -102,7 +357,7 @@
   height: 36px;
   border-radius: 50%;
   background: rgba(0, 0, 0, 0.65);
-  color: var(--color-foreground-inverse);
+  color: var(--color-on-media-overlay);
   border: 1px solid rgba(255, 255, 255, 0.2);
   backdrop-filter: blur(8px);
   display: flex;
@@ -116,7 +371,7 @@
 
 .reader-close-btn:hover {
   background: rgba(0, 0, 0, 0.9);
-  border-color: var(--color-foreground-inverse);
+  border-color: var(--color-on-media-overlay);
   transform: scale(1.08);
 }
 
@@ -150,7 +405,7 @@
   bottom: 12px;
   right: 12px;
   background: rgba(0, 0, 0, 0.7);
-  color: var(--color-foreground-inverse);
+  color: var(--color-on-media-overlay);
   font-size: 0.75rem;
   font-weight: 500;
   padding: 4px 10px;
@@ -451,6 +706,16 @@
 
 /* Mobile: Act like a new page */
 @media (max-width: 768px) {
+  dialog.reader-dialog {
+    width: calc(100vw - 16px);
+    max-height: calc(100dvh - 24px);
+    border-radius: var(--primitive-radius-lg, 12px);
+  }
+
+  .reader-dialog-header {
+    padding: 6px var(--primitive-space-3, 12px) 8px;
+  }
+
   .modal-backdrop {
     padding: 0;
     align-items: stretch;
@@ -696,4 +961,24 @@
   border-color: rgba(239, 68, 68, 0.25);
   color: var(--color-status-danger);
   background: rgba(239, 68, 68, 0.05);
+}
+
+/* Top-layer popover host inside Reader <dialog> so floating Feedback stays reachable */
+.reader-dialog-overlay-slot {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.reader-dialog-overlay-slot .feedback-edge-tab,
+.reader-dialog-overlay-slot .feedback-dialog,
+.reader-dialog-overlay-slot .feedback-pick-highlight {
+  pointer-events: auto;
 }

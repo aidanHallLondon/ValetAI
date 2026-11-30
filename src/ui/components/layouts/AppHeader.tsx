@@ -1,12 +1,13 @@
 import React from "react";
-import { PauseToggle } from "../common/PauseToggle";
-import { ProcessStatusBadge } from "../common/ProcessStatusBadge";
 import { HeaderTokenBadge } from "../common/HeaderTokenBadge";
 import { FontSizeToggle } from "../common/FontSizeToggle";
 import { ThemeToggle } from "../common/ThemeToggle";
 import { ArticlePagination } from "../common/ArticlePagination";
 import { VoteControl } from "../common/VoteControl";
-import type { SettingsBreadcrumb } from "../../utils/settingsNavigation";
+import { toSafeHttpUrl } from "../../utils/url";
+import { useSystemHealth } from "../../context/SystemHealthContext";
+import { deriveSystemHealthSummary, type StatusSeverity } from "../../utils/systemHealthMapping";
+import type { SettingsBreadcrumb, SettingsTab } from "../../utils/settingsNavigation";
 
 export interface ReaderHeaderToolbarProps {
   onPrev?: () => void;
@@ -29,29 +30,98 @@ export interface ReaderHeaderToolbarProps {
 }
 
 export interface AppHeaderProps {
-  view: "feed" | "categories" | "command" | "reader";
-  onViewChange: (view: "feed" | "categories" | "command") => void;
+  view: "feed" | "command" | "reader";
+  onViewChange: (view: "feed" | "command") => void;
+  onBrandClick?: () => void;
+  isCategoriesDrawerOpen?: boolean;
+  onToggleCategoriesDrawer?: () => void;
+  activeCategoryCount?: number;
   isSettingsDrawerOpen?: boolean;
   onToggleDrawer?: () => void;
   onOpenTokenModal?: () => void;
+  onNavigateToSettings?: (tab: SettingsTab) => void;
   breadcrumb?: SettingsBreadcrumb;
   onCloseMobilePage?: () => void;
   readerToolbar?: ReaderHeaderToolbarProps;
   feedToolbar?: React.ReactNode;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
+  onSearchSubmit?: () => void;
+  settingsStatus?: {
+    severity: StatusSeverity;
+    label?: string;
+    tooltip?: string;
+  };
 }
 
 export function AppHeader({
   view,
   onViewChange,
+  onBrandClick,
+  isCategoriesDrawerOpen = false,
+  onToggleCategoriesDrawer,
+  activeCategoryCount = 0,
   isSettingsDrawerOpen = false,
   onToggleDrawer,
   onOpenTokenModal,
-  breadcrumb = { section: "Data", title: "Sources" },
+  onNavigateToSettings,
+  breadcrumb = { section: "System", title: "Status" },
   onCloseMobilePage,
   readerToolbar,
   feedToolbar,
+  searchQuery = "",
+  onSearchChange,
+  onSearchSubmit,
+  settingsStatus: controlledSettingsStatus,
 }: AppHeaderProps) {
   const isTwoRows = true;
+  const { health, isPaused } = useSystemHealth();
+  const computedSummary = deriveSystemHealthSummary(health, isPaused);
+  const settingsStatus = controlledSettingsStatus ?? computedSummary.overall;
+  const settingsStatusClass =
+    settingsStatus.severity === "error"
+      ? "is-status-error"
+      : settingsStatus.severity === "warning" || settingsStatus.severity === "paused"
+        ? "is-status-warning"
+        : "";
+  const settingsTitle = settingsStatus.tooltip || "Settings";
+
+  const renderCenterSearch = () => {
+    if (typeof onSearchChange !== "function") return null;
+    return (
+      <div className="header-center-search">
+        <div className="feed-search-input-wrapper">
+          <span className="feed-search-icon" aria-hidden="true">
+            🔍
+          </span>
+          <input
+            type="search"
+            className="feed-search-input"
+            placeholder="Search feed..."
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                onSearchSubmit?.();
+              }
+            }}
+            aria-label="Search articles by keyword"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              className="feed-search-clear-btn"
+              onClick={() => onSearchChange("")}
+              aria-label="Clear search"
+              title="Clear search"
+            >
+              ✕
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   const handleToggleDrawer = () => {
     if (onToggleDrawer) {
@@ -78,31 +148,39 @@ export function AppHeader({
       {/* Row 1: Brand Mark, Primary Mode Selector, Quick Tools */}
       <div className="app-header-row app-header-row-1">
         <div className="header-left">
-          <div className="brand-mark" aria-hidden="true">
-            <svg
-              width="38"
-              height="38"
-              viewBox="0 0 38 38"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <path
-                d="M2.52631 8.42044C2.52631 4.69978 5.54249 1.68359 9.26315 1.68359H27.7895C31.5101 1.68359 34.5263 4.69978 34.5263 8.42044V26.9468C34.5263 30.6674 31.5101 33.6836 27.7895 33.6836H9.26315C5.54249 33.6836 2.52631 30.6674 2.52631 26.9468V8.42044Z"
-                fill="#046090"
-              />
-              <path
-                d="M11.5101 12.5762L18.6295 22.7913L25.5425 12.5762"
-                strokeWidth="3.78947"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                stroke="#ffffff"
-              />
-            </svg>
-          </div>
-          <div className="brand-titles">
-            <h1 className="app-title">Valet</h1>
-            <span className="app-tagline">Your Personal Algorithm</span>
-          </div>
+          <button
+            type="button"
+            className="header-brand-btn"
+            onClick={() => (onBrandClick ? onBrandClick() : onViewChange("feed"))}
+            aria-label="Valet — Go to Feed"
+            title="Go to Feed"
+          >
+            <div className="brand-mark" aria-hidden="true">
+              <svg
+                width="38"
+                height="38"
+                viewBox="0 0 38 38"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M2.52631 8.42044C2.52631 4.69978 5.54249 1.68359 9.26315 1.68359H27.7895C31.5101 1.68359 34.5263 4.69978 34.5263 8.42044V26.9468C34.5263 30.6674 31.5101 33.6836 27.7895 33.6836H9.26315C5.54249 33.6836 2.52631 30.6674 2.52631 26.9468V8.42044Z"
+                  fill="#046090"
+                />
+                <path
+                  d="M11.5101 12.5762L18.6295 22.7913L25.5425 12.5762"
+                  strokeWidth="3.78947"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  stroke="#ffffff"
+                />
+              </svg>
+            </div>
+            <div className="brand-titles">
+              <span className="app-title">Valet</span>
+              <span className="app-tagline">Your Personal Algorithm</span>
+            </div>
+          </button>
         </div>
 
         {/* Primary Experience Toggle with proper SVG icons and spacing */}
@@ -135,36 +213,16 @@ export function AppHeader({
           </button>
           <button
             type="button"
-            className={view === "categories" ? "switcher-btn active" : "switcher-btn"}
-            onClick={() => onViewChange("categories")}
-            aria-pressed={view === "categories"}
-            title="Categories"
-          >
-            <svg
-              className="switcher-svg-icon"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M6 3v12" />
-              <circle cx="18" cy="6" r="3" />
-              <circle cx="6" cy="18" r="3" />
-              <path d="M18 9a9 9 0 0 1-9 9" />
-            </svg>
-            <span className="switcher-label">Categories</span>
-          </button>
-          <button
-            type="button"
-            className={view === "command" ? "switcher-btn active" : "switcher-btn"}
+            className={[
+              "switcher-btn",
+              view === "command" ? "active" : "",
+              settingsStatusClass,
+            ]
+              .filter(Boolean)
+              .join(" ")}
             onClick={() => onViewChange("command")}
             aria-pressed={view === "command"}
-            title="Settings"
+            title={settingsTitle}
           >
             <svg
               className="switcher-svg-icon"
@@ -182,15 +240,21 @@ export function AppHeader({
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </svg>
             <span className="switcher-label">Settings</span>
+            {settingsStatus.severity !== "healthy" && (
+              <span
+                className={`switcher-status-indicator is-${settingsStatus.severity}`}
+                aria-hidden="true"
+              />
+            )}
           </button>
         </div>
 
-        {/* Accessible Quick Tools: Process Warning, Pause/Resume, Font, Theme */}
+        {/* Display Modifiers (Font & Theme) */}
         <div className="header-right">
-          <ProcessStatusBadge />
-          <PauseToggle />
-          <FontSizeToggle />
-          <ThemeToggle />
+          <div className="header-display-modifiers">
+            <FontSizeToggle />
+            <ThemeToggle />
+          </div>
         </div>
       </div>
 
@@ -216,7 +280,7 @@ export function AppHeader({
 
                 <VoteControl
                   vote={readerToolbar.vote}
-                  onVote={readerToolbar.onVote || (() => {})}
+                  onVote={readerToolbar.onVote || (() => { })}
                 />
               </div>
 
@@ -225,9 +289,8 @@ export function AppHeader({
                 {/* Favourite / Follow Thread */}
                 <button
                   type="button"
-                  className={`header-tool-btn fav-btn ${
-                    readerToolbar.isFollowed ? "active" : ""
-                  }`}
+                  className={`header-tool-btn fav-btn ${readerToolbar.isFollowed ? "active" : ""
+                    }`}
                   onClick={readerToolbar.onToggleFollow}
                   title={
                     readerToolbar.isFollowed
@@ -245,9 +308,8 @@ export function AppHeader({
                 {/* Read / Unread Action */}
                 <button
                   type="button"
-                  className={`header-tool-btn read-btn ${
-                    readerToolbar.isRead ? "read" : "unread"
-                  }`}
+                  className={`header-tool-btn read-btn ${readerToolbar.isRead ? "read" : "unread"
+                    }`}
                   onClick={readerToolbar.onToggleRead}
                   title={readerToolbar.isRead ? "Mark as unread" : "Mark as read"}
                   aria-label={readerToolbar.isRead ? "Mark as unread" : "Mark as read"}
@@ -264,24 +326,24 @@ export function AppHeader({
                 {Boolean(
                   readerToolbar.clusterCount && readerToolbar.clusterCount > 0
                 ) && (
-                  <button
-                    type="button"
-                    className="header-tool-btn cluster-btn"
-                    onClick={readerToolbar.onScrollToClusters}
-                    title={`View ${readerToolbar.clusterCount} related story updates`}
-                    aria-label="Scroll to clustered coverage"
-                  >
-                    <span className="cluster-icon" aria-hidden="true">❖</span>
-                    <span className="cluster-badge-count">
-                      +{readerToolbar.clusterCount}
-                    </span>
-                  </button>
-                )}
+                    <button
+                      type="button"
+                      className="header-tool-btn cluster-btn"
+                      onClick={readerToolbar.onScrollToClusters}
+                      title={`View ${readerToolbar.clusterCount} related story updates`}
+                      aria-label="Scroll to clustered coverage"
+                    >
+                      <span className="cluster-icon" aria-hidden="true">❖</span>
+                      <span className="cluster-badge-count">
+                        +{readerToolbar.clusterCount}
+                      </span>
+                    </button>
+                  )}
 
                 {/* Open in new window (Recognized external link SVG icon) */}
-                {readerToolbar.directUrl && (
+                {toSafeHttpUrl(readerToolbar.directUrl) && (
                   <a
-                    href={readerToolbar.directUrl}
+                    href={toSafeHttpUrl(readerToolbar.directUrl)!}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="header-tool-btn external-btn"
@@ -307,9 +369,9 @@ export function AppHeader({
                 )}
 
                 {/* RSS feed link */}
-                {readerToolbar.rssUrl && (
+                {toSafeHttpUrl(readerToolbar.rssUrl) && (
                   <a
-                    href={readerToolbar.rssUrl}
+                    href={toSafeHttpUrl(readerToolbar.rssUrl)!}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="header-tool-btn rss-btn"
@@ -362,9 +424,8 @@ export function AppHeader({
           ) : view === "command" ? (
             /* Settings Mode Row 2 Navigation */
             <div
-              className={`app-header-row app-header-row-2-layout ${
-                isSettingsDrawerOpen ? "drawer-open" : "drawer-closed"
-              }`}
+              className={`app-header-row app-header-row-2-layout ${isSettingsDrawerOpen ? "drawer-open" : "drawer-closed"
+                }`}
             >
               {/* Left Invisible Split: Menu Drawer Column */}
               <div className="header-row-2-drawer-col">
@@ -372,6 +433,7 @@ export function AppHeader({
                   type="button"
                   className="header-drawer-toggle-btn"
                   onClick={handleToggleDrawer}
+                  aria-expanded={isSettingsDrawerOpen}
                   title={
                     isSettingsDrawerOpen
                       ? "Close navigation menu"
@@ -420,7 +482,7 @@ export function AppHeader({
                 <div className="header-row-2-actions">
                   <div className="header-token-badge-wrapper">
                     <HeaderTokenBadge
-                      onClick={onOpenTokenModal || (() => {})}
+                      onClick={onOpenTokenModal || (() => { })}
                     />
                   </div>
 
@@ -450,14 +512,71 @@ export function AppHeader({
                   )}
                 </div>
               </div>
+              {renderCenterSearch()}
             </div>
           ) : (
-            /* Feed Mode Row 2 Toolbar (Filters and View Switcher) */
+            /* Feed Mode Row 2 Toolbar (Unified Drawer Trigger + Filter Pills + Centered Search + Layout Switcher) */
             <div
-              className="app-header-row app-header-row-2-layout feed-toolbar-layout"
-              id="header-feed-toolbar-portal"
+              className={`app-header-row app-header-row-2-layout feed-toolbar-layout ${
+                isCategoriesDrawerOpen ? "drawer-open" : "drawer-closed"
+              }`}
             >
-              {feedToolbar}
+              {onToggleCategoriesDrawer && (
+                <div className="header-row-2-drawer-col">
+                  <button
+                    type="button"
+                    className="header-drawer-toggle-btn"
+                    onClick={onToggleCategoriesDrawer}
+                    aria-expanded={isCategoriesDrawerOpen}
+                    title={
+                      isCategoriesDrawerOpen
+                        ? "Hide categories menu"
+                        : "Open categories menu"
+                    }
+                    aria-label={
+                      isCategoriesDrawerOpen
+                        ? "Hide categories menu"
+                        : "Open categories menu"
+                    }
+                  >
+                    {isCategoriesDrawerOpen ? (
+                      <svg
+                        className="drawer-toggle-chevron"
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <polyline points="15 18 9 12 15 6" />
+                      </svg>
+                    ) : (
+                      <span className="drawer-toggle-icon" aria-hidden="true">
+                        ☰
+                      </span>
+                    )}
+                    {!isCategoriesDrawerOpen && activeCategoryCount > 0 && (
+                      <span
+                        className="header-drawer-count-badge"
+                        title={`${activeCategoryCount} active category filter${activeCategoryCount === 1 ? "" : "s"}`}
+                      >
+                        {activeCategoryCount}
+                      </span>
+                    )}
+                  </button>
+                  {isCategoriesDrawerOpen && (
+                    <span className="header-drawer-title">CATEGORIES</span>
+                  )}
+                </div>
+              )}
+              <div className="feed-toolbar-portal-slot" id="header-feed-toolbar-portal">
+                {feedToolbar}
+              </div>
+              {renderCenterSearch()}
             </div>
           )}
         </div>

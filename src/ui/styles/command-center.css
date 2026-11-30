@@ -60,7 +60,7 @@
   transform: translateX(-100%) !important;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
   overflow-y: auto !important;
-  padding: var(--primitive-space-3) var(--primitive-space-3) !important;
+  padding: var(--primitive-space-3) var(--primitive-space-4) !important;
   box-sizing: border-box !important;
 }
 
@@ -277,6 +277,25 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
   opacity: 0.9;
 }
 
+.nav-sub-group-label {
+  display: flex;
+  align-items: center;
+  gap: var(--primitive-space-2);
+  padding: var(--primitive-space-2) var(--primitive-space-3) 2px;
+  font-size: var(--font-size-caption);
+  font-weight: var(--primitive-font-weight-semibold);
+  color: var(--color-foreground-muted);
+  user-select: none;
+}
+
+.nav-sub-group-label.has-status-warning {
+  color: var(--color-status-warning);
+}
+
+.nav-sub-group-label.has-status-error {
+  color: var(--color-status-danger);
+}
+
 .nav-sub-item.active {
   opacity: 1;
 }
@@ -301,6 +320,66 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
 }
 .nav-indicator.offline {
   background: var(--color-status-danger);
+}
+
+.nav-status-overview {
+  margin-bottom: var(--primitive-space-2);
+}
+
+.nav-status-dot {
+  margin-left: auto;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--primitive-radius-full);
+  flex-shrink: 0;
+}
+
+.nav-status-dot + .nav-counter {
+  margin-left: var(--primitive-space-1);
+}
+
+.nav-status-dot.is-warning {
+  background: var(--color-status-warning);
+}
+
+.nav-status-dot.is-error {
+  background: var(--color-status-danger);
+}
+
+.nav-item.has-status-warning {
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-bg);
+}
+
+.nav-item.has-status-error {
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-bg);
+}
+
+.nav-group-header.has-status-warning {
+  color: var(--color-status-warning);
+}
+
+.nav-group-header.has-status-error {
+  color: var(--color-status-danger);
+}
+
+.nav-paused-icon {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: var(--primitive-radius-full);
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-bg);
+  border: 1px solid var(--color-status-warning-border);
+  flex-shrink: 0;
+}
+
+.nav-paused-icon + .nav-counter {
+  margin-left: var(--primitive-space-1);
 }
 
 /* Command Center Pane Content */
@@ -386,6 +465,12 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
   padding: var(--primitive-space-3);
   border-radius: var(--primitive-radius-sm);
   font-size: var(--font-size-caption);
+}
+
+.feedback-note.error {
+  background: var(--color-status-danger-bg);
+  border-color: var(--color-status-danger-border);
+  color: var(--color-status-danger);
 }
 
 .primary-btn {

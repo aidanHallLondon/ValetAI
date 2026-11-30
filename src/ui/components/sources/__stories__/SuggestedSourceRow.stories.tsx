@@ -58,7 +58,7 @@ export const Anatomy: Story = {
       componentName="SuggestedSourceRow"
       description="Combines suggestion glyph, suitability match score, editorial rationale pill, and add CTA."
       primitives={["Badge", "Button"]}
-      tokens={["--surface-card", "--border-subtle", "--color-accent-default", "--radius-md"]}
+      tokens={["--surface-card", "--border-subtle", "--color-accent-default", "--primitive-radius-md"]}
     />
   ),
 };

@@ -1,59 +1,91 @@
 import React from "react";
 import type { LoadedModelMetadata, ModelSettings } from "../../../db/schema";
 import { matchesModelId, getModelParamDetails, getBotsUsingModel } from "../AiSection";
+import {
+  getEffectivePreferences,
+  matchesModelPreference,
+  resolveModelFromList,
+} from "../../../utils/modelPreferences";
+import { EmptyState } from "../common/EmptyState";
 
 export interface ServerModelsTableProps {
   availableModels: LoadedModelMetadata[];
   form: ModelSettings;
   isQueryingMeta?: boolean;
   onRefreshMetadata: () => void;
+  hideHeaderRefresh?: boolean;
+  onAssignThinking?: (modelId: string) => void;
+  onAssignFast?: (modelId: string) => void;
+  onAssignEmbedding?: (modelId: string) => void;
   className?: string;
 }
 
 /**
  * Server models inspection table presenting active discovered endpoints,
- * model architecture tiers, context length capacities, and assigned agent bots.
+ * model architecture tiers, context length capacities, assigned agent bots, and quick role actions.
  */
 export function ServerModelsTable({
   availableModels,
   form,
   isQueryingMeta = false,
   onRefreshMetadata,
+  hideHeaderRefresh = false,
+  onAssignThinking,
+  onAssignFast,
+  onAssignEmbedding,
   className = "",
 }: ServerModelsTableProps) {
+  const thinkingPrefs = getEffectivePreferences("thinking", form);
+  const fastPrefs = getEffectivePreferences("fast", form);
+  const resolvedThinking = resolveModelFromList("thinking", form, availableModels);
+  const resolvedFast = resolveModelFromList("fast", form, availableModels);
+  const hasAssignActions = Boolean(
+    onAssignThinking || onAssignFast || onAssignEmbedding
+  );
+
   return (
-    <div className={`admin-card ${className}`.trim()} style={{ marginTop: "1rem" }}>
+    <div className={`server-models-table-wrapper admin-card ${className}`.trim()} style={{ marginTop: "1rem" }}>
       <div className="card-title-row">
         <div>
           <h4 style={{ margin: 0 }}>Available Models on Server ({availableModels.length})</h4>
           <p className="muted" style={{ margin: "2px 0 0" }}>
-            Models discovered from active server endpoint. Highlighted models are actively configured in Valet.
+            Models discovered from LM Studio and active server endpoints. Highlighted rows are currently active or preferred in Valet.
           </p>
         </div>
-        <button
-          type="button"
-          className="secondary-btn"
-          onClick={onRefreshMetadata}
-          disabled={isQueryingMeta}
-          title="Rescan server for loaded models"
-          style={{ height: "30px", padding: "0 10px", fontSize: "0.78rem" }}
-        >
-          {isQueryingMeta ? (
-            <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-              <span className="spinner-icon">⟳</span> Probing…
-            </span>
-          ) : (
-            "↺ Refresh"
-          )}
-        </button>
+        {!hideHeaderRefresh && (
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={onRefreshMetadata}
+            disabled={isQueryingMeta}
+            title="Rescan server for loaded models"
+            style={{ height: "30px", padding: "0 10px", fontSize: "0.78rem" }}
+          >
+            {isQueryingMeta ? (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                <span className="spinner-icon">⟳</span> Probing…
+              </span>
+            ) : (
+              "↺ Refresh"
+            )}
+          </button>
+        )}
       </div>
 
       {availableModels.length === 0 ? (
-        <div className="token-empty-state" style={{ marginTop: "0.75rem" }}>
-          {isQueryingMeta
-            ? "Scanning server for available models…"
-            : "No models detected on server. Make sure LM Studio or your local inference engine is running."}
-        </div>
+        <EmptyState
+          className="token-empty-state"
+          title={
+            isQueryingMeta
+              ? "Scanning server for available models…"
+              : "No models detected on server."
+          }
+          description={
+            isQueryingMeta
+              ? undefined
+              : "Make sure LM Studio or your local inference engine is running."
+          }
+        />
       ) : (
         <div className="table-wrapper" style={{ marginTop: "0.75rem", overflowX: "auto" }}>
           <table className="server-models-table">
@@ -63,22 +95,27 @@ export function ServerModelsTable({
                 <th style={{ width: "90px" }}>Type</th>
                 <th style={{ width: "120px" }}>Params & Arch</th>
                 <th style={{ width: "120px" }}>Context Length</th>
-                <th style={{ minWidth: "220px" }}>Assigned Agents & Bots</th>
+                <th style={{ minWidth: "200px" }}>Assigned Agents & Bots</th>
+                {hasAssignActions && <th style={{ minWidth: "180px" }}>Assign Role</th>}
               </tr>
             </thead>
             <tbody>
-              {/* Sort: In-use models first, then parameters descending, then type, then name */}
+              {/* Sort: In-use models first, then loaded vs downloaded, then parameters descending */}
               {[...availableModels]
                 .sort((a, b) => {
                   const aUsed =
-                    matchesModelId(form.llmModel, a.id, a.displayName) ||
-                    matchesModelId(form.scoutModel, a.id, a.displayName) ||
+                    matchesModelId(resolvedThinking.modelId, a.id, a.displayName) ||
+                    matchesModelId(resolvedFast.modelId, a.id, a.displayName) ||
                     matchesModelId(form.embeddingModel, a.id, a.displayName);
                   const bUsed =
-                    matchesModelId(form.llmModel, b.id, b.displayName) ||
-                    matchesModelId(form.scoutModel, b.id, b.displayName) ||
+                    matchesModelId(resolvedThinking.modelId, b.id, b.displayName) ||
+                    matchesModelId(resolvedFast.modelId, b.id, b.displayName) ||
                     matchesModelId(form.embeddingModel, b.id, b.displayName);
                   if (aUsed !== bUsed) return aUsed ? -1 : 1;
+
+                  const aLoaded = a.status !== "downloaded";
+                  const bLoaded = b.status !== "downloaded";
+                  if (aLoaded !== bLoaded) return aLoaded ? -1 : 1;
 
                   const aParam = getModelParamDetails(a);
                   const bParam = getModelParamDetails(b);
@@ -89,15 +126,40 @@ export function ServerModelsTable({
                 })
                 .map((m) => {
                   const isEmbedding = m.type === "embedding";
-                  const assignedBots = getBotsUsingModel(m.id, m.displayName, form);
+                  const isDownloaded = m.status === "downloaded";
+                  const assignedBots = getBotsUsingModel(
+                    m.id,
+                    m.displayName,
+                    {
+                      ...form,
+                      llmModel: resolvedThinking.modelId,
+                      scoutModel:
+                        resolvedFast.source === "thinking_fallback" ? "" : resolvedFast.modelId,
+                    }
+                  );
                   const isInUse = assignedBots.length > 0;
                   const paramInfo = getModelParamDetails(m);
+                  const effectiveContext = m.contextLength || m.maxContextLength;
+                  const thinkingRank = thinkingPrefs.findIndex((p) =>
+                    matchesModelPreference(p, m)
+                  );
+                  const fastRank = fastPrefs.findIndex((p) =>
+                    matchesModelPreference(p, m)
+                  );
+                  const isThinkingPrimary = thinkingRank === 0;
+                  const isFastPrimary = fastRank === 0;
+                  const isEmbedAssigned = matchesModelId(form.embeddingModel, m.id, m.displayName);
 
                   return (
                     <tr key={m.id} className={isInUse ? "active-in-use-row" : ""}>
                       <td>
-                        <div style={{ fontWeight: 600, color: "var(--color-foreground-primary)" }}>
-                          {m.displayName || m.id}
+                        <div className="server-model-name-row">
+                          <span style={{ fontWeight: 600, color: "var(--color-foreground-primary)" }}>
+                            {m.displayName || m.id}
+                          </span>
+                          <span className={`server-model-status-badge ${isDownloaded ? "is-downloaded" : "is-loaded"}`}>
+                            {isDownloaded ? "On disk" : "Loaded"}
+                          </span>
                         </div>
                         <div className="muted" style={{ fontSize: "0.72rem", fontFamily: "monospace" }}>
                           {m.id}
@@ -119,11 +181,11 @@ export function ServerModelsTable({
                         )}
                       </td>
                       <td>
-                        {m.contextLength ? (
+                        {effectiveContext ? (
                           <span>
-                            <strong>{(m.contextLength / 1024).toFixed(0)}k</strong>
+                            <strong>{(effectiveContext / 1024).toFixed(0)}k</strong>
                             <span className="muted" style={{ fontSize: "0.72rem", marginLeft: "4px" }}>
-                              ({m.contextLength.toLocaleString()})
+                              {m.contextLength ? `(${effectiveContext.toLocaleString()})` : "max"}
                             </span>
                           </span>
                         ) : (
@@ -162,6 +224,66 @@ export function ServerModelsTable({
                           </span>
                         )}
                       </td>
+                      {hasAssignActions && (
+                        <td>
+                          <div className="server-model-assign-actions">
+                            {!isEmbedding ? (
+                              <>
+                                {onAssignThinking && (
+                                  <button
+                                    type="button"
+                                    className={`server-assign-btn ${isThinkingPrimary ? "is-active" : ""}`}
+                                    disabled={isThinkingPrimary}
+                                    onClick={() => onAssignThinking(m.id)}
+                                    title={
+                                      thinkingRank > 0
+                                        ? `Currently #${thinkingRank + 1} Thinking preference — click to promote to #1`
+                                        : "Set as #1 Thinking LLM preference (keeps existing choices as fallbacks)"
+                                    }
+                                  >
+                                    {isThinkingPrimary
+                                      ? "✓ #1 Thinking"
+                                      : thinkingRank > 0
+                                        ? `#${thinkingRank + 1} Thinking`
+                                        : "Thinking"}
+                                  </button>
+                                )}
+                                {onAssignFast && (
+                                  <button
+                                    type="button"
+                                    className={`server-assign-btn ${isFastPrimary ? "is-active" : ""}`}
+                                    disabled={isFastPrimary}
+                                    onClick={() => onAssignFast(m.id)}
+                                    title={
+                                      fastRank > 0
+                                        ? `Currently #${fastRank + 1} Fast preference — click to promote to #1`
+                                        : "Set as #1 Fast LLM preference (keeps existing choices as fallbacks)"
+                                    }
+                                  >
+                                    {isFastPrimary
+                                      ? "✓ #1 Fast"
+                                      : fastRank > 0
+                                        ? `#${fastRank + 1} Fast`
+                                        : "Fast"}
+                                  </button>
+                                )}
+                              </>
+                            ) : (
+                              onAssignEmbedding && (
+                                <button
+                                  type="button"
+                                  className={`server-assign-btn ${isEmbedAssigned ? "is-active" : ""}`}
+                                  disabled={isEmbedAssigned}
+                                  onClick={() => onAssignEmbedding(m.id)}
+                                  title="Assign as Embedding Model"
+                                >
+                                  {isEmbedAssigned ? "✓ Embedding" : "Embedding"}
+                                </button>
+                              )
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

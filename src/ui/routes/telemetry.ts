@@ -17,6 +17,9 @@ export const telemetryRouter = Router();
 export const DEFAULT_MODEL_SETTINGS: ModelSettings = {
   llmBaseUrl: CONFIG.LM_STUDIO.DEFAULT_BASE_URL,
   llmModel: CONFIG.LM_STUDIO.MODELS.LLM,
+  llmModelPreferences: [CONFIG.LM_STUDIO.MODELS.LLM],
+  preferLoadedModel: true,
+  autoFallbackToAvailableModel: true,
   llmApiKey: CONFIG.LM_STUDIO.DEFAULT_API_KEY,
   useCommonServerForThinking: true,
   thinkingBaseUrl: "",
@@ -43,6 +46,9 @@ export const DEFAULT_MODEL_SETTINGS: ModelSettings = {
   curatorSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_CURATOR_SYSTEM_PROMPT,
   scoutEnabled: CONFIG.LM_STUDIO.DEFAULT_SCOUT_ENABLED,
   scoutModel: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL,
+  scoutModelPreferences: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL
+    ? [CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL]
+    : [],
   scoutMinScore: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MIN_SCORE,
   scoutSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT,
   scoutPromptTemplate: CONFIG.LM_STUDIO.DEFAULT_SCOUT_PROMPT_TEMPLATE,

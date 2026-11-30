@@ -22,7 +22,7 @@ type Story = StoryObj<typeof AgentLiveRequestCard>;
 
 export const ActiveReaderExecution: Story = {
   render: () => (
-    <div style={{ padding: "1.5rem", background: "var(--surface-canvas)", maxWidth: "800px" }}>
+    <div style={{ padding: "1.5rem", background: "var(--surface-background)", maxWidth: "800px" }}>
       <AgentLiveRequestCard
         bot="reader"
         botName="Reader Bot"

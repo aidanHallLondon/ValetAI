@@ -43,6 +43,16 @@ const mockModels: LoadedModelMetadata[] = [
     status: "loaded",
   },
   {
+    id: "qwen/qwen3-14b",
+    displayName: "Qwen 3 14B",
+    type: "llm",
+    architecture: "qwen3",
+    maxContextLength: 131072,
+    paramsString: "14B",
+    quantization: "Q4_K_M",
+    status: "downloaded",
+  },
+  {
     id: "nomic-embed-text-v1.5",
     displayName: "Nomic Embed Text v1.5",
     type: "embedding",
@@ -57,7 +67,11 @@ const mockModels: LoadedModelMetadata[] = [
 const mockForm = {
   llmBaseUrl: "http://localhost:1234/v1",
   llmModel: "qwen2.5-7b-instruct",
+  llmModelPreferences: ["qwen2.5-7b-instruct", "qwen/qwen3-14b"],
+  preferLoadedModel: true,
+  autoFallbackToAvailableModel: true,
   scoutModel: "qwen2.5-7b-instruct",
+  scoutModelPreferences: ["qwen2.5-7b-instruct"],
   embeddingModel: "nomic-embed-text-v1.5",
   llmApiKey: "lm-studio",
   useCommonServerForThinking: true,
@@ -82,15 +96,42 @@ const mockForm = {
 } as unknown as ModelSettings;
 
 export const DiscoveredModels: Story = {
-  render: () => (
-    <div style={{ padding: "1.5rem", background: "var(--surface-canvas)", maxWidth: "1000px" }}>
-      <ServerModelsTable
-        availableModels={mockModels}
-        form={mockForm}
-        onRefreshMetadata={() => {}}
-      />
-    </div>
-  ),
+  render: () => {
+    const [form, setForm] = React.useState<ModelSettings>(mockForm);
+
+    const promote = (current: string[], nextId: string) => [
+      nextId,
+      ...current.filter((id) => id !== nextId),
+    ];
+
+    return (
+      <div style={{ padding: "1.5rem", background: "var(--surface-background)", maxWidth: "1000px" }}>
+        <ServerModelsTable
+          availableModels={mockModels}
+          form={form}
+          onRefreshMetadata={() => {}}
+          onAssignThinking={(modelId) =>
+            setForm((prev) => ({
+              ...prev,
+              llmModel: modelId,
+              llmModelPreferences: promote(prev.llmModelPreferences || [prev.llmModel], modelId),
+            }))
+          }
+          onAssignFast={(modelId) =>
+            setForm((prev) => ({
+              ...prev,
+              scoutModel: modelId,
+              scoutModelPreferences: promote(
+                prev.scoutModelPreferences || (prev.scoutModel ? [prev.scoutModel] : []),
+                modelId
+              ),
+            }))
+          }
+          onAssignEmbedding={(modelId) => setForm((prev) => ({ ...prev, embeddingModel: modelId }))}
+        />
+      </div>
+    );
+  },
 };
 
 export const Anatomy: Story = {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, Suspense, useMemo } from "react";
+import React, { useState, useEffect, Suspense, useMemo, useRef, useCallback } from "react";
 import type { HydratedContentRecord, SourceRecord } from "../../../db/schema";
 import { BotAvatar } from "../common/BotAvatar";
 import { NavigationSidebar } from "./NavigationSidebar";
@@ -9,6 +9,8 @@ import {
   SettingsBreadcrumb,
   getSettingsBreadcrumb,
 } from "../../utils/settingsNavigation";
+import { useSystemHealth } from "../../context/SystemHealthContext";
+import { deriveSystemHealthSummary } from "../../utils/systemHealthMapping";
 
 export type { SettingsTab, SettingsBreadcrumb };
 export { getSettingsBreadcrumb };
@@ -16,6 +18,9 @@ export const getBreadcrumb = getSettingsBreadcrumb;
 
 const GathererSection = React.lazy(() =>
   import("../GathererSection").then((m) => ({ default: m.GathererSection }))
+);
+const SystemStatusSection = React.lazy(() =>
+  import("../SystemStatusSection").then((m) => ({ default: m.SystemStatusSection }))
 );
 const DatabaseSection = React.lazy(() =>
   import("../DatabaseSection").then((m) => ({ default: m.DatabaseSection }))
@@ -62,6 +67,8 @@ export interface CommandCenterProps {
   onSelectTab?: (tab: SettingsTab) => void;
   initialTab?: SettingsTab;
   initialTagFilter?: string | null;
+  isDrawerOpen?: boolean;
+  onDrawerOpenChange?: (open: boolean) => void;
 }
 
 // Backwards compatibility aliases
@@ -82,9 +89,13 @@ export function CommandCenter({
   onSelectItem,
   activeTab: propActiveTab,
   onSelectTab: propOnSelectTab,
-  initialTab = "gatherer",
+  initialTab = "status",
   initialTagFilter = null,
+  isDrawerOpen: controlledDrawerOpen,
+  onDrawerOpenChange,
 }: CommandCenterProps) {
+  const { health, isPaused } = useSystemHealth();
+  const healthSummary = deriveSystemHealthSummary(health, isPaused, telemetry);
   const [internalActiveTab, setInternalActiveTab] = useState<SettingsTab>(initialTab);
   const activeTab = propActiveTab ?? internalActiveTab;
   const [selectedTagFilter, setSelectedTagFilter] = useState<string | null>(initialTagFilter);
@@ -156,12 +167,27 @@ export function CommandCenter({
     appTheme
   )};fontSize:${encodeURIComponent(appFontSize)}`;
   // Drawer state: shown on Settings pages unless it does not fit (< 1024px) or user closes it
-  const [isDrawerOpen, setIsDrawerOpen] = useState(() => {
+  const [uncontrolledDrawerOpen, setUncontrolledDrawerOpen] = useState(() => {
     if (typeof window !== "undefined") {
       return window.innerWidth >= 1024;
     }
     return false;
   });
+  const isDrawerOpen = controlledDrawerOpen ?? uncontrolledDrawerOpen;
+  const isDrawerOpenRef = useRef(isDrawerOpen);
+  isDrawerOpenRef.current = isDrawerOpen;
+
+  const setIsDrawerOpen = useCallback(
+    (value: boolean | ((prev: boolean) => boolean)) => {
+      const nextValue =
+        typeof value === "function" ? value(isDrawerOpenRef.current) : value;
+      if (controlledDrawerOpen === undefined) {
+        setUncontrolledDrawerOpen(nextValue);
+      }
+      onDrawerOpenChange?.(nextValue);
+    },
+    [controlledDrawerOpen, onDrawerOpenChange]
+  );
 
   // Track window resizing: auto-close if too narrow to fit, auto-open if expanding to fit
   useEffect(() => {
@@ -170,14 +196,18 @@ export function CommandCenter({
       const currentWidth = window.innerWidth;
       if (lastWidth >= 1024 && currentWidth < 1024) {
         setIsDrawerOpen(false);
-      } else if (lastWidth < 1024 && currentWidth >= 1024) {
+      } else if (
+        controlledDrawerOpen === undefined &&
+        lastWidth < 1024 &&
+        currentWidth >= 1024
+      ) {
         setIsDrawerOpen(true);
       }
       lastWidth = currentWidth;
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, []);
+  }, [controlledDrawerOpen, setIsDrawerOpen]);
 
   // Listen for global header toggle / open events
   useEffect(() => {
@@ -189,18 +219,23 @@ export function CommandCenter({
       window.removeEventListener("valet-toggle-drawer", handleToggleDrawer);
       window.removeEventListener("valet-open-drawer", handleOpenDrawer);
     };
-  }, []);
+  }, [setIsDrawerOpen]);
 
-  // Listen for Escape key to close drawer
+  // Listen for Escape key to close mobile drawer when no modal/dialog is open above it
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && isDrawerOpen) {
+      if (
+        e.key === "Escape" &&
+        isDrawerOpen &&
+        window.innerWidth < 1024 &&
+        !document.querySelector(".valet-modal-overlay, dialog[open]")
+      ) {
         setIsDrawerOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDrawerOpen]);
+  }, [isDrawerOpen, setIsDrawerOpen]);
 
   // Sync drawer open state to global listeners and body class
   useEffect(() => {
@@ -271,11 +306,20 @@ export function CommandCenter({
         itemsCount={items.length}
         queuedCount={queuedCount}
         isAiOnline={Boolean(telemetry?.ai?.online)}
+        isPaused={healthSummary.isPaused}
+        tabStatus={healthSummary.tabStatus}
+        groupStatus={healthSummary.groupStatus}
       />
 
       {/* Main Panel Content */}
       <main className="command-main">
         <Suspense fallback={<SectionLoadingFallback />}>
+          {activeTab === "status" && (
+            <SystemStatusSection
+              telemetry={telemetry}
+              onNavigateToTab={selectTab}
+            />
+          )}
           {activeTab === "gatherer" && (
             <GathererSection
               sources={sources}
@@ -285,8 +329,10 @@ export function CommandCenter({
               onNavigateToFeedWithTag={onNavigateToFeedWithTag}
               onNavigateToTags={handleNavigateToAlgorithm}
               onRefreshSources={onRefreshSources}
+              onRefreshItems={onRefreshItems}
               onTriggerRestart={onTriggerGatherer}
               onNavigateToDb={() => selectTab("db")}
+              onNavigateToSettingsTab={selectTab}
             />
           )}
           {activeTab === "classifier" && (
@@ -314,6 +360,7 @@ export function CommandCenter({
               initialAction={libraryAction}
               onClearAction={() => setLibraryAction(null)}
               onSelectItem={onSelectItem}
+              onNavigateToSettingsTab={selectTab}
               viewMode="items"
             />
           )}
@@ -324,6 +371,7 @@ export function CommandCenter({
               initialAction={libraryAction}
               onClearAction={() => setLibraryAction(null)}
               onSelectItem={onSelectItem}
+              onNavigateToSettingsTab={selectTab}
               viewMode="queue"
             />
           )}
@@ -332,6 +380,7 @@ export function CommandCenter({
               telemetry={telemetry}
               onRefreshTelemetry={onRefreshTelemetry}
               onNavigateToLibrary={handleNavigateToLibraryWithAction}
+              onNavigateToSettingsTab={selectTab}
               subTab={
                 activeTab === "about-me"
                   ? "about-me"

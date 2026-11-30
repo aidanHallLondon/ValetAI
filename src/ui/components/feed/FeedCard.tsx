@@ -1,8 +1,13 @@
 import React, { useState, useRef, useEffect } from "react";
 import type { HydratedContentRecord } from "../../../db/schema";
-import { formatHumanAge } from "../../utils/time";
+import { formatDateTime, formatHumanAge } from "../../utils/time";
 import { SourceBadge } from "../common/SourceBadge";
+import { PageCheckIcon, PageOpenIcon, ThumbDownIcon, ThumbUpIcon } from "../common/VoteIcons";
+import { VoteControl } from "../common/VoteControl";
 import { extractArticleNarrative } from "../../utils/articleNarrative";
+import { classifyAppStatusItem } from "../../utils/statusAlertPriority";
+import type { SettingsTab } from "../../utils/settingsNavigation";
+import { useSystemHealth } from "../../context/SystemHealthContext";
 import {
   TagPreferencesState,
   calculateArticleEffectiveScore,
@@ -10,6 +15,19 @@ import {
   getArticleVote,
   ArticleScoreResult,
 } from "../../utils/algorithm";
+import {
+  CARD_GESTURE_THRESHOLDS,
+  computeAxisHintDelayMs,
+  loadGestureAxisUsage,
+  readHintDelayTokens,
+  recordGestureAxisUsage,
+  resolveCardGestureAction,
+  resolveCardGestureCommit,
+  resolveVoteSwipeDirection,
+  type CardDismissDirection,
+  type CardGestureAxis,
+  type CardGestureDirection,
+} from "../../utils/cardGestures";
 
 export interface FeedCardExtraTag {
   label: string;
@@ -26,13 +44,15 @@ export interface FeedCardProps {
   onFilterBySource?: (sourceName: string, event?: React.MouseEvent) => void;
   onFilterByEntity?: (entity: string, event?: React.MouseEvent) => void;
   onToggleFollowStory?: (storyId: number) => void;
+  onToggleRead?: (id: number, isRead: boolean) => void;
   layoutMode?: "list" | "grid" | "compact";
   rating?: "hot" | "not" | null;
   onRate?: (item: HydratedContentRecord, rating: "hot" | "not") => void;
   onAdjustTagTemperature?: (tagName: string, delta: number) => void;
-  onSwipeDismiss?: (item: HydratedContentRecord, direction: "left" | "right") => void;
+  onSwipeDismiss?: (item: HydratedContentRecord, direction: CardGestureDirection) => void;
+  onOpenSettingsTab?: (tab: SettingsTab) => void;
   isDismissed?: boolean;
-  tumblingDirection?: "left" | "right" | null;
+  tumblingDirection?: CardDismissDirection | null;
   isCollapsing?: boolean;
   extraTags?: FeedCardExtraTag[];
 }
@@ -45,10 +65,12 @@ export function FeedCard({
   onFilterBySource,
   onFilterByEntity,
   onToggleFollowStory,
+  onToggleRead,
   layoutMode = "list",
   rating = null,
   onRate,
   onSwipeDismiss,
+  onOpenSettingsTab,
   isDismissed = false,
   tumblingDirection = null,
   isCollapsing = false,
@@ -60,16 +82,37 @@ export function FeedCard({
   const title = narrative.headline;
   const summary = narrative.opening;
   const sourceName = item.source_name || "Direct Ingestion";
+  const statusAlert = classifyAppStatusItem(item);
+  const isPinnedStatusAlert = Boolean(
+    statusAlert && (statusAlert.kind === "error" || statusAlert.kind === "warning")
+  );
+  const systemHealth = useSystemHealth();
+  const agentProc = systemHealth.health?.processes?.find((p) => p.name === "agent");
+  const canRetryFailedAgents = Boolean(
+    statusAlert?.isAgent &&
+    systemHealth.health?.aiServer?.online !== false &&
+    (agentProc?.recentFailures ?? 0) > 0
+  );
 
   // Story threading, multi-source aggregation & follow state
   const isFollowed = Boolean(item.is_followed);
   const childArticles = item.child_articles || [];
   const hasChildArticles = childArticles.length > 0;
+  const totalArticleCount = 1 + childArticles.length;
   const sourcesList = item.sources && item.sources.length > 0 ? item.sources : [sourceName];
   const isMultiSource = sourcesList.length > 1;
-  const displaySourceText = isMultiSource
-    ? `${sourcesList.slice(0, 2).join(" + ")}${sourcesList.length > 2 ? ` +${sourcesList.length - 2}` : ""}`
-    : sourceName;
+  const badgeArticleCount = totalArticleCount > 1 ? totalArticleCount : undefined;
+  const handleSourceBadgeClick = isMultiSource
+    ? (e: React.MouseEvent) => {
+      e.stopPropagation();
+      onSelect(item);
+    }
+    : onFilterBySource
+      ? (e: React.MouseEvent) => {
+        e.stopPropagation();
+        onFilterBySource(sourceName);
+      }
+      : undefined;
 
   // Compute effective relevance score & adjustments from personal vector algorithm
   const score = scoreData || calculateArticleEffectiveScore(item, preferences);
@@ -84,6 +127,10 @@ export function FeedCard({
 
   // Compute human-readable relative age
   const ageDisplay = formatHumanAge(item.published_at || item.created_at);
+  const [imageFailed, setImageFailed] = useState(false);
+  useEffect(() => {
+    setImageFailed(false);
+  }, [item.image_url]);
 
   // Favicon URL from domain
   let domain = "";
@@ -106,14 +153,42 @@ export function FeedCard({
     .filter((ent) => !extraTagSet.has(ent.toLowerCase()))
     .slice(0, 4);
 
-  // Swipe / Drag gesture handling
-  const [dragOffset, setDragOffset] = useState<number>(0);
+  // Swipe / Drag gesture handling & axis-progressive press-down hint state
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isPressed, setIsPressed] = useState<boolean>(false);
+  const [showHorizontalHints, setShowHorizontalHints] = useState<boolean>(false);
+  const [showVerticalHints, setShowVerticalHints] = useState<boolean>(false);
   const [isDragging, setIsDragging] = useState<boolean>(false);
-  const [localTumbling, setLocalTumbling] = useState<"left" | "right" | null>(null);
+  const [activeAxis, setActiveAxis] = useState<CardGestureAxis | null>(null);
+  const [localTumbling, setLocalTumbling] = useState<CardDismissDirection | null>(null);
 
-  const startPosRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const hasHorizontalIntentRef = useRef<boolean | null>(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const articleRef = useRef<HTMLElement | null>(null);
+  const startPosRef = useRef<{
+    x: number;
+    y: number;
+    time: number;
+    pointerType: string;
+  }>({ x: 0, y: 0, time: 0, pointerType: "mouse" });
+  const lockedAxisRef = useRef<CardGestureAxis | null>(null);
   const isPointerDownRef = useRef<boolean>(false);
+  const suppressNextClickRef = useRef<boolean>(false);
+  const horizHintTimerRef = useRef<number | null>(null);
+  const vertHintTimerRef = useRef<number | null>(null);
+
+  const clearHintTimers = () => {
+    if (typeof window === "undefined") return;
+    if (horizHintTimerRef.current !== null) {
+      window.clearTimeout(horizHintTimerRef.current);
+      horizHintTimerRef.current = null;
+    }
+    if (vertHintTimerRef.current !== null) {
+      window.clearTimeout(vertHintTimerRef.current);
+      vertHintTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearHintTimers(), []);
 
   // If dismissed from parent props or locally
   const effectiveTumble = tumblingDirection || localTumbling;
@@ -122,22 +197,118 @@ export function FeedCard({
   useEffect(() => {
     if (!tumblingDirection && !isDismissed) {
       setLocalTumbling(null);
-      setDragOffset(0);
+      setDragOffset({ x: 0, y: 0 });
+      setActiveAxis(null);
+      setIsPressed(false);
     }
   }, [tumblingDirection, isDismissed]);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (effectiveTumble) return;
-    // Don't drag if clicking buttons, links, etc.
-    const target = e.target as HTMLElement | null;
-    if (target?.closest("button, a, input, select, textarea, [role='button']")) {
+  // Prevent dismissed cards from receiving Tab focus during the pause window
+  useEffect(() => {
+    const articleEl = articleRef.current;
+    if (articleEl) {
+      articleEl.inert = Boolean(effectiveTumble);
+    }
+  }, [effectiveTumble]);
+
+  const handoffFocusOnDismiss = () => {
+    if (typeof document === "undefined") return;
+    const activeEl = document.activeElement as HTMLElement | null;
+    const wrapperEl = wrapperRef.current;
+    if (!activeEl || !wrapperEl || !wrapperEl.contains(activeEl)) return;
+
+    let isKeyboardFocus = false;
+    try {
+      isKeyboardFocus = Boolean(activeEl.matches?.(":focus-visible"));
+    } catch {
+      isKeyboardFocus = false;
+    }
+
+    if (!isKeyboardFocus) {
+      activeEl.blur();
       return;
     }
-    if (e.button !== 0) return; // Only primary mouse button or touch
 
+    const streamEl = wrapperEl.closest(".feed-stream") as HTMLElement | null;
+    if (streamEl) {
+      const cards = Array.from(
+        streamEl.querySelectorAll<HTMLElement>(".feed-card-wrapper:not(.is-dismissed)")
+      );
+      const currentIdx = cards.indexOf(wrapperEl);
+      const nextCard =
+        (currentIdx !== -1 ? cards[currentIdx + 1] ?? cards[currentIdx - 1] : cards[0]) ?? null;
+      const nextTarget = nextCard?.querySelector<HTMLElement>(".title-link-btn, button") ?? streamEl;
+      nextTarget.focus({ preventScroll: true });
+      return;
+    }
+
+    activeEl.blur();
+  };
+
+  // Ensure press hints never stay stuck if the window loses focus during a hold
+  useEffect(() => {
+    if (!isPressed) return;
+    const resetPress = () => {
+      clearHintTimers();
+      isPointerDownRef.current = false;
+      lockedAxisRef.current = null;
+      setIsPressed(false);
+      setShowHorizontalHints(false);
+      setShowVerticalHints(false);
+      setIsDragging(false);
+      setActiveAxis(null);
+      setDragOffset({ x: 0, y: 0 });
+    };
+    window.addEventListener("blur", resetPress);
+    return () => window.removeEventListener("blur", resetPress);
+  }, [isPressed]);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (effectiveTumble || isPinnedStatusAlert) return;
+    // Allow title button to initiate card gestures while excluding inner control buttons/chips
+    const target = e.target as HTMLElement | null;
+    if (
+      target?.closest(
+        "button:not(.title-link-btn), a, input, select, textarea, [role='button']"
+      )
+    ) {
+      return;
+    }
+    if (e.button !== 0) return;
+
+    clearHintTimers();
+    setShowHorizontalHints(false);
+    setShowVerticalHints(false);
+    suppressNextClickRef.current = false;
     isPointerDownRef.current = true;
-    hasHorizontalIntentRef.current = null;
-    startPosRef.current = { x: e.clientX, y: e.clientY };
+    lockedAxisRef.current = null;
+    startPosRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+      time: performance.now(),
+      pointerType: e.pointerType || "mouse",
+    };
+    setActiveAxis(null);
+    setIsPressed(true);
+
+    if (typeof window !== "undefined") {
+      const { baseDelayMs, shortDelayMs } = readHintDelayTokens();
+      const usage = loadGestureAxisUsage();
+      const horizDelay = computeAxisHintDelayMs(usage.horizontal, baseDelayMs, shortDelayMs);
+      const vertDelay = computeAxisHintDelayMs(usage.vertical, baseDelayMs, shortDelayMs);
+      horizHintTimerRef.current = window.setTimeout(() => {
+        horizHintTimerRef.current = null;
+        if (isPointerDownRef.current && !lockedAxisRef.current) {
+          setShowHorizontalHints(true);
+        }
+      }, horizDelay);
+      vertHintTimerRef.current = window.setTimeout(() => {
+        vertHintTimerRef.current = null;
+        if (isPointerDownRef.current && !lockedAxisRef.current) {
+          setShowVerticalHints(true);
+        }
+      }, vertDelay);
+    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -146,27 +317,70 @@ export function FeedCard({
     const diffX = e.clientX - startPosRef.current.x;
     const diffY = e.clientY - startPosRef.current.y;
 
-    if (hasHorizontalIntentRef.current === null) {
-      if (Math.abs(diffY) > 8 && Math.abs(diffY) > Math.abs(diffX)) {
-        hasHorizontalIntentRef.current = false;
-        return;
-      }
-      if (Math.abs(diffX) > 8) {
-        hasHorizontalIntentRef.current = true;
+    if (lockedAxisRef.current === null) {
+      const absX = Math.abs(diffX);
+      const absY = Math.abs(diffY);
+      if (absY > CARD_GESTURE_THRESHOLDS.lockDistancePx && absY > absX) {
+        clearHintTimers();
+        if (startPosRef.current.pointerType === "touch") {
+          // Keep vertical touch scrolling smooth instead of locking vertical card drag
+          isPointerDownRef.current = false;
+          setIsPressed(false);
+          setShowHorizontalHints(false);
+          setShowVerticalHints(false);
+          setActiveAxis(null);
+          return;
+        }
+        lockedAxisRef.current = "vertical";
+        suppressNextClickRef.current = true;
         try {
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         } catch { }
+        setActiveAxis("vertical");
+        setIsDragging(true);
+      } else if (absX > CARD_GESTURE_THRESHOLDS.lockDistancePx) {
+        clearHintTimers();
+        lockedAxisRef.current = "horizontal";
+        suppressNextClickRef.current = true;
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        } catch { }
+        setActiveAxis("horizontal");
         setIsDragging(true);
       }
     }
 
-    if (hasHorizontalIntentRef.current) {
-      const damped = diffX > 0 ? Math.min(240, diffX) : Math.max(-240, diffX);
-      setDragOffset(damped);
+    if (lockedAxisRef.current === "horizontal") {
+      const clampedX = Math.max(
+        -CARD_GESTURE_THRESHOLDS.horizontalMaxDragPx,
+        Math.min(CARD_GESTURE_THRESHOLDS.horizontalMaxDragPx, diffX)
+      );
+      setDragOffset({ x: clampedX, y: 0 });
+    } else if (lockedAxisRef.current === "vertical") {
+      const clampedY = Math.max(
+        -CARD_GESTURE_THRESHOLDS.verticalMaxDragPx,
+        Math.min(CARD_GESTURE_THRESHOLDS.verticalMaxDragPx, diffY)
+      );
+      setDragOffset({ x: 0, y: clampedY });
+    }
+  };
+
+  const handlePointerLeave = () => {
+    if (isPointerDownRef.current && !lockedAxisRef.current) {
+      clearHintTimers();
+      isPointerDownRef.current = false;
+      setIsPressed(false);
+      setShowHorizontalHints(false);
+      setShowVerticalHints(false);
+      setActiveAxis(null);
     }
   };
 
   const handlePointerEnd = (e: React.PointerEvent<HTMLElement>) => {
+    clearHintTimers();
+    setIsPressed(false);
+    setShowHorizontalHints(false);
+    setShowVerticalHints(false);
     if (!isPointerDownRef.current) return;
     isPointerDownRef.current = false;
     setIsDragging(false);
@@ -177,79 +391,171 @@ export function FeedCard({
       }
     } catch { }
 
-    if (hasHorizontalIntentRef.current) {
-      if (dragOffset > 75) {
-        // Deliberate Right swipe: Upvote & Read
-        setLocalTumbling("right");
-        onSwipeDismiss?.(item, "right");
-        return;
-      } else if (dragOffset < -75) {
-        // Deliberate Left swipe: Downvote & Read
-        setLocalTumbling("left");
-        onSwipeDismiss?.(item, "left");
+    const activeLockedAxis = lockedAxisRef.current;
+
+    if (e.type !== "pointercancel" && activeLockedAxis) {
+      const rawDx = activeLockedAxis === "horizontal" ? e.clientX - startPosRef.current.x : 0;
+      const rawDy = activeLockedAxis === "vertical" ? e.clientY - startPosRef.current.y : 0;
+      const elapsedMs = performance.now() - startPosRef.current.time;
+      const commitDirection = resolveCardGestureCommit(
+        rawDx,
+        rawDy,
+        elapsedMs,
+        activeLockedAxis
+      );
+
+      if (commitDirection) {
+        recordGestureAxisUsage(commitDirection);
+        suppressNextClickRef.current = true;
+        lockedAxisRef.current = null;
+        setActiveAxis(null);
+
+        if (resolveCardGestureAction(commitDirection) === "open") {
+          setDragOffset({ x: 0, y: 0 });
+          setTimeout(() => {
+            suppressNextClickRef.current = false;
+          }, 80);
+          onSelect(item);
+          return;
+        }
+
+        setLocalTumbling(commitDirection);
+        onSwipeDismiss?.(item, commitDirection);
         return;
       }
     }
 
-    setDragOffset(0);
-    hasHorizontalIntentRef.current = null;
+    if (activeLockedAxis) {
+      suppressNextClickRef.current = true;
+      setTimeout(() => {
+        suppressNextClickRef.current = false;
+      }, 80);
+    }
+
+    setDragOffset({ x: 0, y: 0 });
+    setActiveAxis(null);
+    lockedAxisRef.current = null;
   };
 
-  const isHotThreshold = dragOffset > 75;
-  const isNotThreshold = dragOffset < -75;
+  const handleTitleClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    clearHintTimers();
+    setIsPressed(false);
+    setShowHorizontalHints(false);
+    setShowVerticalHints(false);
+    if (suppressNextClickRef.current || effectiveTumble) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    onSelect(item);
+  };
+
+  const isUpvoteArmed = dragOffset.x > CARD_GESTURE_THRESHOLDS.horizontalCommitPx;
+  const isDownvoteArmed = dragOffset.x < -CARD_GESTURE_THRESHOLDS.horizontalCommitPx;
+  const isReadArmed = dragOffset.y > CARD_GESTURE_THRESHOLDS.downCommitPx;
+  const isOpenArmed = dragOffset.y < CARD_GESTURE_THRESHOLDS.upCommitPx;
+  const isSwipingLeft = activeAxis === "horizontal" && dragOffset.x < 0;
+  const isSwipingRight = activeAxis === "horizontal" && dragOffset.x > 0;
+  const isSwipeArmed = isDownvoteArmed || isUpvoteArmed;
+  const isSwipingUp = activeAxis === "vertical" && dragOffset.y < 0;
+  const isSwipingDown = activeAxis === "vertical" && dragOffset.y > 0;
+  const isVerticalReadSlot =
+    isSwipingDown || effectiveTumble === "down" || effectiveTumble === "read";
+  const isVerticalOpenSlot = isSwipingUp;
 
   const isWarmArticle = totalAdjustment > 0;
   const isCoolArticle = totalAdjustment < 0;
+  const isHorizontalHintsVisible = showHorizontalHints || activeAxis === "horizontal";
+  const isVerticalHintsVisible = showVerticalHints || activeAxis === "vertical";
 
   return (
     <div
+      ref={wrapperRef}
+      data-card-id={item.id}
       className={`feed-card-wrapper feed-card-wrapper-${layoutMode} ${effectiveTumble ? "is-dismissed" : ""
         } ${isCollapsing ? "is-collapsing" : ""}`}
     >
-      {/* Swipe Action Revealer Backdrop */}
-      <div className="swipe-action-backdrop" aria-hidden="true">
-        <div
-          className={`swipe-action-indicator swipe-left ${isNotThreshold ? "active" : ""
-            }`}
-          style={{
-            opacity:
-              dragOffset < 0
-                ? Math.min(1, Math.max(0.15, Math.abs(dragOffset) / 75))
-                : 0.15,
-            transform: isNotThreshold ? "scale(1.06)" : undefined,
-          }}
-        >
-          <span className="swipe-icon">▼</span>
-          <span className="swipe-label">Downvote & Read</span>
-        </div>
-        <div
-          className={`swipe-action-indicator swipe-right ${isHotThreshold ? "active" : ""
-            }`}
-          style={{
-            opacity:
-              dragOffset > 0
-                ? Math.min(1, Math.max(0.15, dragOffset / 75))
-                : 0.15,
-            transform: isHotThreshold ? "scale(1.06)" : undefined,
-          }}
-        >
-          <span className="swipe-icon">▲</span>
-          <span className="swipe-label">Upvote & Read</span>
-        </div>
+      {/* Swipe Action Revealer / Pause Slot Backdrop */}
+      <div
+        className={`swipe-action-backdrop ${effectiveTumble === "read" ? "is-read-slot" : ""
+          }`}
+        aria-hidden="true"
+      >
+        {isVerticalReadSlot ? (
+          <div
+            className={`swipe-action-indicator swipe-read ${isReadArmed || effectiveTumble === "read" || effectiveTumble === "down"
+              ? "active"
+              : ""
+              }`}
+            style={{
+              opacity:
+                effectiveTumble === "read" || effectiveTumble === "down"
+                  ? 1
+                  : dragOffset.y > 0
+                    ? Math.min(
+                      1,
+                      Math.max(0.2, dragOffset.y / CARD_GESTURE_THRESHOLDS.downCommitPx)
+                    )
+                    : 0.2,
+            }}
+          >
+            <span className="swipe-icon">✓</span>
+            <span className="swipe-label">
+              {effectiveTumble === "read" ? "Marked read" : "Mark Read"}
+            </span>
+          </div>
+        ) : isVerticalOpenSlot ? (
+          <div
+            className={`swipe-action-indicator swipe-open ${isOpenArmed ? "active" : ""}`}
+            style={{
+              opacity: Math.min(
+                1,
+                Math.max(
+                  0.2,
+                  Math.abs(dragOffset.y) / Math.abs(CARD_GESTURE_THRESHOLDS.upCommitPx)
+                )
+              ),
+            }}
+          >
+            <span className="swipe-icon">↑</span>
+            <span className="swipe-label">Open</span>
+          </div>
+        ) : (
+          <div
+            className={`swipe-backdrop-glow ${isSwipingLeft || effectiveTumble === "left"
+              ? "is-left"
+              : isSwipingRight || effectiveTumble === "right"
+                ? "is-right"
+                : ""
+              } ${isSwipeArmed || effectiveTumble === "left" || effectiveTumble === "right"
+                ? "is-armed"
+                : ""
+              }`}
+          />
+        )}
       </div>
 
       <article
+        ref={articleRef}
         className={`feed-card feed-card-${layoutMode} ${item.is_read ? "is-read" : "is-unread"
-          } ${hasChildArticles ? "is-cluster" : ""} ${isCoolArticle ? "is-dampened" : ""} ${isUpvoted ? "rated-up" : ""
-          } ${isDownvoted ? "rated-down" : ""} ${isDragging ? "is-dragging" : ""
-          } ${effectiveTumble === "left" ? "is-tumbling-left" : ""} ${effectiveTumble === "right" ? "is-tumbling-right" : ""
-          }`}
+          } ${hasChildArticles ? "is-cluster" : ""} ${isCoolArticle && !isPinnedStatusAlert ? "is-dampened" : ""
+          } ${isPinnedStatusAlert && statusAlert ? `feed-card-status-alert is-status-${statusAlert.kind}` : ""
+          } ${isUpvoted ? "rated-up" : ""} ${isDownvoted ? "rated-down" : ""} ${isDragging ? "is-dragging" : ""
+          } ${isPressed ? "is-pressed" : ""} ${isSwipingLeft ? "is-swiping-left" : ""
+          } ${isSwipingRight ? "is-swiping-right" : ""} ${isSwipeArmed ? "is-swipe-armed" : ""
+          } ${isSwipingUp ? "is-swiping-up" : ""} ${isSwipingDown ? "is-swiping-down" : ""
+          } ${isOpenArmed ? "is-open-armed" : ""} ${isReadArmed ? "is-read-armed" : ""
+          } ${effectiveTumble ? `is-tumbling-${effectiveTumble}` : ""}`}
         onClick={(e) => {
+          setIsPressed(false);
           if (
-            Math.abs(dragOffset) > 10 ||
-            hasHorizontalIntentRef.current ||
+            suppressNextClickRef.current ||
+            Math.abs(dragOffset.x) > 10 ||
+            Math.abs(dragOffset.y) > 10 ||
+            lockedAxisRef.current ||
             effectiveTumble
           ) {
+            suppressNextClickRef.current = false;
             e.stopPropagation();
             return;
           }
@@ -259,41 +565,168 @@ export function FeedCard({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerEnd}
         onPointerCancel={handlePointerEnd}
-        style={{
-          transform:
-            effectiveTumble === "right"
-              ? "translate3d(140%, 60px, 0) rotate(26deg) scale(0.88)"
-              : effectiveTumble === "left"
-                ? "translate3d(-140%, 60px, 0) rotate(-26deg) scale(0.88)"
-                : dragOffset !== 0
-                  ? `translate3d(${dragOffset}px, 0, 0) rotate(${dragOffset * 0.04}deg)`
-                  : undefined,
-          opacity: effectiveTumble ? 0 : undefined,
-          transition: effectiveTumble
-            ? "transform 0.4s cubic-bezier(0.2, 0.85, 0.3, 1), opacity 0.35s ease-out"
-            : isDragging
-              ? "none"
-              : "transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)",
-          pointerEvents: effectiveTumble ? "none" : undefined,
-        }}
+        onPointerLeave={handlePointerLeave}
+        onDragStart={(e) => e.preventDefault()}
+        style={
+          !effectiveTumble && (isDragging || dragOffset.x !== 0 || dragOffset.y !== 0)
+            ? {
+              transform:
+                dragOffset.x !== 0
+                  ? `translate3d(${dragOffset.x}px, 0, 0) rotate(${dragOffset.x * 0.04
+                  }deg)`
+                  : dragOffset.y !== 0
+                    ? `translate3d(0, ${dragOffset.y}px, 0) scale(0.985)`
+                    : undefined,
+              transition: isDragging ? "none" : undefined,
+            }
+            : undefined
+        }
       >
+        {/* Press-down 4-way Swipe & Tap Hints */}
+        {isPressed && !effectiveTumble && (isHorizontalHintsVisible || isVerticalHintsVisible) && (
+          <div
+            className={`card-gesture-hints ${activeAxis ? "is-dragging-active" : ""} ${activeAxis ? `is-axis-${activeAxis}` : ""
+              } ${isSwipingLeft ? "is-swiping-left" : ""} ${isSwipingRight ? "is-swiping-right" : ""
+              } ${isSwipeArmed ? "is-swipe-armed" : ""} ${isSwipingUp ? "is-swiping-up" : ""
+              } ${isSwipingDown ? "is-swiping-down" : ""} ${isOpenArmed ? "is-open-armed" : ""
+              } ${isReadArmed ? "is-read-armed" : ""}`}
+            aria-hidden="true"
+          >
+            {isVerticalHintsVisible && (
+              <span
+                className={`gesture-hint gesture-hint-top ${isOpenArmed ? "is-armed" : isSwipingUp ? "is-focused" : ""
+                  }`}
+              >
+                <span className="hint-icon">
+                  <PageOpenIcon className="gesture-thumb-lg" />
+                </span>
+              </span>
+            )}
+
+            {isHorizontalHintsVisible && (
+              <span
+                className={`gesture-hint gesture-hint-left ${isDownvoteArmed
+                  ? "is-armed"
+                  : isSwipingLeft
+                    ? "is-focused"
+                    : ""
+                  }`}
+              >
+                <span className="hint-icon">
+                  <ThumbDownIcon className="gesture-thumb-lg" />
+                </span>
+              </span>
+            )}
+
+            {(showHorizontalHints || showVerticalHints) && (
+              <span className="gesture-hint gesture-hint-center">
+                <span>Tap to open</span>
+              </span>
+            )}
+
+            {isHorizontalHintsVisible && (
+              <span
+                className={`gesture-hint gesture-hint-right ${isUpvoteArmed
+                  ? "is-armed"
+                  : isSwipingRight
+                    ? "is-focused"
+                    : ""
+                  }`}
+              >
+                <span className="hint-icon">
+                  <ThumbUpIcon className="gesture-thumb-lg" />
+                </span>
+              </span>
+            )}
+
+            {isVerticalHintsVisible && (
+              <span
+                className={`gesture-hint gesture-hint-bottom ${isReadArmed ? "is-armed" : isSwipingDown ? "is-focused" : ""
+                  }`}
+              >
+                <span className="hint-icon">
+                  <PageCheckIcon className="gesture-thumb-lg" />
+                </span>
+              </span>
+            )}
+          </div>
+        )}
         {/* Main Content Layout: compact (top smaller image + title only), grid (top image + body), list (left thumbnail + text) */}
         {layoutMode === "compact" ? (
           <div className="feed-compact-content">
-            {item.image_url && (
+            {item.image_url && !imageFailed && (
               <div className="feed-compact-image-wrapper">
                 <img
                   src={item.image_url}
                   alt=""
                   className="feed-compact-img"
                   loading="lazy"
-                  onError={(e) => {
-                    (e.target as HTMLElement).parentElement?.remove();
+                  draggable={false}
+                  onError={() => {
+                    setImageFailed(true);
                   }}
                 />
               </div>
             )}
             <div className="feed-compact-body">
+              <div className="feed-card-meta-top">
+                {isRaw && (
+                  <span className="raw-content-pill" title="Unprocessed raw ingested content">
+                    Raw
+                  </span>
+                )}
+                <SourceBadge
+                  sourceName={sourceName}
+                  sources={sourcesList}
+                  faviconUrl={faviconUrl}
+                  articleCount={badgeArticleCount}
+                  onClick={handleSourceBadgeClick}
+                />
+                {isPinnedStatusAlert && statusAlert && (
+                  <span className={`feed-status-alert-pill is-${statusAlert.kind}`}>
+                    {statusAlert.badgeLabel}
+                  </span>
+                )}
+                <span className="meta-dot" aria-hidden="true">
+                  ·
+                </span>
+                <time
+                  className="meta-age"
+                  dateTime={item.published_at || item.created_at}
+                  title={formatDateTime(item.created_at)}
+                >
+                  {ageDisplay}
+                </time>
+              </div>
+              <h2 className="feed-card-title">
+                <button
+                  type="button"
+                  className="title-link-btn"
+                  onClick={handleTitleClick}
+                >
+                  {title}
+                </button>
+              </h2>
+            </div>
+          </div>
+        ) : layoutMode === "grid" ? (
+          <div className="feed-grid-content">
+            {item.image_url && !imageFailed && (
+              <div className="feed-grid-image-wrapper">
+                <img
+                  src={item.image_url}
+                  alt=""
+                  className="feed-grid-img"
+                  loading="lazy"
+                  draggable={false}
+                  onError={() => {
+                    setImageFailed(true);
+                  }}
+                />
+              </div>
+            )}
+            <div className="feed-grid-body">
+              <div className="feed-card-narrative">
                 <div className="feed-card-meta-top">
                   {isRaw && (
                     <span className="raw-content-pill" title="Unprocessed raw ingested content">
@@ -304,24 +737,13 @@ export function FeedCard({
                     sourceName={sourceName}
                     sources={sourcesList}
                     faviconUrl={faviconUrl}
-                    onClick={
-                      onFilterBySource
-                        ? (e) => {
-                          e.stopPropagation();
-                          onFilterBySource(sourceName);
-                        }
-                        : undefined
-                    }
+                    articleCount={badgeArticleCount}
+                    onClick={handleSourceBadgeClick}
                   />
-                  {hasChildArticles && (
-                    <SourceBadge
-                      isCluster={true}
-                      clusterCount={childArticles.length}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelect(item);
-                      }}
-                    />
+                  {isPinnedStatusAlert && statusAlert && (
+                    <span className={`feed-status-alert-pill is-${statusAlert.kind}`}>
+                      {statusAlert.badgeLabel}
+                    </span>
                   )}
                   <span className="meta-dot" aria-hidden="true">
                     ·
@@ -338,242 +760,237 @@ export function FeedCard({
                   <button
                     type="button"
                     className="title-link-btn"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSelect(item);
-                    }}
+                    onClick={handleTitleClick}
                   >
                     {title}
                   </button>
                 </h2>
-            </div>
-          </div>
-        ) : layoutMode === "grid" ? (
-          <div className="feed-grid-content">
-            {item.image_url && (
-              <div className="feed-grid-image-wrapper">
-                <img
-                  src={item.image_url}
-                  alt=""
-                  className="feed-grid-img"
-                  loading="lazy"
-                  onError={(e) => {
-                    (e.target as HTMLElement).parentElement?.remove();
-                  }}
-                />
-              </div>
-            )}
-            <div className="feed-grid-body">
-              <div className="feed-card-narrative">
-                  <div className="feed-card-meta-top">
-                    {isRaw && (
-                      <span className="raw-content-pill" title="Unprocessed raw ingested content">
-                        Raw
-                      </span>
-                    )}
-                    <SourceBadge
-                      sourceName={sourceName}
-                      sources={sourcesList}
-                      faviconUrl={faviconUrl}
-                      onClick={
-                        onFilterBySource
-                          ? (e) => {
-                            e.stopPropagation();
-                            onFilterBySource(sourceName);
-                          }
-                          : undefined
-                      }
-                    />
-                    {hasChildArticles && (
-                      <SourceBadge
-                        isCluster={true}
-                        clusterCount={childArticles.length}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelect(item);
-                        }}
-                      />
-                    )}
-                    <span className="meta-dot" aria-hidden="true">
-                      ·
-                    </span>
-                    <time
-                      className="meta-age"
-                      dateTime={item.published_at || item.created_at}
-                      title={new Date(item.created_at + "Z").toLocaleString()}
-                    >
-                      {ageDisplay}
-                    </time>
-                  </div>
-                  <h2 className="feed-card-title">
-                    <button
-                      type="button"
-                      className="title-link-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelect(item);
-                      }}
-                    >
-                      {title}
-                    </button>
-                  </h2>
-                  {summary && <p className="feed-card-summary">{summary}</p>}
+                {summary && <p className="feed-card-summary">{summary}</p>}
               </div>
             </div>
           </div>
         ) : (
           <div className="feed-list-content">
-            {item.image_url && (
+            {item.image_url && !imageFailed && (
               <div className="feed-list-image-wrapper">
                 <img
                   src={item.image_url}
                   alt=""
                   className="feed-list-img"
                   loading="lazy"
-                  onError={(e) => {
-                    (e.target as HTMLElement).parentElement?.remove();
+                  draggable={false}
+                  onError={() => {
+                    setImageFailed(true);
                   }}
                 />
               </div>
             )}
             <div className="feed-list-body">
               <div className="feed-card-narrative">
-                  <div className="feed-card-meta-top">
-                    {isRaw && (
-                      <span className="raw-content-pill" title="Unprocessed raw ingested content">
-                        Raw
-                      </span>
-                    )}
-                    <SourceBadge
-                      sourceName={sourceName}
-                      sources={sourcesList}
-                      faviconUrl={faviconUrl}
-                      onClick={
-                        onFilterBySource
-                          ? (e) => {
-                            e.stopPropagation();
-                            onFilterBySource(sourceName);
-                          }
-                          : undefined
-                      }
-                    />
-                    {hasChildArticles && (
-                      <SourceBadge
-                        isCluster={true}
-                        clusterCount={childArticles.length}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelect(item);
-                        }}
-                      />
-                    )}
-                    <span className="meta-dot" aria-hidden="true">
-                      ·
+                <div className="feed-card-meta-top">
+                  {isRaw && (
+                    <span className="raw-content-pill" title="Unprocessed raw ingested content">
+                      Raw
                     </span>
-                    <time
-                      className="meta-age"
-                      dateTime={item.published_at || item.created_at}
-                      title={new Date(item.created_at + "Z").toLocaleString()}
-                    >
-                      {ageDisplay}
-                    </time>
-                  </div>
-                  <h2 className="feed-card-title">
-                    <button
-                      type="button"
-                      className="title-link-btn"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onSelect(item);
-                      }}
-                    >
-                      {title}
-                    </button>
-                  </h2>
-                  {summary && <p className="feed-card-summary">{summary}</p>}
+                  )}
+                  <SourceBadge
+                    sourceName={sourceName}
+                    sources={sourcesList}
+                    faviconUrl={faviconUrl}
+                    articleCount={badgeArticleCount}
+                    onClick={handleSourceBadgeClick}
+                  />
+                  {isPinnedStatusAlert && statusAlert && (
+                    <span className={`feed-status-alert-pill is-${statusAlert.kind}`}>
+                      {statusAlert.badgeLabel}
+                    </span>
+                  )}
+                  <span className="meta-dot" aria-hidden="true">
+                    ·
+                  </span>
+                  <time
+                    className="meta-age"
+                    dateTime={item.published_at || item.created_at}
+                    title={new Date(item.created_at + "Z").toLocaleString()}
+                  >
+                    {ageDisplay}
+                  </time>
+                </div>
+                <h2 className="feed-card-title">
+                  <button
+                    type="button"
+                    className="title-link-btn"
+                    onClick={handleTitleClick}
+                  >
+                    {title}
+                  </button>
+                </h2>
+                {summary && <p className="feed-card-summary">{summary}</p>}
               </div>
             </div>
           </div>
         )}
 
-                    {/* Card Footer: Entity tags on left, Vote buttons on right */}
+        {/* Card Footer: Entity tags on left, Vote buttons on right */}
         <footer
-                    className={`feed-card-footer ${layoutMode === "compact"
-                        ? "feed-footer-compact"
-                        : layoutMode === "grid"
-                          ? "feed-footer-grid"
-                          : "feed-footer-list"
-                      }`}
+          className={`feed-card-footer ${layoutMode === "compact"
+            ? "feed-footer-compact"
+            : layoutMode === "grid"
+              ? "feed-footer-grid"
+              : "feed-footer-list"
+            }`}
+        >
+          <div className="feed-card-bottom-row">
+            {layoutMode !== "compact" && (cardTags.length > 0 || extraTags.length > 0) && (
+              <div className="feed-card-tags">
+                {cardTags.map((entity) => (
+                  <button
+                    key={entity}
+                    type="button"
+                    className="entity-chip-btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onFilterByEntity?.(entity, e);
+                    }}
+                    title={`Filter by tag: ${entity} (tap to up/downvote in filter bar)`}
                   >
-                    <div className="feed-card-bottom-row">
-                      {(cardTags.length > 0 || extraTags.length > 0) && (
-                        <div className="feed-card-tags">
-                          {(layoutMode === "compact" ? cardTags.slice(0, 2) : cardTags).map((entity) => (
-                            <button
-                              key={entity}
-                              type="button"
-                              className="entity-chip-btn"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onFilterByEntity?.(entity, e);
-                              }}
-                              title={`Filter by tag: ${entity} (tap to up/downvote in filter bar)`}
-                            >
-                              {entity}
-                            </button>
-                          ))}
-                          {extraTags.map((tag) => (
-                            <button
-                              key={tag.label}
-                              type="button"
-                              className={`entity-chip-btn ${tag.active ? "is-active" : ""}`}
-                              aria-current={tag.active ? "location" : undefined}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                tag.onClick?.(e);
-                              }}
-                              title={tag.tooltip || tag.label}
-                            >
-                              {tag.label}
-                            </button>
-                          ))}
-                        </div>
-                      )}
+                    {entity}
+                  </button>
+                ))}
+                {extraTags.map((tag) => (
+                  <button
+                    key={tag.label}
+                    type="button"
+                    className={`entity-chip-btn ${tag.active ? "is-active" : ""}`}
+                    aria-current={tag.active ? "location" : undefined}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      tag.onClick?.(e);
+                    }}
+                    title={tag.tooltip || tag.label}
+                  >
+                    {tag.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
-              {/* Simple round circular Up/Down vote buttons */}
+            {/* Action area: dedicated resolution CTAs for pinned status alerts, Vote & Read controls otherwise */}
+            {isPinnedStatusAlert && statusAlert ? (
+              <div
+                className="feed-status-alert-actions"
+                role="group"
+                aria-label="System alert actions"
+              >
+                {statusAlert.isPaused ? (
+                  <>
+                    <button
+                      type="button"
+                      className="feed-status-alert-primary-btn"
+                      disabled={systemHealth.isTogglingPause}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void systemHealth.togglePause(false);
+                      }}
+                    >
+                      <span aria-hidden="true">▶</span>
+                      <span>{systemHealth.isTogglingPause ? "Resuming…" : "Resume"}</span>
+                    </button>
+                    {onOpenSettingsTab && (
+                      <button
+                        type="button"
+                        className="feed-status-alert-link-btn"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenSettingsTab("status");
+                        }}
+                      >
+                        {statusAlert.actionLabel}
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {canRetryFailedAgents && (
+                      <button
+                        type="button"
+                        className="feed-status-alert-primary-btn"
+                        disabled={systemHealth.isRetryingFailed}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void systemHealth.retryFailed();
+                        }}
+                      >
+                        {systemHealth.isRetryingFailed ? "Retrying…" : "Retry failed"}
+                      </button>
+                    )}
+                    {onOpenSettingsTab && (
+                      <button
+                        type="button"
+                        className={
+                          canRetryFailedAgents
+                            ? "feed-status-alert-link-btn"
+                            : "feed-status-alert-primary-btn"
+                        }
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenSettingsTab(statusAlert.targetTab);
+                        }}
+                      >
+                        {statusAlert.actionLabel}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : (
               <div
                 className="vote-buttons-group"
                 role="group"
-                aria-label="Vote for article tag combination"
+                aria-label="Article rating and read actions"
               >
-                <button
-                  type="button"
-                  className={`vote-circle-btn vote-btn-down ${isDownvoted ? "is-active" : ""
-                    }`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRate?.(item, "not");
+                <VoteControl
+                  vote={activeVote}
+                  onVote={(dir) => {
+                    if (effectiveTumble) return;
+                    if (onSwipeDismiss) {
+                      handoffFocusOnDismiss();
+                      setIsPressed(false);
+                      setIsDragging(false);
+                      setActiveAxis(null);
+                      setDragOffset({ x: 0, y: 0 });
+                      const swipeDirection = resolveVoteSwipeDirection(dir);
+                      setLocalTumbling(swipeDirection);
+                      onSwipeDismiss(item, swipeDirection);
+                      return;
+                    }
+                    onRate?.(item, dir);
                   }}
-                  title="Downvote this combination of tags"
-                  aria-label="Downvote tag combination"
-                  aria-pressed={isDownvoted}
-                >
-                  ▼
-                </button>
-                <button
-                  type="button"
-                  className={`vote-circle-btn vote-btn-up ${isUpvoted ? "is-active" : ""
-                    }`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onRate?.(item, "hot");
-                  }}
-                  title="Upvote this combination of tags"
-                  aria-label="Upvote tag combination"
-                  aria-pressed={isUpvoted}
-                >
-                  ▲
-                </button>
+                  downTitle="Downvote this combination of tags"
+                  upTitle="Upvote this combination of tags"
+                  downAriaLabel="Downvote tag combination"
+                  upAriaLabel="Upvote tag combination"
+                  ariaLabel="Tag combination rating"
+                  centerSlot={
+                    <button
+                      type="button"
+                      className={`vote-btn-read ${item.is_read ? "is-active" : ""}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (effectiveTumble) return;
+                        if (!item.is_read) {
+                          handoffFocusOnDismiss();
+                        }
+                        onToggleRead?.(item.id, !item.is_read);
+                      }}
+                      title={item.is_read ? "Mark as unread" : "Mark as read"}
+                      aria-label={item.is_read ? "Mark as unread" : "Mark as read"}
+                      aria-pressed={Boolean(item.is_read)}
+                    >
+                      {item.is_read ? "✓ Read" : "Read"}
+                    </button>
+                  }
+                />
 
                 {item.story_id && (
                   <button
@@ -590,7 +1007,8 @@ export function FeedCard({
                   </button>
                 )}
               </div>
-    </div>
+            )}
+          </div>
         </footer >
       </article >
     </div >

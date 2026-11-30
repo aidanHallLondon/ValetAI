@@ -5,6 +5,7 @@ import {
   normalizeTokenKey,
 } from "../utils/algorithm";
 import { ConceptVoteRow } from "./algorithm/ConceptVoteRow";
+import { ThumbDownIcon, ThumbUpIcon } from "./common/VoteIcons";
 
 export interface AlgorithmSectionProps {
   items: HydratedContentRecord[];
@@ -186,8 +187,8 @@ export function AlgorithmSection({
       const rawSetWeights =
         preferences.tokenSetWeights || preferences.comboTemperatures || {};
       const hasCompound = Object.entries(rawSetWeights).some(([k, w]) => {
-        if (w === 0) return false;
-        const [tA, tB] = k.split("+");
+        if (w === 0 || !k.includes("+")) return false;
+        const [tA = "", tB = ""] = k.split("+");
         return (
           normalizeTokenKey(tA) === t.key || normalizeTokenKey(tB) === t.key
         );
@@ -292,8 +293,8 @@ export function AlgorithmSection({
     // 2. Check tokenSetWeights (pairwise rules)
     const rawSetWeights = preferences.tokenSetWeights || preferences.comboTemperatures || {};
     for (const [key, w] of Object.entries(rawSetWeights)) {
-      if (w === 0) continue;
-      const [tA, tB] = key.split("+");
+      if (w === 0 || !key.includes("+")) continue;
+      const [tA = "", tB = ""] = key.split("+");
       if (normalizeTokenKey(tA) === norm || normalizeTokenKey(tB) === norm) {
         const vecKey = [normalizeTokenKey(tA), normalizeTokenKey(tB)].sort().join("|");
         if (!matchedRules.some((r) => r.id === vecKey)) {
@@ -337,8 +338,13 @@ export function AlgorithmSection({
     const newSorted = sortTokensByVoteAndSource(tokensWithWeights);
     const newKeys = newSorted.map((t) => t.key);
 
-    // Save to global preferences
+    // Save to global preferences and prune zero-weight single-tag vectors removed from nextWeights
     const nextVectors = { ...(preferences.votedVectors || {}) };
+    for (const [vecKey, vec] of Object.entries(nextVectors)) {
+      if (vec?.tags?.length === 1 && !(vecKey in nextWeights)) {
+        delete nextVectors[vecKey];
+      }
+    }
     Object.entries(nextWeights).forEach(([key, w]) => {
       if (w === 0) {
         delete nextVectors[key];
@@ -650,10 +656,10 @@ export function AlgorithmSection({
             <strong>{allTokens.length}</strong> Concepts
           </span>
           <span className="stat-pill cool">
-            ▼ <strong>{downvotedCount}</strong> Downvoted
+            <ThumbDownIcon /> <strong>{downvotedCount}</strong> Downvoted
           </span>
           <span className="stat-pill hot">
-            ▲ <strong>{upvotedCount}</strong> Upvoted
+            <ThumbUpIcon /> <strong>{upvotedCount}</strong> Upvoted
           </span>
           <span className="stat-pill muted">
             👁️ <strong>{blockedCount}</strong> Hidden
@@ -680,6 +686,7 @@ export function AlgorithmSection({
               type="search"
               className="catalog-search-input"
               placeholder="Search concepts or topics..."
+              aria-label="Search concepts or topics"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />

@@ -45,7 +45,7 @@ export const Anatomy: Story = {
 
 export const ModerateUsage: Story = {
   render: () => (
-    <div style={{ padding: "1.5rem", background: "var(--surface-canvas)" }}>
+    <div style={{ padding: "1.5rem", background: "var(--surface-background)" }}>
       <HeaderTokenBadge
         totalTokens={124800}
         totalCost={0.0384}
@@ -58,7 +58,7 @@ export const ModerateUsage: Story = {
 
 export const HighUsage: Story = {
   render: () => (
-    <div style={{ padding: "1.5rem", background: "var(--surface-canvas)" }}>
+    <div style={{ padding: "1.5rem", background: "var(--surface-background)" }}>
       <HeaderTokenBadge
         totalTokens={3850000}
         totalCost={1.155}

@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
 import type { HydratedContentRecord } from "../../db/schema";
 import { BotAvatar } from "./common/BotAvatar";
+import { EmptyState } from "./common/EmptyState";
+import { ContextualStatusBanner } from "./common/ContextualStatusBanner";
+import type { SettingsTab } from "../utils/settingsNavigation";
 import { AGENT_BOTS, type AgentId } from "../utils/agents";
 import { formatHumanAge } from "../utils/time";
 import { useToast } from "../context/ToastContext";
@@ -39,6 +42,7 @@ export interface DatabaseSectionProps {
   initialAction?: "recluster" | "recurate" | "reread" | null;
   onClearAction?: () => void;
   onSelectItem?: (item: HydratedContentRecord) => void;
+  onNavigateToSettingsTab?: (tab: SettingsTab) => void;
   viewMode?: "items" | "queue";
 }
 
@@ -59,6 +63,7 @@ export function DatabaseSection({
   initialAction = null,
   onClearAction,
   onSelectItem,
+  onNavigateToSettingsTab,
   viewMode = "items",
 }: DatabaseSectionProps) {
   const toast = useToast();
@@ -236,14 +241,15 @@ export function DatabaseSection({
         body: JSON.stringify({ forceAll }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       await onRefreshItems();
       await fetchLibraryItems();
       await fetchVersions();
       setActionFeedback(
         `✓ Library updated! Queued ${data.readerOutdatedQueued} items, clustered ${data.clusterStats?.storiesCount || 0} stories, curated ${data.curatorStats?.shelves?.length || 0} shelves.`
       );
-    } catch {
-      setActionFeedback("Failed to complete processing.");
+    } catch (err) {
+      setActionFeedback(`Failed to complete processing: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsProcessingAll(false);
     }
@@ -264,6 +270,7 @@ export function DatabaseSection({
         body: JSON.stringify({ forceAll, onlyOutdated: !forceAll }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       await onRefreshItems();
       await fetchLibraryItems();
       await fetchVersions();
@@ -284,11 +291,13 @@ export function DatabaseSection({
         : `${AGENT_BOTS.reader.name}: Refreshing issues...`
     );
     try {
-      await fetch("/api/library/reprocess-reader", {
+      const res = await fetch("/api/library/reprocess-reader", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ forceAll, onlyOutdated: !forceAll }),
       });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       await onRefreshItems();
       await fetchLibraryItems();
       await fetchVersions();
@@ -315,6 +324,7 @@ export function DatabaseSection({
         body: JSON.stringify({ forceAll }),
       });
       const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       await onRefreshItems();
       await fetchLibraryItems();
       await fetchVersions();
@@ -337,6 +347,7 @@ export function DatabaseSection({
     try {
       const res = await fetch("/api/library/reprocess-curator", { method: "POST" });
       const data = await res.json();
+      if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       await onRefreshItems();
       await fetchLibraryItems();
       await fetchVersions();
@@ -457,6 +468,7 @@ export function DatabaseSection({
   // Queue transition effect: when an item in queue finishes, celebrate then animate away
   useEffect(() => {
     if (viewMode !== "queue") return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
 
     libraryItems.forEach((item) => {
       const prevStatus = prevItemsRef.current[item.id];
@@ -476,22 +488,30 @@ export function DatabaseSection({
         setFinishingMap((prev) => ({ ...prev, [item.id]: "finishing" }));
 
         // Step 2: After 1400ms, start exit animation
-        setTimeout(() => {
+        const t1 = setTimeout(() => {
           setFinishingMap((prev) => ({ ...prev, [item.id]: "exiting" }));
 
           // Step 3: After 450ms animation, remove from map to let subsequent items slide up
-          setTimeout(() => {
+          const t2 = setTimeout(() => {
             setFinishingMap((prev) => {
               const next = { ...prev };
               delete next[item.id];
               return next;
             });
           }, 450);
+          timers.push(t2);
         }, 1400);
+        timers.push(t1);
       }
 
       prevItemsRef.current[item.id] = item.status;
     });
+
+    return () => {
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
+    };
   }, [libraryItems, viewMode, finishingMap]);
 
   // Compute queue counts
@@ -501,85 +521,89 @@ export function DatabaseSection({
   // Filter & sort items according to view mode
   const filteredItems = viewMode === "queue"
     ? libraryItems
-        .filter((item) => isItemRunning(item, runningItemStages) || isItemQueued(item, runningItemStages) || finishingMap[item.id])
-        .sort((a, b) => {
-          const aRunning = isItemRunning(a, runningItemStages);
-          const bRunning = isItemRunning(b, runningItemStages);
-          if (aRunning && !bRunning) return -1;
-          if (!aRunning && bRunning) return 1;
+      .filter((item) => isItemRunning(item, runningItemStages) || isItemQueued(item, runningItemStages) || finishingMap[item.id])
+      .sort((a, b) => {
+        const aRunning = isItemRunning(a, runningItemStages);
+        const bRunning = isItemRunning(b, runningItemStages);
+        if (aRunning && !bRunning) return -1;
+        if (!aRunning && bRunning) return 1;
 
-          const aFinishing = Boolean(finishingMap[a.id]);
-          const bFinishing = Boolean(finishingMap[b.id]);
-          if (aFinishing && !bFinishing) return -1;
-          if (!aFinishing && bFinishing) return 1;
+        const aFinishing = Boolean(finishingMap[a.id]);
+        const bFinishing = Boolean(finishingMap[b.id]);
+        if (aFinishing && !bFinishing) return -1;
+        if (!aFinishing && bFinishing) return 1;
 
-          // Both running or both queued: sort by ID ascending (execution order)
-          return a.id - b.id;
-        })
+        // Both running or both queued: sort by ID ascending (execution order)
+        return a.id - b.id;
+      })
     : libraryItems.filter((item) => {
-        if (mainFilter === "issues" && !isItemAnIssue(item, versions)) return false;
+      if (mainFilter === "issues" && !isItemAnIssue(item, versions)) return false;
 
-        // Scout stage filter
-        if (
-          stageFilters.scout === "problems" &&
-          !(isScoutFailed(item) || isScoutNew(item))
-        ) {
-          return false;
-        }
-        if (
-          stageFilters.scout === "problems_old" &&
-          !(isScoutFailed(item) || isScoutNew(item) || isScoutOutdated(item, currentScoutVer))
-        ) {
-          return false;
-        }
+      // Scout stage filter
+      if (
+        stageFilters.scout === "problems" &&
+        !(isScoutFailed(item) || isScoutNew(item))
+      ) {
+        return false;
+      }
+      if (
+        stageFilters.scout === "problems_old" &&
+        !(isScoutFailed(item) || isScoutNew(item) || isScoutOutdated(item, currentScoutVer))
+      ) {
+        return false;
+      }
 
-        // Reader stage filter
-        if (
-          stageFilters.reader === "problems" &&
-          !(isReaderFailed(item) || isReaderNew(item))
-        ) {
-          return false;
-        }
-        if (
-          stageFilters.reader === "problems_old" &&
-          !(isReaderFailed(item) || isReaderNew(item) || isReaderOutdated(item, currentReaderVer))
-        ) {
-          return false;
-        }
+      // Reader stage filter
+      if (
+        stageFilters.reader === "problems" &&
+        !(isReaderFailed(item) || isReaderNew(item))
+      ) {
+        return false;
+      }
+      if (
+        stageFilters.reader === "problems_old" &&
+        !(isReaderFailed(item) || isReaderNew(item) || isReaderOutdated(item, currentReaderVer))
+      ) {
+        return false;
+      }
 
-        // Organiser stage filter
-        if (
-          stageFilters.organiser === "problems" &&
-          !(isOrganiserFailed(item) || isOrganiserNew(item))
-        ) {
-          return false;
-        }
-        if (
-          stageFilters.organiser === "problems_old" &&
-          !(isOrganiserFailed(item) || isOrganiserNew(item) || isOrganiserDiminished(item, currentReaderVer, currentOrganiserVer))
-        ) {
-          return false;
-        }
+      // Organiser stage filter
+      if (
+        stageFilters.organiser === "problems" &&
+        !(isOrganiserFailed(item) || isOrganiserNew(item))
+      ) {
+        return false;
+      }
+      if (
+        stageFilters.organiser === "problems_old" &&
+        !(isOrganiserFailed(item) || isOrganiserNew(item) || isOrganiserDiminished(item, currentReaderVer, currentOrganiserVer))
+      ) {
+        return false;
+      }
 
-        // Curator stage filter
-        if (
-          stageFilters.curator === "problems" &&
-          !(isCuratorFailed(item) || isCuratorNew(item))
-        ) {
-          return false;
-        }
-        if (
-          stageFilters.curator === "problems_old" &&
-          !(isCuratorFailed(item) || isCuratorNew(item) || isCuratorDiminished(item, currentReaderVer, currentOrganiserVer, currentCuratorVer))
-        ) {
-          return false;
-        }
+      // Curator stage filter
+      if (
+        stageFilters.curator === "problems" &&
+        !(isCuratorFailed(item) || isCuratorNew(item))
+      ) {
+        return false;
+      }
+      if (
+        stageFilters.curator === "problems_old" &&
+        !(isCuratorFailed(item) || isCuratorNew(item) || isCuratorDiminished(item, currentReaderVer, currentOrganiserVer, currentCuratorVer))
+      ) {
+        return false;
+      }
 
-        return true;
-      });
+      return true;
+    });
 
   return (
     <div className="database-section admin-pane library-management-pane">
+      {viewMode === "queue" && (
+        <ContextualStatusBanner tab="queue" onNavigateToTab={onNavigateToSettingsTab} />
+      )}
+
       <PipelineControlBar
         viewMode={viewMode}
         totalCount={totalCount}
@@ -704,13 +728,12 @@ export function DatabaseSection({
               <tr>
                 <td colSpan={7} className="muted text-center" style={{ padding: "3rem" }}>
                   {viewMode === "queue" ? (
-                    <div className="queue-empty-state">
-                      <span className="empty-state-icon" style={{ fontSize: "1.75rem", display: "block", marginBottom: "0.5rem" }}>✓</span>
-                      <strong>Execution queue is empty</strong>
-                      <p style={{ marginTop: "0.25rem", color: "var(--color-foreground-muted)", fontSize: "0.85rem" }}>
-                        No articles are currently running or awaiting processing.
-                      </p>
-                    </div>
+                    <EmptyState
+                      className="queue-empty-state"
+                      icon="✓"
+                      title="Execution queue is empty"
+                      description="No articles are currently running or awaiting processing."
+                    />
                   ) : mainFilter === "issues" ? (
                     "✓ No issues found! All articles are fully up to date."
                   ) : (

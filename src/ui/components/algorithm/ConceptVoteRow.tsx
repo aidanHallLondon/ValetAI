@@ -1,5 +1,6 @@
 import React from "react";
 import { CompoundRuleItem, CompoundRuleData } from "./CompoundRuleItem";
+import { VoteControl } from "../common/VoteControl";
 
 export interface ConceptTokenData {
   key: string;
@@ -187,32 +188,18 @@ export function ConceptVoteRow({
           </span>
 
           {/* Circular Down / Up Voting Buttons */}
-          <div
+          {/* - / + Stepper Buttons */}
+          <VoteControl
             className="source-vote-group"
-            role="group"
-            aria-label={`Adjust weighting for ${token.name}`}
-          >
-            <button
-              type="button"
-              className={`vote-circle-btn vote-btn-down ${weight < 0 ? "is-active" : ""}`}
-              onClick={() => onVote(token.key, -1)}
-              title={`Downvote ${token.name}`}
-              aria-label={`Downvote ${token.name}`}
-              aria-pressed={weight < 0}
-            >
-              ▼
-            </button>
-            <button
-              type="button"
-              className={`vote-circle-btn vote-btn-up ${weight > 0 ? "is-active" : ""}`}
-              onClick={() => onVote(token.key, 1)}
-              title={`Upvote ${token.name}`}
-              aria-label={`Upvote ${token.name}`}
-              aria-pressed={weight > 0}
-            >
-              ▲
-            </button>
-          </div>
+            vote={weight < 0 ? "down" : weight > 0 ? "up" : null}
+            onVote={(dir) => onVote(token.key, dir === "hot" ? 1 : -1)}
+            downTitle={`Downvote ${token.name}`}
+            upTitle={`Upvote ${token.name}`}
+            downAriaLabel={`Downvote ${token.name}`}
+            upAriaLabel={`Upvote ${token.name}`}
+            ariaLabel={`Adjust weighting for ${token.name}`}
+            stopPropagation={false}
+          />
 
           {/* Show / Hide Eye Icon Button */}
           <button

@@ -11,7 +11,7 @@ export function FontSizeToggle({ className = "" }: FontSizeToggleProps = {}) {
     try {
       const stored = localStorage.getItem("valet-font-scale");
       if (stored === "medium" || stored === "large") return stored;
-    } catch {}
+    } catch { }
     return "standard";
   });
 
@@ -23,7 +23,7 @@ export function FontSizeToggle({ className = "" }: FontSizeToggleProps = {}) {
       } else {
         localStorage.setItem("valet-font-scale", scale);
       }
-    } catch {}
+    } catch { }
   }, [scale]);
 
   const rotateScale = () => {
@@ -39,7 +39,7 @@ export function FontSizeToggle({ className = "" }: FontSizeToggleProps = {}) {
       case "medium":
         return { display: "A+", label: "Medium", next: "Large" };
       case "large":
-        return { display: "A++", label: "Large", next: "Standard" };
+        return { display: "A++", label: "Large", next: "Normal" };
       default:
         return { display: "A", label: "Normal", next: "Medium" };
     }

@@ -50,9 +50,8 @@ export function LayoutSwitcher({
           strokeLinejoin="round"
           aria-hidden="true"
         >
-          <line x1="4" y1="6" x2="20" y2="6" />
-          <line x1="4" y1="12" x2="20" y2="12" />
-          <line x1="4" y1="18" x2="20" y2="18" />
+          <rect x="3" y="4" width="18" height="6.5" rx="1.5" />
+          <rect x="3" y="13.5" width="18" height="6.5" rx="1.5" />
         </svg>
       </button>
 

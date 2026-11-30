@@ -135,16 +135,15 @@
 }
 
 .token-modal-card {
-  width: 100%;
   max-width: 820px;
-  max-height: 90vh;
-  overflow-y: auto;
   background: var(--surface-dialog);
   border: 1px solid var(--border-subtle);
   border-radius: var(--primitive-radius-lg);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.token-cost-modal .valet-modal-body {
   padding: var(--primitive-space-6);
-  animation: scaleUp 0.18s ease-out;
 }
 
 .token-modal-header {
@@ -275,6 +274,11 @@
   background: var(--surface-card);
   border-radius: var(--primitive-radius-md);
   font-size: var(--font-size-caption);
+}
+
+.valet-empty-state.token-empty-state {
+  border: none;
+  margin-top: var(--primitive-space-3);
 }
 
 .token-breakdown-table {

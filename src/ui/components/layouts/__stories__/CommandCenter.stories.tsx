@@ -67,10 +67,10 @@ export const Anatomy: StoryObj = {
           level="Layout"
           componentName="CommandCenter"
           description="Administrative control hub unifying telemetry metrics, source gatherers, vector inspections, and prompt versioning."
-          layouts={["NavigationSidebar", "AgentViews"]}
-          complex={["MetricCard"]}
-          combined={[]}
-          primitives={["BotAvatar", "Card", "Badge", "Button", "Input", "Toggle"]}
+          layouts={["NavigationSidebar", "AgentPageHeader", "AlgorithmSection", "HierarchicalClassifierPage"]}
+          complex={["ModelEndpointCard", "PipelineTableRow", "ServerModelsTable", "SourceItemRow", "TokenCostModal"]}
+          combined={["DurationPicker", "EmptyState", "ContextualStatusBanner", "HeaderTokenBadge"]}
+          primitives={["BotAvatar", "Spinner"]}
           tokens={["--command-center-max-width", "--surface-card", "--border-subtle"]}
         />
       </div>
@@ -109,6 +109,8 @@ export const DefaultCommandCenter: StoryObj = {
           onRefreshTelemetry={async () => { }}
           onTriggerGatherer={async () => { }}
           initialTab="gatherer"
+          isDrawerOpen={isDrawerOpen}
+          onDrawerOpenChange={setIsDrawerOpen}
         />
       </div>
     );
@@ -145,6 +147,8 @@ export const AlgorithmTab: StoryObj = {
           onRefreshTelemetry={async () => { }}
           onTriggerGatherer={async () => { }}
           initialTab="algorithm"
+          isDrawerOpen={isDrawerOpen}
+          onDrawerOpenChange={setIsDrawerOpen}
         />
       </div>
     );
@@ -181,6 +185,8 @@ export const DatabaseTab: StoryObj = {
           onRefreshTelemetry={async () => { }}
           onTriggerGatherer={async () => { }}
           initialTab="db"
+          isDrawerOpen={isDrawerOpen}
+          onDrawerOpenChange={setIsDrawerOpen}
         />
       </div>
     );
@@ -217,6 +223,8 @@ export const ClosedDrawer: StoryObj = {
           onRefreshTelemetry={async () => { }}
           onTriggerGatherer={async () => { }}
           initialTab="gatherer"
+          isDrawerOpen={isDrawerOpen}
+          onDrawerOpenChange={setIsDrawerOpen}
         />
       </div>
     );

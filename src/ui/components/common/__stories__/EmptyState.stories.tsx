@@ -5,7 +5,7 @@ import { Button } from "../Button";
 import { ComponentAnatomy } from "./AnatomyCard";
 
 const meta: Meta<typeof EmptyState> = {
-  title: "Complex Components/EmptyState",
+  title: "Combined Components/EmptyState",
   component: EmptyState,
   tags: ["autodocs"],
   parameters: {
@@ -24,7 +24,7 @@ export const Anatomy: StoryObj = {
   render: () => (
     <div style={{ maxWidth: 640, padding: "1rem" }}>
       <ComponentAnatomy
-        level="Complex Component"
+        level="Combined Component"
         componentName="EmptyState"
         description="Zero-data placeholder combining illustration container, explanatory copy, and action button."
         primitives={["Card", "Button"]}

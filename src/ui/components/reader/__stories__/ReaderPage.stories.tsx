@@ -53,7 +53,7 @@ export const FullReaderPageWithToolbar: StoryObj = {
     const hasNext = currentIndex !== -1 && currentIndex < MOCK_ITEMS.length - 1;
 
     return (
-      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--surface-canvas)" }}>
+      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--surface-background)" }}>
         <AppHeader
           view="reader"
           onViewChange={() => {}}
@@ -80,12 +80,13 @@ export const FullReaderPageWithToolbar: StoryObj = {
           }}
         />
         <ReaderPage
+          presentation="page"
           item={currentItem}
           items={MOCK_ITEMS}
           preferences={DEFAULT_PREFERENCES}
           onClose={() => alert("Close triggered")}
           onSelectItem={(newItem) => setCurrentItem(newItem)}
-          onRate={(item, rating) => setVote(rating)}
+          onRate={(_item, rating) => setVote(rating)}
           onToggleFollowStory={() => setIsFollowed(!isFollowed)}
         />
       </div>
@@ -96,7 +97,7 @@ export const FullReaderPageWithToolbar: StoryObj = {
 export const SingleArticleReader: StoryObj = {
   render: () => {
     return (
-      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--surface-canvas)" }}>
+      <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--surface-background)" }}>
         <AppHeader
           view="reader"
           onViewChange={() => {}}
@@ -116,10 +117,80 @@ export const SingleArticleReader: StoryObj = {
           }}
         />
         <ReaderPage
+          presentation="page"
           item={MOCK_ARTICLE_2}
           items={MOCK_ITEMS}
           preferences={DEFAULT_PREFERENCES}
           onClose={() => alert("Close reader")}
+        />
+      </div>
+    );
+  },
+};
+
+export const OverlayReaderModal: StoryObj = {
+  render: () => {
+    const [openItem, setOpenItem] = useState<typeof MOCK_ARTICLE_1 | null>(null);
+    const [vote, setVote] = useState<"hot" | "not" | null>(null);
+    const [isFollowed, setIsFollowed] = useState(false);
+    const [isRead, setIsRead] = useState(false);
+
+    const activeIndex = openItem ? MOCK_ITEMS.findIndex((i) => i.id === openItem.id) : -1;
+
+    return (
+      <div style={{ minHeight: "60vh", padding: "2rem", background: "var(--surface-background)" }}>
+        <div style={{ maxWidth: 640, margin: "0 auto", display: "grid", gap: "1rem" }}>
+          <h2 style={{ margin: 0 }}>Feed Page Underneath</h2>
+          <p className="muted" style={{ margin: 0 }}>
+            Open the floating article overlay and test closing via Close X, backdrop click, Esc, or swiping left/right/down.
+          </p>
+          <div>
+            <button
+              type="button"
+              className="primary-btn"
+              onClick={() => setOpenItem(MOCK_ARTICLE_1)}
+            >
+              Open Reader Overlay
+            </button>
+          </div>
+        </div>
+
+        <ReaderPage
+          presentation="modal"
+          item={openItem}
+          items={MOCK_ITEMS}
+          preferences={DEFAULT_PREFERENCES}
+          toolbar={
+            openItem
+              ? {
+                  hasPrev: activeIndex > 0,
+                  hasNext: activeIndex !== -1 && activeIndex < MOCK_ITEMS.length - 1,
+                  currentIndex: activeIndex,
+                  totalItems: MOCK_ITEMS.length,
+                  onPrev: () => activeIndex > 0 && setOpenItem(MOCK_ITEMS[activeIndex - 1]),
+                  onNext: () =>
+                    activeIndex !== -1 &&
+                    activeIndex < MOCK_ITEMS.length - 1 &&
+                    setOpenItem(MOCK_ITEMS[activeIndex + 1]),
+                  vote,
+                  onVote: (dir) => setVote((prev) => (prev === dir ? null : dir)),
+                  isFollowed,
+                  onToggleFollow: () => setIsFollowed((f) => !f),
+                  isRead,
+                  onToggleRead: () => setIsRead((r) => !r),
+                  directUrl: openItem.canonical_url || openItem.source_url,
+                  clusterCount: openItem.child_articles?.length || 0,
+                  onClose: () => setOpenItem(null),
+                }
+              : undefined
+          }
+          onClose={() => setOpenItem(null)}
+          onSwipeClose={(_item, dir) => {
+            if (dir === "left") setVote("not");
+            if (dir === "right") setVote("hot");
+            setIsRead(true);
+          }}
+          onSelectItem={(next) => setOpenItem(next)}
         />
       </div>
     );

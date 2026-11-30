@@ -1,7 +1,9 @@
 /* Base Resets, Document Setup, App Shell, Suspense Fallbacks, and Toast Notifications */
 
 /* Base Resets & Document Setup */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -14,6 +16,11 @@ body {
   font-size: var(--font-size-body);
   transition: background-color 0.15s ease, color 0.15s ease;
   -webkit-font-smoothing: antialiased;
+}
+
+:is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent-default);
+  outline-offset: 2px;
 }
 
 code {
@@ -33,7 +40,7 @@ code {
 
 :root {
   --header-height-1row: 61px;
-  --header-height-2row: 98px;
+  --header-height-2row: 104px;
 }
 
 .global-header {
@@ -54,10 +61,30 @@ code {
   align-items: center;
   justify-content: space-between;
   gap: var(--primitive-space-4);
-  padding: 0 var(--primitive-space-6);
+  padding: 0 var(--primitive-space-4);
   width: 100%;
   box-sizing: border-box;
   flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+  .app-header-row-1 {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+  }
+
+  .header-left {
+    justify-self: start;
+  }
+
+  .experience-switcher {
+    justify-self: center;
+  }
+
+  .header-right {
+    justify-self: end;
+  }
 }
 
 /* Animated reveal for Row 2: CSS grid track expansion from 0fr to 1fr with opacity fade */
@@ -81,16 +108,22 @@ code {
   min-height: 0;
 }
 
+.app-header-row-2-wrapper.revealed .app-header-row-2-inner {
+  overflow: visible;
+}
+
 /* Invisible split matching drawer and page layout columns */
 .app-header-row-2-layout {
-  max-width: var(--command-center-max-width, 1480px);
+  position: relative;
+  max-width: none;
   margin: 0 auto;
   width: 100%;
-  height: 38px;
+  height: 44px;
+  min-height: 44px;
   display: flex;
   align-items: center;
   box-sizing: border-box;
-  padding: 0 var(--primitive-space-4) 6px 0;
+  padding: 4px var(--primitive-space-4) 8px 0;
   border-top: none;
   background: transparent;
 }
@@ -119,6 +152,7 @@ code {
 }
 
 @media (min-width: 1024px) {
+
   /* Exactly matches the 268px left offset of .command-center-layout.drawer-open */
   .app-header-row-2-layout.drawer-open .header-row-2-drawer-col {
     width: 268px;
@@ -165,6 +199,7 @@ code {
 }
 
 .header-drawer-toggle-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -182,6 +217,24 @@ code {
   flex-shrink: 0;
 }
 
+.header-drawer-count-badge {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--primitive-radius-full);
+  background: var(--color-accent-default);
+  color: var(--color-accent-text-on-btn);
+  font-size: 0.66rem;
+  font-weight: var(--primitive-font-weight-bold);
+  line-height: 1;
+}
+
 /* ====================================================================
    FEED HEADER TOOLBAR (Row 2 in Feed View)
    ==================================================================== */
@@ -189,11 +242,90 @@ code {
   display: flex;
   align-items: center;
   width: 100%;
-  max-width: var(--command-center-max-width, 1480px);
+  max-width: none;
   margin: 0 auto;
-  padding: 0 var(--primitive-space-4) 6px;
+  padding: 4px var(--primitive-space-4) 8px 0;
+  gap: 0;
   box-sizing: border-box;
-  min-height: 38px;
+  height: 44px;
+  min-height: 44px;
+}
+
+.feed-toolbar-portal-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.header-center-search {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: var(--primitive-space-2);
+}
+
+@media (min-width: 1024px) {
+  .header-center-search {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    margin-left: 0;
+  }
+
+  .header-center-search .feed-search-input {
+    width: 200px;
+  }
+
+  .header-center-search .feed-search-input:focus {
+    width: 240px;
+  }
+}
+
+.header-categories-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--primitive-radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--color-foreground-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: var(--primitive-font-weight-semibold);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: var(--transition-interactive);
+  user-select: none;
+}
+
+.header-categories-toggle-btn:hover {
+  background: var(--surface-interactive);
+  color: var(--color-foreground-primary);
+  border-color: var(--border-strong);
+}
+
+.header-categories-toggle-btn.is-open,
+.header-categories-toggle-btn.has-active-filter {
+  background: color-mix(in srgb, var(--color-accent-default) 12%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--color-accent-default) 45%, var(--border-subtle));
+  color: var(--color-accent-default);
+}
+
+.header-categories-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: var(--primitive-radius-full);
+  background: var(--color-accent-default);
+  color: var(--color-accent-text-on-btn);
+  font-size: 0.68rem;
+  font-weight: var(--primitive-font-weight-bold);
 }
 
 /* ====================================================================
@@ -377,6 +509,7 @@ code {
   .pagination-count-label {
     display: none;
   }
+
   .read-btn-label {
     display: none;
   }
@@ -457,6 +590,27 @@ code {
   gap: var(--primitive-space-3);
 }
 
+.header-brand-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--primitive-space-3);
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  border-radius: var(--primitive-radius-md);
+  transition: opacity 0.15s ease;
+}
+
+.header-brand-btn:hover {
+  opacity: 0.88;
+}
+
+.header-brand-btn:hover .app-title {
+  color: var(--color-accent-default);
+}
+
 .brand-mark {
   width: 38px;
   height: 38px;
@@ -522,7 +676,8 @@ code {
   transition: all 0.15s ease;
   display: inline-flex;
   align-items: center;
-  gap: 8px; /* Clean spacing between icon and text */
+  gap: 8px;
+  /* Clean spacing between icon and text */
 }
 
 .switcher-svg-icon {
@@ -541,11 +696,54 @@ code {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
 }
 
-/* Header Right: Quick Tools (Theme & Font Size Rotators) */
+.switcher-btn.is-status-warning {
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-bg);
+  box-shadow: inset 0 0 0 1px var(--color-status-warning-border);
+}
+
+.switcher-btn.is-status-error {
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-bg);
+  box-shadow: inset 0 0 0 1px var(--color-status-danger-border);
+}
+
+.switcher-status-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--primitive-radius-full);
+  flex-shrink: 0;
+}
+
+.switcher-status-indicator.is-warning,
+.switcher-status-indicator.is-paused {
+  background: var(--color-status-warning);
+}
+
+.switcher-status-indicator.is-error {
+  background: var(--color-status-danger);
+}
+
+/* Header Right: System Status/Pause separated from Display Modifiers (Font & Theme) */
 .header-right {
   display: flex;
   align-items: center;
   gap: var(--primitive-space-2);
+}
+
+.header-system-tools,
+.header-display-modifiers {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--primitive-space-2);
+}
+
+.header-tools-divider {
+  width: 1px;
+  height: 22px;
+  background: var(--border-subtle);
+  margin: 0 var(--primitive-space-2);
+  flex-shrink: 0;
 }
 
 .rotating-tool-btn {
@@ -584,17 +782,21 @@ code {
 
 /* Responsive Collapsing for Space-Tight Viewports */
 @media (max-width: 1140px) {
+
   /* Quick Tools: Collapse buttons to icon-only when space is tight */
   .pause-btn-text {
     display: none;
   }
+
   .header-pause-btn {
     padding: 0 8px;
     gap: 0;
   }
+
   .rotating-tool-label {
     display: none;
   }
+
   .rotating-tool-btn {
     padding: 0 8px;
     min-width: 32px;
@@ -606,10 +808,12 @@ code {
   .app-tagline {
     display: none;
   }
+
   /* Primary Mode Switcher: Collapse labels to icons when space is tight */
   .switcher-label {
     display: none;
   }
+
   .switcher-btn {
     padding: var(--primitive-space-2) 10px;
   }
@@ -677,6 +881,7 @@ code {
     opacity: 0;
     transform: translateY(12px) scale(0.96);
   }
+
   to {
     opacity: 1;
     transform: translateY(0) scale(1);

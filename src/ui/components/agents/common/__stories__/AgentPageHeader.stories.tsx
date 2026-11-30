@@ -32,11 +32,11 @@ export const ScoutHeader: Story = {
             botKey="scout"
             botName="Scout"
             timing={{ avgMs: 420, lastMs: 380, count: 182 }}
-            onReset={() => {}}
+            onReset={() => { }}
           />
         }
         actionsNode={
-          <button type="button" className="secondary-btn" onClick={() => {}}>
+          <button type="button" className="secondary-btn" onClick={() => { }}>
             View in Knowledge Pipeline ↗
           </button>
         }
@@ -56,11 +56,11 @@ export const ReaderHeader: Story = {
             botKey="reader"
             botName="Reader"
             timing={{ avgMs: 2310, lastMs: 2150, count: 64 }}
-            onReset={() => {}}
+            onReset={() => { }}
           />
         }
         actionsNode={
-          <button type="button" className="secondary-btn" onClick={() => {}}>
+          <button type="button" className="secondary-btn" onClick={() => { }}>
             View in Knowledge Pipeline ↗
           </button>
         }
@@ -76,7 +76,7 @@ export const CustomHeader: Story = {
         avatarNode={<div style={{ fontSize: "2.4rem", lineHeight: 1 }}>🖥️</div>}
         title="Server Configuration"
         roleDescription="Local Inference Server & Endpoints"
-        badgeColor="#2563eb"
+        badgeColor="var(--color-accent-default)"
         subtitle="Configure common connection settings for your local AI backend (LM Studio, vLLM, or Ollama OpenAI-compatible APIs)."
       />
     </div>

@@ -25,7 +25,7 @@ export const ConnectionTimeoutIssue: Story = {
     const [isRetrying, setIsRetrying] = useState(false);
 
     return (
-      <div style={{ padding: "1.5rem", background: "var(--surface-canvas)", maxWidth: "800px" }}>
+      <div style={{ padding: "1.5rem", background: "var(--surface-background)", maxWidth: "800px" }}>
         <AgentIssueCard
           errorMessage="LLM API connection timed out after 30000ms while processing stage 'curator'."
           isRetrying={isRetrying}

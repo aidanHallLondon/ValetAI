@@ -25,7 +25,7 @@ export const DefaultItemsView: Story = {
     const [filter, setFilter] = useState<"all" | "issues">("all");
 
     return (
-      <div style={{ padding: "1.5rem", background: "var(--surface-canvas)", maxWidth: "900px" }}>
+      <div style={{ padding: "1.5rem", background: "var(--surface-background)", maxWidth: "900px" }}>
         <PipelineControlBar
           viewMode="items"
           totalCount={248}
@@ -47,7 +47,7 @@ export const ActiveQueueView: Story = {
     const [filter, setFilter] = useState<"all" | "issues">("all");
 
     return (
-      <div style={{ padding: "1.5rem", background: "var(--surface-canvas)", maxWidth: "900px" }}>
+      <div style={{ padding: "1.5rem", background: "var(--surface-background)", maxWidth: "900px" }}>
         <PipelineControlBar
           viewMode="queue"
           totalCount={248}

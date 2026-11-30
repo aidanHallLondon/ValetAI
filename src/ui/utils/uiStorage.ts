@@ -1,7 +1,14 @@
+export type TriStateFilterMode = "off" | "include" | "only";
+export type FeedViewFilterMode = "all" | "favourites" | "read" | "raw";
+
 export const UI_STORAGE_KEYS = {
   READING_LAYOUT: "valet-reading-layout",
   INCLUDE_RAW: "valet-include-raw-content",
   INCLUDE_READ: "valet-include-read-content",
+  READ_FILTER_MODE: "valet-read-filter-mode",
+  RAW_FILTER_MODE: "valet-raw-filter-mode",
+  FAVOURITES_FILTER_MODE: "valet-favourites-filter-mode",
+  FEED_VIEW_FILTER: "valet-feed-view-filter",
 } as const;
 
 type StorageReader = Pick<Storage, "getItem">;
@@ -86,4 +93,91 @@ export function writeStoredString(
   } catch {
     // Ignore storage quota or private browsing errors
   }
+}
+
+/**
+ * Parses a stored tri-state filter value or legacy boolean flag.
+ */
+export function parseTriStateFilterMode(
+  raw: string | null | undefined,
+  defaultValue: TriStateFilterMode
+): TriStateFilterMode {
+  if (raw === "off" || raw === "include" || raw === "only") {
+    return raw;
+  }
+  if (raw === "true") return "include";
+  if (raw === "false") return "off";
+  return defaultValue;
+}
+
+/**
+ * Reads a tri-state filter mode from storage with legacy boolean fallback.
+ */
+export function readStoredTriState(
+  key: string,
+  defaultValue: TriStateFilterMode,
+  legacyBoolKey?: string,
+  storage?: StorageReader | null
+): TriStateFilterMode {
+  const target = storage === undefined ? getDefaultStorage() : storage;
+  if (!target) return defaultValue;
+  try {
+    const raw = target.getItem(key);
+    if (raw === "off" || raw === "include" || raw === "only") {
+      return raw;
+    }
+    if (legacyBoolKey) {
+      const legacyRaw = target.getItem(legacyBoolKey);
+      if (legacyRaw === "true") return "include";
+      if (legacyRaw === "false") return "off";
+    }
+    return parseTriStateFilterMode(raw, defaultValue);
+  } catch {
+    return defaultValue;
+  }
+}
+
+/**
+ * Writes a tri-state filter mode to persistent UI storage.
+ */
+export function writeStoredTriState(
+  key: string,
+  value: TriStateFilterMode,
+  storage?: StorageWriter | null
+): void {
+  writeStoredString(key, value, storage);
+}
+
+/**
+ * Parses a stored feed view filter value.
+ */
+export function parseFeedViewFilterMode(
+  raw: string | null | undefined,
+  defaultValue: FeedViewFilterMode = "all"
+): FeedViewFilterMode {
+  if (raw === "all" || raw === "favourites" || raw === "read" || raw === "raw") {
+    return raw;
+  }
+  return defaultValue;
+}
+
+/**
+ * Reads the feed view filter mode from persistent storage.
+ */
+export function readStoredFeedViewFilter(
+  defaultValue: FeedViewFilterMode = "all",
+  storage?: StorageReader | null
+): FeedViewFilterMode {
+  const raw = readStoredString(UI_STORAGE_KEYS.FEED_VIEW_FILTER, storage);
+  return parseFeedViewFilterMode(raw, defaultValue);
+}
+
+/**
+ * Writes the feed view filter mode to persistent storage.
+ */
+export function writeStoredFeedViewFilter(
+  value: FeedViewFilterMode,
+  storage?: StorageWriter | null
+): void {
+  writeStoredString(UI_STORAGE_KEYS.FEED_VIEW_FILTER, value, storage);
 }

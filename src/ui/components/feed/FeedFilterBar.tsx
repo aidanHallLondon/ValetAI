@@ -1,7 +1,10 @@
 import React from "react";
 import type { TagPreferencesState } from "../../utils/algorithm";
 import { getTokenWeight, formatTemperature, normalizeTagKey } from "../../utils/algorithm";
-import { Toggle } from "../common/Toggle";
+import type { FeedViewFilterMode } from "../../utils/uiStorage";
+import { SegmentedRadioGroup } from "../common/SegmentedRadioGroup";
+import { PageCheckIcon, RawSparkleIcon, StarIcon } from "../common/VoteIcons";
+import { SteerableChip } from "../common/SteerableChip";
 
 export interface DynamicFilterTag {
   id: string;
@@ -12,27 +15,16 @@ export interface DynamicFilterTag {
 }
 
 export interface FeedFilterBarProps {
-  isAllActive: boolean;
-  isFavouritesActive: boolean;
-  isUrgentActive: boolean;
+  feedViewFilter: FeedViewFilterMode;
+  onChangeFeedViewFilter: (mode: FeedViewFilterMode) => void;
   followedCount: number;
-  urgentCount: number;
   rawCount: number;
-  includeRawContent: boolean;
-  unreadOnly: boolean;
-  includeReadContent?: boolean;
-  onToggleIncludeRead?: () => void;
-  readCount?: number;
+  readCount: number;
   dynamicTags: DynamicFilterTag[];
-  mutedTagKeys: string[];
   preferences: TagPreferencesState;
   hasAnyFiltersActive: boolean;
   onClearAll: () => void;
-  onToggleMode: (mode: string) => void;
-  onToggleIncludeRaw: () => void;
   onRemoveDynamicTag: (tag: DynamicFilterTag) => void;
-  onUnsetUnreadOnly: () => void;
-  onUnmuteTag: (key: string) => void;
   onAdjustTagTemperature: (tagValue: string, delta: number, tagLabel: string) => void;
   onRecordVectorVote: (tokens: string[], direction: "up" | "down") => void;
   searchQuery?: string;
@@ -43,30 +35,19 @@ export interface FeedFilterBarProps {
 
 /**
  * Renders the filter toolbar for the article stream.
- * Displays mode pills, read and raw switches, and entity filter chips.
+ * Displays segmented view radio buttons, entity chips, and search input.
  */
 export function FeedFilterBar({
-  isAllActive,
-  isFavouritesActive,
-  isUrgentActive,
+  feedViewFilter,
+  onChangeFeedViewFilter,
   followedCount,
-  urgentCount,
   rawCount,
-  includeRawContent,
-  unreadOnly,
-  includeReadContent,
-  onToggleIncludeRead,
   readCount,
   dynamicTags,
-  mutedTagKeys,
   preferences,
   hasAnyFiltersActive,
   onClearAll,
-  onToggleMode,
-  onToggleIncludeRaw,
   onRemoveDynamicTag,
-  onUnsetUnreadOnly,
-  onUnmuteTag,
   onAdjustTagTemperature,
   onRecordVectorVote,
   searchQuery,
@@ -74,180 +55,115 @@ export function FeedFilterBar({
   className = "",
   isCategoriesMode = false,
 }: FeedFilterBarProps) {
+  const favouritesDisabled = followedCount === 0 && feedViewFilter !== "favourites";
+  const readDisabled = readCount === 0 && feedViewFilter !== "read";
+  const rawDisabled = rawCount === 0 && feedViewFilter !== "raw";
+
+  const favouritesTitle =
+    followedCount > 0
+      ? `Favourites (${followedCount}) — Stories you follow. Click ☆ on a card or in the Reader to add articles here.`
+      : "Favourites (0) — Click the star (☆) on any card or in the Reader to follow a story and add articles here.";
+  const readTitle =
+    readCount > 0
+      ? `Read (${readCount}) — Articles already read. Open an article, click Read, or swipe down on a card to add items here.`
+      : "Read (0) — Open an article, click Read, or swipe down on a card to move it here.";
+  const rawTitle =
+    rawCount > 0
+      ? `New / Raw (${rawCount}) — Newly ingested articles waiting for AI processing. Added automatically when sources fetch.`
+      : "New / Raw (0) — Shows unprocessed items waiting for AI reading when sources fetch new articles.";
+
   return (
     <div
       className={`feed-filter-bar unified-pills-row ${className}`.trim()}
       role="group"
       aria-label="Filter tags"
     >
-      {/* 'All' Chip */}
-      <button
-        type="button"
-        className={`filter-pill-btn ${isAllActive ? "pill-primary" : "pill-secondary"}`}
-        onClick={onClearAll}
-        aria-pressed={isAllActive}
-      >
-        All
-      </button>
-
-      {/* 'Favourites' Chip */}
-      <button
-        type="button"
-        className={`filter-pill-btn ${isFavouritesActive ? "pill-primary" : "pill-secondary"} ${
-          followedCount > 0 ? "pill-temp-warm" : ""
-        }`}
-        onClick={() => onToggleMode("following")}
-        aria-pressed={isFavouritesActive}
-        title="Stories and threads you are following"
-      >
-        <span>★ Favourites</span>
-        {followedCount > 0 && (
-          <span className="pill-temp-indicator">{followedCount}</span>
-        )}
-      </button>
-
-      {/* 'Urgent' Chip */}
-      <button
-        type="button"
-        className={`filter-pill-btn ${isUrgentActive ? "pill-primary" : "pill-secondary"} ${
-          urgentCount > 0 ? "pill-temp-warm" : ""
-        }`}
-        onClick={() => onToggleMode("urgent")}
-        aria-pressed={isUrgentActive}
-        title="Urgent breaking reports & top relevance developments"
-      >
-        <span>⚡ Urgent</span>
-        {urgentCount > 0 && <span className="pill-temp-indicator">{urgentCount}</span>}
-      </button>
+      {/* Mutually Exclusive View Radio Group: All | Favourites | Read | Raw */}
+      <SegmentedRadioGroup<FeedViewFilterMode>
+        legend="Feed view filter"
+        value={feedViewFilter}
+        onChange={onChangeFeedViewFilter}
+        options={[
+          {
+            value: "all",
+            label: "All",
+            showLabel: true,
+            title: "All — Unread articles summarized and ranked by your personal algorithm.",
+          },
+          {
+            value: "favourites",
+            label: "Favourites",
+            showLabel: false,
+            icon: <StarIcon />,
+            title: favouritesTitle,
+            ariaLabel: favouritesTitle,
+            disabled: favouritesDisabled,
+          },
+          {
+            value: "read",
+            label: "Read",
+            showLabel: false,
+            icon: <PageCheckIcon />,
+            title: readTitle,
+            ariaLabel: readTitle,
+            disabled: readDisabled,
+          },
+          {
+            value: "raw",
+            label: "Raw",
+            showLabel: false,
+            icon: <RawSparkleIcon />,
+            title: rawTitle,
+            ariaLabel: rawTitle,
+            disabled: rawDisabled,
+          },
+        ]}
+      />
 
       {/* Dynamic Active Filter Pills (hidden on Categories page) */}
-      {!isCategoriesMode && dynamicTags.map((tag) => {
-        const isTokenSet = tag.type === "tokenset";
-        const tagKey = normalizeTagKey(tag.value);
-        const tagTemp = getTokenWeight(preferences, tagKey);
+      {!isCategoriesMode &&
+        dynamicTags.map((tag) => {
+          const isTokenSet = tag.type === "tokenset";
+          const tagKey = normalizeTagKey(tag.value);
+          const tagTemp = getTokenWeight(preferences, tagKey);
+          const prefix =
+            tag.type === "source"
+              ? "Source:"
+              : tag.type === "entity"
+              ? "Entity:"
+              : tag.type === "category"
+              ? "Category:"
+              : "Token Set:";
 
-        return (
-          <span
-            key={tag.id}
-            className={`filter-pill-btn pill-primary pill-dynamic ${
-              isTokenSet ? "pill-tokenset" : ""
-            } ${tagTemp > 0 ? "pill-temp-warm" : tagTemp < 0 ? "pill-temp-cool" : ""}`}
-          >
-            <span className="pill-tag-label">
-              {tag.type === "source"
-                ? "Source: "
-                : tag.type === "entity"
-                ? "Entity: "
-                : tag.type === "category"
-                ? "Category: "
-                : "Token Set: "}
-              <strong>{tag.label}</strong>
-              {tagTemp !== 0 && (
-                <span className="pill-temp-indicator">
-                  {tagTemp > 0 ? "▲" : "▼"} {formatTemperature(tagTemp)}
-                </span>
-              )}
-            </span>
-
-            {/* Steer buttons */}
-            <span className="pill-inline-steer">
-              <button
-                type="button"
-                className="pill-steer-btn cool"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isTokenSet && tag.tokens) {
-                    onRecordVectorVote(tag.tokens, "down");
-                  } else {
-                    onAdjustTagTemperature(tag.value, -1, tag.label);
-                  }
-                }}
-                title={`Downvote ${tag.label}`}
-                aria-label={`Downvote ${tag.label}`}
-              >
-                ▼
-              </button>
-              <button
-                type="button"
-                className="pill-steer-btn hot"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (isTokenSet && tag.tokens) {
-                    onRecordVectorVote(tag.tokens, "up");
-                  } else {
-                    onAdjustTagTemperature(tag.value, 1, tag.label);
-                  }
-                }}
-                title={`Upvote ${tag.label}`}
-                aria-label={`Upvote ${tag.label}`}
-              >
-                ▲
-              </button>
-            </span>
-
-            <button
-              type="button"
-              className="pill-remove-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                onRemoveDynamicTag(tag);
+          return (
+            <SteerableChip
+              key={tag.id}
+              prefix={prefix}
+              label={tag.label}
+              weight={tagTemp}
+              weightDisplay={formatTemperature(tagTemp)}
+              showWeightIcon
+              isTokenSet={isTokenSet}
+              onDownvote={() => {
+                if (isTokenSet && tag.tokens) {
+                  onRecordVectorVote(tag.tokens, "down");
+                } else {
+                  onAdjustTagTemperature(tag.value, -1, tag.label);
+                }
               }}
-              aria-label={`Remove filter for ${tag.label}`}
-              title={`Remove filter ${tag.label}`}
-            >
-              ✕
-            </button>
-          </span>
-        );
-      })}
+              onUpvote={() => {
+                if (isTokenSet && tag.tokens) {
+                  onRecordVectorVote(tag.tokens, "up");
+                } else {
+                  onAdjustTagTemperature(tag.value, 1, tag.label);
+                }
+              }}
+              onRemove={() => onRemoveDynamicTag(tag)}
+            />
+          );
+        })}
 
-      {/* Unread Only filter pill */}
-      {!isCategoriesMode && unreadOnly && (
-        <span className="filter-pill-btn pill-primary pill-dynamic pill-unread-indicator">
-          <span className="pill-tag-label">
-            📬 <strong>Unread Only</strong>
-          </span>
-          <button
-            type="button"
-            className="pill-remove-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUnsetUnreadOnly();
-            }}
-            aria-label="Remove unread only filter"
-            title="Show all articles (read & unread)"
-          >
-            ✕
-          </button>
-        </span>
-      )}
-
-      {/* Muted Topic Pills */}
-      {!isCategoriesMode && mutedTagKeys.map((mutedKey) => (
-        <span
-          key={`muted-${mutedKey}`}
-          className="filter-pill-btn pill-muted"
-          title={`Muted: articles matching '${mutedKey}' are hidden`}
-        >
-          <span className="pill-tag-label">
-            🚫 <em>{mutedKey}</em> (Muted)
-          </span>
-          <button
-            type="button"
-            className="pill-remove-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onUnmuteTag(mutedKey);
-            }}
-            aria-label={`Unmute ${mutedKey}`}
-            title={`Unmute ${mutedKey}`}
-          >
-            ✕
-          </button>
-        </span>
-      ))}
-
-      {/* Explicit "Clear all" CTA (stays in left/middle zone so right controls never shift) */}
+      {/* Explicit "Clear all" CTA (stays in left/middle zone so right search never shifts) */}
       {!isCategoriesMode && hasAnyFiltersActive && (
         <button
           type="button"
@@ -259,49 +175,9 @@ export function FeedFilterBar({
         </button>
       )}
 
-      {/* Right-pinned controls: Read, Raw, Search (never shift when filters/Clear all toggle) */}
-      <div className="filter-bar-right-group">
-        <div className="filter-bar-toggles">
-          <Toggle
-            id="feed-toggle-read"
-            size="sm"
-            checked={includeReadContent !== undefined ? includeReadContent : !unreadOnly}
-            onChange={() => {
-              if (onToggleIncludeRead) {
-                onToggleIncludeRead();
-              } else if (unreadOnly) {
-                onUnsetUnreadOnly();
-              }
-            }}
-            label={
-              <span className="feed-toggle-label-text">
-                Read
-                {readCount !== undefined && readCount > 0 && (
-                  <span className="feed-toggle-counter">({readCount})</span>
-                )}
-              </span>
-            }
-            className="feed-filter-toggle"
-          />
-          <Toggle
-            id="feed-toggle-raw"
-            size="sm"
-            checked={includeRawContent}
-            onChange={onToggleIncludeRaw}
-            label={
-              <span className="feed-toggle-label-text">
-                Raw
-                {rawCount !== undefined && rawCount > 0 && (
-                  <span className="feed-toggle-counter">({rawCount})</span>
-                )}
-              </span>
-            }
-            className="feed-filter-toggle"
-          />
-        </div>
-
-        {/* Search Input (hidden on Categories page) */}
-        {!isCategoriesMode && typeof onSearchChange === "function" && (
+      {/* Right-pinned search input */}
+      {!isCategoriesMode && typeof onSearchChange === "function" && (
+        <div className="filter-bar-right-group">
           <div className="feed-search-input-wrapper">
             <span className="feed-search-icon" aria-hidden="true">
               🔍
@@ -326,9 +202,8 @@ export function FeedFilterBar({
               </button>
             )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
-

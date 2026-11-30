@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import type { TokenUsageSummary, PricingSettings, ModelRate } from "../../../db";
+import { EmptyState } from "./EmptyState";
+import { Modal } from "./Modal";
 
 export interface TokenCostModalProps {
   isOpen: boolean;
@@ -272,9 +274,11 @@ export function TokenCostView({ isEmbedded = false, onClose, initialData }: Toke
         </div>
 
         {Object.keys(summary.byModel).length === 0 ? (
-          <div className="token-empty-state">
-            No token calls recorded yet. Process an article to view live telemetry.
-          </div>
+          <EmptyState
+            className="token-empty-state"
+            title="No token calls recorded yet"
+            description="Process an article to view live telemetry."
+          />
         ) : (
           <div className="table-wrapper" style={{ marginTop: "0.75rem" }}>
             <table className="admin-table usage-matrix-table">
@@ -398,6 +402,7 @@ export function TokenCostView({ isEmbedded = false, onClose, initialData }: Toke
                                   outRate
                                 )
                               }
+                              aria-label={`Input rate $/M for ${modelName}`}
                               title={`Input rate $/M for ${modelName}`}
                             />
                             <span className="muted" style={{ fontSize: "0.75rem", marginLeft: "4px" }}>/M</span>
@@ -423,6 +428,7 @@ export function TokenCostView({ isEmbedded = false, onClose, initialData }: Toke
                                     parseFloat(e.target.value) || 0
                                   )
                                 }
+                                aria-label={`Output rate $/M for ${modelName}`}
                                 title={`Output rate $/M for ${modelName}`}
                               />
                               <span className="muted" style={{ fontSize: "0.75rem", marginLeft: "4px" }}>/M</span>
@@ -559,19 +565,16 @@ export function TokenCostView({ isEmbedded = false, onClose, initialData }: Toke
 }
 
 export function TokenCostModal({ isOpen, onClose, initialData }: TokenCostModalProps) {
-  if (!isOpen) return null;
-
   return (
-    <div className="token-cost-modal token-modal-backdrop" onClick={onClose}>
-      <div
-        className="token-modal-card"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="token-modal-title"
-      >
-        <TokenCostView isEmbedded={false} onClose={onClose} initialData={initialData} />
-      </div>
-    </div>
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      size="xl"
+      hideHeader
+      ariaLabelledBy="token-modal-title"
+      className="token-cost-modal token-modal-card"
+    >
+      <TokenCostView isEmbedded={false} onClose={onClose} initialData={initialData} />
+    </Modal>
   );
 }

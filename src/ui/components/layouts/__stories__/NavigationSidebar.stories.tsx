@@ -41,6 +41,7 @@ export const Anatomy: StoryObj = {
               activeTab={activeTab}
               onSelectTab={setActiveTab}
               sourcesCount={9}
+              classifierCount={14}
               itemsCount={142}
               queuedCount={3}
               isAiOnline={true}
@@ -91,6 +92,7 @@ export const InteractiveDrawer: StoryObj = {
           activeTab={activeTab}
           onSelectTab={(tab) => setActiveTab(tab)}
           sourcesCount={9}
+          classifierCount={14}
           itemsCount={142}
           queuedCount={3}
           isAiOnline={true}

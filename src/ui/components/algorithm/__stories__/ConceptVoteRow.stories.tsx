@@ -67,7 +67,7 @@ export const Anatomy: Story = {
       primitives={["Badge", "Button"]}
       complex={["CompoundRuleItem"]}
       combined={[]}
-      tokens={["--surface-card", "--border-subtle", "--color-accent-default", "--radius-md"]}
+      tokens={["--surface-card", "--border-subtle", "--color-accent-default", "--primitive-radius-md"]}
     />
   ),
 };

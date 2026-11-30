@@ -170,6 +170,7 @@ export const Default: StoryObj<typeof CategoriesView> = {
         items={SAMPLE_ITEMS}
         preferences={prefs}
         initialState={SAMPLE_STATE}
+        defaultDrawerOpen={true}
         onUpdatePreferences={setPrefs}
         onSelectItem={() => {}}
         activeMode="all"
@@ -188,6 +189,7 @@ export const EmptyTree: StoryObj<typeof CategoriesView> = {
         items={SAMPLE_ITEMS}
         preferences={prefs}
         initialState={{ ...SAMPLE_STATE, status: "idle", tree: [], assignments: {} }}
+        defaultDrawerOpen={true}
         onUpdatePreferences={setPrefs}
         onSelectItem={() => {}}
         activeMode="all"

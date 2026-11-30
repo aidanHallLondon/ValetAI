@@ -60,7 +60,10 @@ export function PromptAuditorWidget({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt, type: promptType, agentName }),
       })
-        .then((res) => res.json())
+        .then(async (res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
         .then((data) => {
           if (!cancelled) {
             setResult(data);

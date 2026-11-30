@@ -69,6 +69,7 @@ export function AssistantAgentTab({
             <button
               type="button"
               className="close-btn"
+              aria-label="Dismiss notification"
               onClick={() => setAssistantToast(null)}
               style={{
                 marginLeft: "auto",

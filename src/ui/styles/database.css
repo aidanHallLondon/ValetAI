@@ -927,6 +927,11 @@
   padding: 1.5rem;
 }
 
+.valet-empty-state.queue-empty-state {
+  border: none;
+  background: transparent;
+}
+
 /* Processing Time Log Pill */
 .meta-processing-time {
   font-size: var(--font-size-caption, 0.72rem);

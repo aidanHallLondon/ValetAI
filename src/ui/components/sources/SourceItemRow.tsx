@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import type { SourceRecord, HydratedContentRecord, SourceTagEntry } from "../../../db/schema";
 import { formatHumanAge } from "../../utils/time";
 import { Spinner } from "../common/Spinner";
+import { toSafeHttpUrl } from "../../utils/url";
+import { VoteControl } from "../common/VoteControl";
 
 function parseRowTags(tagsJson: string | null | undefined): SourceTagEntry[] {
   if (!tagsJson) return [];
@@ -81,15 +83,20 @@ export function SourceItemRow({
   const [isAddingTag, setIsAddingTag] = useState(false);
   const [newTagText, setNewTagText] = useState("");
   const sourceTags = parseRowTags(src.tags_json);
+  const isSystemSrc = src.type === "system" || src.url.startsWith("valet://");
   let domain = "";
-  try {
-    const u = new URL(src.url);
-    domain = u.hostname.replace(/^feeds\./, "").replace(/^bbci\./, "bbc.");
-    if (domain.includes("bbc")) domain = "bbc.co.uk";
-  } catch {
-    domain = src.url;
+  if (!isSystemSrc) {
+    try {
+      const u = new URL(src.url);
+      domain = u.hostname.replace(/^feeds\./, "").replace(/^bbci\./, "bbc.");
+      if (domain.includes("bbc")) domain = "bbc.co.uk";
+    } catch {
+      domain = src.url;
+    }
   }
-  const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
+  const faviconUrl = isSystemSrc
+    ? null
+    : `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
 
   // Content counts and failure detection for this source
   const sourceItems = items.filter((i) => i.source_id === src.id);
@@ -98,10 +105,11 @@ export function SourceItemRow({
   const latestItem = sourceItems[0];
   const hasFailed = latestItem?.status === "failed";
   const isFeedUnhealthy = Boolean(
-    (src.fetch_error_count && src.fetch_error_count > 0) ||
-    src.last_error_message
+    !isSystemSrc &&
+    ((src.fetch_error_count && src.fetch_error_count > 0) ||
+    src.last_error_message)
   );
-  const targetSiteLink = src.site_url || src.url;
+  const targetSiteLink = isSystemSrc ? null : (src.site_url || src.url);
 
   return (
     <div
@@ -147,53 +155,85 @@ export function SourceItemRow({
       <div className="source-row-body">
         <div className="source-row-main">
 
-      {/* Frameless Avatar Icon linking directly to the website */}
-      <a
-        href={targetSiteLink}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="source-avatar-container"
-        title={`Visit ${src.name}: ${targetSiteLink}`}
-      >
-        <img
-          src={faviconUrl}
-          alt=""
-          className="source-avatar-img"
-          onError={(e) => {
-            (e.target as HTMLElement).style.display = "none";
-            const fallback = (e.target as HTMLElement).nextElementSibling as HTMLElement | null;
-            if (fallback) fallback.style.display = "flex";
-          }}
-        />
-        <div className="source-avatar-fallback" style={{ display: "none" }} aria-hidden="true">
+      {/* Frameless Avatar Icon linking directly to the website (or built-in Valet mark for system sources) */}
+      {isSystemSrc ? (
+        <span className="source-avatar-container" title={`${src.name} (Built-in System Source)`}>
           <svg
-            className="svg-icon"
-            viewBox="0 0 24 24"
+            className="source-avatar-img"
+            viewBox="0 0 38 38"
             fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
           >
-            <path d="M4 11a9 9 0 0 1 9 9" />
-            <path d="M4 4a16 16 0 0 1 16 16" />
-            <circle cx="5" cy="19" r="1" />
+            <rect x="2" y="2" width="34" height="34" rx="8" fill="#046090" />
+            <path
+              d="M11.5 12.5L18.6 22.8L25.5 12.5"
+              stroke="#ffffff"
+              strokeWidth="3.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </svg>
-        </div>
-      </a>
+        </span>
+      ) : (
+        <a
+          href={toSafeHttpUrl(targetSiteLink) || "#"}
+          target={toSafeHttpUrl(targetSiteLink) ? "_blank" : undefined}
+          rel="noopener noreferrer"
+          className="source-avatar-container"
+          title={`Visit ${src.name}: ${targetSiteLink}`}
+        >
+          <img
+            src={faviconUrl || ""}
+            alt=""
+            className="source-avatar-img"
+            onError={(e) => {
+              (e.target as HTMLElement).style.display = "none";
+              const fallback = (e.target as HTMLElement).nextElementSibling as HTMLElement | null;
+              if (fallback) fallback.style.display = "flex";
+            }}
+          />
+          <div className="source-avatar-fallback" style={{ display: "none" }} aria-hidden="true">
+            <svg
+              className="svg-icon"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="M4 11a9 9 0 0 1 9 9" />
+              <path d="M4 4a16 16 0 0 1 16 16" />
+              <circle cx="5" cy="19" r="1" />
+            </svg>
+          </div>
+        </a>
+      )}
 
       {/* Main Source Info with linked title & clipped non-wrapping description */}
       <div className="source-content-col">
         <div className="source-title-row">
-          <a
-            href={targetSiteLink}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="source-title-link"
-            title={`Visit ${src.name}: ${targetSiteLink}`}
-          >
-            <strong className="source-display-name">{src.name}</strong>
-          </a>
+          {isSystemSrc ? (
+            <button
+              type="button"
+              className="source-title-link source-title-btn"
+              onClick={() => onNavigateToFeedWithTag?.(src.name, "source", "all")}
+              title={`Open ${src.name} items in Feed`}
+            >
+              <strong className="source-display-name">{src.name}</strong>
+            </button>
+          ) : (
+            <a
+              href={toSafeHttpUrl(targetSiteLink) || "#"}
+              target={toSafeHttpUrl(targetSiteLink) ? "_blank" : undefined}
+              rel="noopener noreferrer"
+              className="source-title-link"
+              title={`Visit ${src.name}: ${targetSiteLink}`}
+            >
+              <strong className="source-display-name">{src.name}</strong>
+            </a>
+          )}
 
           {src.description && (
             <span className="source-description" title={src.description}>
@@ -258,6 +298,7 @@ export function SourceItemRow({
                   <input
                     type="text"
                     className="source-tag-input"
+                    aria-label="New source tag"
                     value={newTagText}
                     onChange={(e) => setNewTagText(e.target.value)}
                     placeholder="New tag..."
@@ -289,52 +330,34 @@ export function SourceItemRow({
 
       {/* Per-Source Action Buttons: Single middle-aligned row with Combined Voting + Actions */}
       <div className="source-actions">
-        <div
+        <VoteControl
           className="source-vote-group"
-          role="group"
-          aria-label={`Adjust weighting for ${src.name}`}
-        >
-          <button
-            type="button"
-            className={`vote-circle-btn vote-btn-down ${
-              weight < 0 ? "is-active" : ""
-            }`}
-            onClick={() => onVoteDown(src.id)}
-            title={`Downvote / move down ${src.name} (Current: ${
-              weight > 0 ? `+${weight}` : weight
-            })`}
-            aria-label={`Downvote ${src.name}`}
-            aria-pressed={weight < 0}
-          >
-            ▼
-          </button>
-          <span
-            className={`source-weight-badge ${
-              weight > 0
-                ? "weight-positive"
-                : weight < 0
-                ? "weight-negative"
-                : "weight-neutral"
-            }`}
-            title={`Algorithm weighting: ${weight > 0 ? `+${weight}` : weight}`}
-          >
-            {weight > 0 ? `+${weight}` : weight}
-          </span>
-          <button
-            type="button"
-            className={`vote-circle-btn vote-btn-up ${
-              weight > 0 ? "is-active" : ""
-            }`}
-            onClick={() => onVoteUp(src.id)}
-            title={`Upvote / move up ${src.name} (Current: ${
-              weight > 0 ? `+${weight}` : weight
-            })`}
-            aria-label={`Upvote ${src.name}`}
-            aria-pressed={weight > 0}
-          >
-            ▲
-          </button>
-        </div>
+          ariaLabel={`Adjust weighting for ${src.name}`}
+          vote={weight > 0 ? "up" : weight < 0 ? "down" : null}
+          onVote={(dir) => (dir === "hot" ? onVoteUp(src.id) : onVoteDown(src.id))}
+          downTitle={`Downvote / move down ${src.name} (Current: ${
+            weight > 0 ? `+${weight}` : weight
+          })`}
+          upTitle={`Upvote / move up ${src.name} (Current: ${
+            weight > 0 ? `+${weight}` : weight
+          })`}
+          downAriaLabel={`Downvote ${src.name}`}
+          upAriaLabel={`Upvote ${src.name}`}
+          centerSlot={
+            <span
+              className={`source-weight-badge ${
+                weight > 0
+                  ? "weight-positive"
+                  : weight < 0
+                  ? "weight-negative"
+                  : "weight-neutral"
+              }`}
+              title={`Algorithm weighting: ${weight > 0 ? `+${weight}` : weight}`}
+            >
+              {weight > 0 ? `+${weight}` : weight}
+            </span>
+          }
+        />
 
         <div className="source-actions-primary">
           {/* Per-source Retag button */}
@@ -479,15 +502,21 @@ export function SourceItemRow({
 
         <span className="meta-divider">•</span>
 
-        <a
-          href={src.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="source-tag source-feed-link-tag"
-          title={`View raw feed / endpoint: ${src.url}`}
-        >
-          {src.type === "rss" ? "RSS" : src.type.toUpperCase()}
-        </a>
+        {isSystemSrc ? (
+          <span className="source-tag system-tag" title={`System source: ${src.url}`}>
+            SYSTEM
+          </span>
+        ) : (
+          <a
+            href={toSafeHttpUrl(src.url) || "#"}
+            target={toSafeHttpUrl(src.url) ? "_blank" : undefined}
+            rel="noopener noreferrer"
+            className="source-tag source-feed-link-tag"
+            title={`View raw feed / endpoint: ${src.url}`}
+          >
+            {src.type === "rss" ? "RSS" : src.type.toUpperCase()}
+          </a>
+        )}
 
         <span className="meta-divider">•</span>
 

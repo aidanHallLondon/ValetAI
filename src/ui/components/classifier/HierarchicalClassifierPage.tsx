@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import type { HydratedContentRecord } from "../../../db/schema";
 import type {
   ClassifierArticleMeta,
@@ -8,6 +8,8 @@ import type {
   SoftPathAssignment,
 } from "../../../agent/hierarchical_classifier";
 import { FeedCard, type FeedCardExtraTag } from "../feed/FeedCard";
+import { EmptyState } from "../common/EmptyState";
+import { VoteControl } from "../common/VoteControl";
 import {
   DEFAULT_PREFERENCES,
   getTokenWeight,
@@ -101,6 +103,8 @@ export function HierarchicalClassifierPage({
     return payload as ClassifierPublicState;
   };
 
+  const lastServerThresholdRef = useRef<number | null>(null);
+
   const fetchState = useCallback(async () => {
     if (initialState) return;
     try {
@@ -112,7 +116,10 @@ export function HierarchicalClassifierPage({
       if (data.status === "idle" && data.tree.length === 0) {
         return;
       }
-      setThresholdDraft(data.params.softThreshold);
+      if (data.params.softThreshold !== lastServerThresholdRef.current) {
+        lastServerThresholdRef.current = data.params.softThreshold;
+        setThresholdDraft(data.params.softThreshold);
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       setApiError(msg);
@@ -250,13 +257,17 @@ export function HierarchicalClassifierPage({
     if (!onUpdatePreferences) return;
     const key = normalizeTokenKey(topicLabel);
     const current = getTokenWeight(preferences, topicLabel);
-    const nextWeights = {
-      ...(preferences.tokenWeights || {}),
-      [key]: current + delta,
-    };
+    const nextWeight = Math.max(-3, Math.min(3, current + delta));
+    const nextWeights = { ...(preferences.tokenWeights || {}) };
+    if (nextWeight === 0) {
+      delete nextWeights[key];
+    } else {
+      nextWeights[key] = nextWeight;
+    }
     onUpdatePreferences({
       ...preferences,
       tokenWeights: nextWeights,
+      tagTemperatures: nextWeights,
     });
   };
 
@@ -344,23 +355,15 @@ export function HierarchicalClassifierPage({
         <div
           className={`hc-tree-row ${isSelected ? "selected" : ""}`}
           style={{ paddingLeft: `${(node.depth - 1) * 16 + 8}px` }}
-          onClick={() => setSelectedNodeId(node.id)}
-          role="button"
-          tabIndex={0}
           title={`Weight: ${weightStr} · ${readCount} read · ${node.subtreeUniqueArticleCount} articles`}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              setSelectedNodeId(node.id);
-            }
-          }}
         >
           {hasChildren ? (
             <button
               type="button"
               className="hc-tree-chevron"
               onClick={(e) => toggleExpand(node.id, e)}
-              aria-label={isExpanded ? "Collapse" : "Expand"}
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
             >
               {isExpanded ? "▾" : "▸"}
             </button>
@@ -368,9 +371,15 @@ export function HierarchicalClassifierPage({
             <span className="hc-tree-leaf-dot" aria-hidden="true">•</span>
           )}
 
-          <span className="hc-tree-label">
-            {node.label}
-          </span>
+          <button
+            type="button"
+            className="hc-tree-select-btn"
+            onClick={() => setSelectedNodeId(node.id)}
+          >
+            <span className="hc-tree-label">
+              {node.label}
+            </span>
+          </button>
 
           {node.labelingSource === "pending" && (
             <span className="hc-tree-pending-tag" title="Awaiting LLM label">…</span>
@@ -544,8 +553,11 @@ export function HierarchicalClassifierPage({
               </label>
 
               <div className="hc-param hc-param-slider">
-                <span>Soft Threshold: <strong>{thresholdDraft.toFixed(2)}</strong></span>
+                <label htmlFor="hc-soft-threshold-range">
+                  Soft Threshold: <strong>{thresholdDraft.toFixed(2)}</strong>
+                </label>
                 <input
+                  id="hc-soft-threshold-range"
                   type="range"
                   min={0.25}
                   max={0.65}
@@ -625,6 +637,7 @@ export function HierarchicalClassifierPage({
               type="search"
               className="hc-tree-search"
               placeholder="Search topics..."
+              aria-label="Search topics"
               value={treeFilter}
               onChange={(e) => setTreeFilter(e.target.value)}
             />
@@ -633,9 +646,8 @@ export function HierarchicalClassifierPage({
           <div className="hc-tree-list">
             {hasResults && (
               <div
-                className={`hc-tree-row hc-tree-uncat ${
-                  selectedNodeId === "__uncategorized__" ? "selected" : ""
-                }`}
+                className={`hc-tree-row hc-tree-uncat ${selectedNodeId === "__uncategorized__" ? "selected" : ""
+                  }`}
                 onClick={() => setSelectedNodeId("__uncategorized__")}
                 role="button"
                 tabIndex={0}
@@ -677,34 +689,26 @@ export function HierarchicalClassifierPage({
               {selectedNode && onUpdatePreferences && (() => {
                 const topicWeight = getTokenWeight(preferences, selectedNode.label);
                 return (
-                  <div className="source-vote-group" role="group" aria-label={`Vote on topic ${selectedNode.label}`}>
-                    <button
-                      type="button"
-                      className={`vote-circle-btn vote-btn-down ${topicWeight < 0 ? "is-active" : ""}`}
-                      onClick={() => handleVoteTopic(selectedNode.label, -1)}
-                      title={`Downvote topic "${selectedNode.label}"`}
-                      aria-label={`Downvote ${selectedNode.label}`}
-                    >
-                      ▼
-                    </button>
-                    <span
-                      className={`source-weight-badge ${
-                        topicWeight > 0 ? "weight-positive" : topicWeight < 0 ? "weight-negative" : "weight-neutral"
-                      }`}
-                      title={`Topic weighting score: ${topicWeight > 0 ? `+${topicWeight}` : topicWeight}`}
-                    >
-                      {topicWeight > 0 ? `+${topicWeight}` : topicWeight}
-                    </span>
-                    <button
-                      type="button"
-                      className={`vote-circle-btn vote-btn-up ${topicWeight > 0 ? "is-active" : ""}`}
-                      onClick={() => handleVoteTopic(selectedNode.label, 1)}
-                      title={`Upvote topic "${selectedNode.label}"`}
-                      aria-label={`Upvote ${selectedNode.label}`}
-                    >
-                      ▲
-                    </button>
-                  </div>
+                  <VoteControl
+                    className="source-vote-group"
+                    vote={topicWeight < 0 ? "down" : topicWeight > 0 ? "up" : null}
+                    onVote={(dir) => handleVoteTopic(selectedNode.label, dir === "hot" ? 1 : -1)}
+                    downTitle={`Downvote topic "${selectedNode.label}"`}
+                    upTitle={`Upvote topic "${selectedNode.label}"`}
+                    downAriaLabel={`Downvote ${selectedNode.label}`}
+                    upAriaLabel={`Upvote ${selectedNode.label}`}
+                    ariaLabel={`Vote on topic ${selectedNode.label}`}
+                    stopPropagation={false}
+                    centerSlot={
+                      <span
+                        className={`source-weight-badge ${topicWeight > 0 ? "weight-positive" : topicWeight < 0 ? "weight-negative" : "weight-neutral"
+                          }`}
+                        title={`Topic weighting score: ${topicWeight > 0 ? `+${topicWeight}` : topicWeight}`}
+                      >
+                        {topicWeight > 0 ? `+${topicWeight}` : topicWeight}
+                      </span>
+                    }
+                  />
                 );
               })()}
               {selectedNode && selectedNode.children.length > 0 && (
@@ -724,16 +728,17 @@ export function HierarchicalClassifierPage({
           </div>
 
           {!hasResults && status === "idle" ? (
-            <div className="hc-empty-state">
-              <p>
-                Click <strong>Start Experiment</strong> above to cluster all article vectors into a
-                soft hierarchical topic tree.
-              </p>
-            </div>
+            <EmptyState
+              className="hc-empty-state"
+              title="No topic tree built yet"
+              description="Click Start Experiment above to cluster all article vectors into a soft hierarchical topic tree."
+            />
           ) : displayedArticles.length === 0 ? (
-            <div className="hc-empty-state">
-              <p>No articles match this node at the current soft threshold.</p>
-            </div>
+            <EmptyState
+              className="hc-empty-state"
+              title="No matching articles"
+              description="No articles match this node at the current soft threshold."
+            />
           ) : (
             <div className="hc-cards-grid">
               {displayedArticles.map(({ id, hydrated, meta, score, paths }) => {
@@ -870,29 +875,29 @@ export function HierarchicalClassifierPage({
                         onClick: isCurrent
                           ? undefined
                           : () => {
-                              if (!runState) return;
-                              const tagLower = tag.toLowerCase();
-                              const findMatch = (nodes: ClassifierNode[]): ClassifierNode | null => {
-                                for (const n of nodes) {
-                                  if (
-                                    n.label.toLowerCase() === tagLower ||
-                                    n.label.toLowerCase() === `general ${tagLower}`
-                                  ) {
-                                    return n;
-                                  }
-                                  const childMatch = findMatch(n.children);
-                                  if (childMatch) return childMatch;
+                            if (!runState) return;
+                            const tagLower = tag.toLowerCase();
+                            const findMatch = (nodes: ClassifierNode[]): ClassifierNode | null => {
+                              for (const n of nodes) {
+                                if (
+                                  n.label.toLowerCase() === tagLower ||
+                                  n.label.toLowerCase() === `general ${tagLower}`
+                                ) {
+                                  return n;
                                 }
-                                return null;
-                              };
-                              const target = findMatch(runState.tree);
-                              if (target) {
-                                setSelectedNodeId(target.id);
-                                setExpandedIds((prev) =>
-                                  new Set([...prev, ...(target.parentId ? [target.parentId] : []), target.id])
-                                );
+                                const childMatch = findMatch(n.children);
+                                if (childMatch) return childMatch;
                               }
-                            },
+                              return null;
+                            };
+                            const target = findMatch(runState.tree);
+                            if (target) {
+                              setSelectedNodeId(target.id);
+                              setExpandedIds((prev) =>
+                                new Set([...prev, ...(target.parentId ? [target.parentId] : []), target.id])
+                              );
+                            }
+                          },
                       };
                     }),
                   ...Array.from(splitTagMap.values()).map((t) => {
@@ -906,9 +911,9 @@ export function HierarchicalClassifierPage({
                       onClick: isCurrent
                         ? undefined
                         : () => {
-                            setSelectedNodeId(t.nodeId);
-                            setExpandedIds((prev) => new Set([...prev, ...t.ancestorIds]));
-                          },
+                          setSelectedNodeId(t.nodeId);
+                          setExpandedIds((prev) => new Set([...prev, ...t.ancestorIds]));
+                        },
                     };
                   }),
                 ];

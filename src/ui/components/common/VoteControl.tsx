@@ -1,9 +1,16 @@
 import React from "react";
+import { ThumbDownIcon, ThumbUpIcon } from "./VoteIcons";
 
 export interface VoteControlProps {
   vote?: "hot" | "not" | "up" | "down" | null;
   onVote: (direction: "hot" | "not") => void;
   size?: "sm" | "md";
+  centerSlot?: React.ReactNode;
+  downTitle?: string;
+  upTitle?: string;
+  downAriaLabel?: string;
+  upAriaLabel?: string;
+  stopPropagation?: boolean;
   className?: string;
   ariaLabel?: string;
 }
@@ -12,6 +19,12 @@ export function VoteControl({
   vote,
   onVote,
   size = "md",
+  centerSlot,
+  downTitle,
+  upTitle,
+  downAriaLabel = "Downvote",
+  upAriaLabel = "Upvote",
+  stopPropagation = true,
   className = "",
   ariaLabel = "Article rating",
 }: VoteControlProps) {
@@ -28,36 +41,40 @@ export function VoteControl({
         type="button"
         className={`vote-circle-btn vote-btn-down ${isDownvoted ? "is-active" : ""}`}
         onClick={(e) => {
-          e.stopPropagation();
+          if (stopPropagation) e.stopPropagation();
           onVote("not");
         }}
         title={
-          isDownvoted
+          downTitle ||
+          (isDownvoted
             ? "Downvoted (Click to remove vote)"
-            : "Downvote (Not interested)"
+            : "Downvote (Not interested)")
         }
         aria-pressed={isDownvoted}
-        aria-label="Downvote"
+        aria-label={downAriaLabel}
       >
-        <span aria-hidden="true">▼</span>
+        <ThumbDownIcon />
       </button>
+
+      {centerSlot}
 
       <button
         type="button"
         className={`vote-circle-btn vote-btn-up ${isUpvoted ? "is-active" : ""}`}
         onClick={(e) => {
-          e.stopPropagation();
+          if (stopPropagation) e.stopPropagation();
           onVote("hot");
         }}
         title={
-          isUpvoted
+          upTitle ||
+          (isUpvoted
             ? "Upvoted (Click to remove vote)"
-            : "Upvote (High interest)"
+            : "Upvote (High interest)")
         }
         aria-pressed={isUpvoted}
-        aria-label="Upvote"
+        aria-label={upAriaLabel}
       >
-        <span aria-hidden="true">▲</span>
+        <ThumbUpIcon />
       </button>
     </div>
   );

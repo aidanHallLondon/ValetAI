@@ -64,3 +64,38 @@ export const Downvoted: Story = {
   },
 };
 
+export const WithCenterSlot: Story = {
+  render: () => {
+    const [weight, setWeight] = useState(2);
+    const [isRead, setIsRead] = useState(false);
+
+    return (
+      <div style={{ display: "flex", gap: "2rem", alignItems: "center", flexWrap: "wrap" }}>
+        <VoteControl
+          className="source-vote-group"
+          vote={weight > 0 ? "up" : weight < 0 ? "down" : null}
+          onVote={(dir) => setWeight((w) => w + (dir === "hot" ? 1 : -1))}
+          centerSlot={
+            <span className={`source-weight-badge ${weight > 0 ? "weight-positive" : weight < 0 ? "weight-negative" : "weight-neutral"}`}>
+              {weight > 0 ? `+${weight}` : weight}
+            </span>
+          }
+        />
+        <VoteControl
+          vote={isRead ? "up" : null}
+          onVote={() => {}}
+          centerSlot={
+            <button
+              type="button"
+              className={`vote-btn-read ${isRead ? "is-active" : ""}`}
+              onClick={() => setIsRead((r) => !r)}
+            >
+              {isRead ? "✓ Read" : "Read"}
+            </button>
+          }
+        />
+      </div>
+    );
+  },
+};
+

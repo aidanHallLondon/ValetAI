@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import type { SourceRecord } from "../../../db/schema";
 import { SuggestedSourceRow, type SuggestedSourceData } from "./SuggestedSourceRow";
 import { useToast } from "../../context/ToastContext";
+import { EmptyState } from "../common/EmptyState";
 
 export type SuggestedSource = SuggestedSourceData;
 
@@ -82,14 +83,13 @@ export function SuggestedSourcesList({
   };
 
   return (
-    <div className="suggested-sources-container">
+    <div className="suggested-sources-list-container suggested-sources-container">
       <div className="suggested-sources-header">
         <div className="section-title-wrapper">
           <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-            <span>✨</span>
             <span>Suggested Sources</span>
             {suggestedSources.length > 0 && (
-              <span className="nav-counter" style={{ fontSize: "0.76rem" }}>
+              <span className="suggested-sources-count">
                 {suggestedSources.length}
               </span>
             )}
@@ -100,24 +100,39 @@ export function SuggestedSourcesList({
         </div>
         <button
           type="button"
-          className="secondary-btn"
+          className="secondary-btn suggested-icon-btn"
           onClick={fetchSuggestions}
           disabled={isLoadingSuggestions}
-          style={{ height: "32px", padding: "0 12px", fontSize: "0.8rem", display: "inline-flex", alignItems: "center", gap: "6px" }}
+          title="Refresh suggested sources"
+          aria-label="Refresh suggested sources"
         >
-          <span className={isLoadingSuggestions ? "spin-icon" : ""}>↺</span>
-          <span>{isLoadingSuggestions ? "Checking…" : "Refresh Suggestions"}</span>
+          <svg
+            className={isLoadingSuggestions ? "spin-icon" : ""}
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+          </svg>
         </button>
       </div>
 
       {suggestedSources.length === 0 ? (
-        <div className="sources-empty-state" style={{ padding: "1.5rem" }}>
-          <p className="muted">
-            {isLoadingSuggestions
+        <EmptyState
+          className="sources-empty-state"
+          title={
+            isLoadingSuggestions
               ? "Scoring potential feeds against your preferences…"
-              : "All suggested sources have been added or none match at this time."}
-          </p>
-        </div>
+              : "All suggested sources have been added or none match at this time."
+          }
+        />
       ) : (
         <div className="sources-list suggested-sources-list">
           {suggestedSources.map((sug) => (

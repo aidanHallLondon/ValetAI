@@ -31,6 +31,7 @@ export interface AttachedEditorFrameProps {
   onUndo?: () => void;
   onRedo?: () => void;
   extraToolbar?: React.ReactNode;
+  ariaLabel?: string;
 }
 
 export function AttachedEditorFrame({
@@ -46,6 +47,7 @@ export function AttachedEditorFrame({
   onUndo,
   onRedo,
   extraToolbar,
+  ariaLabel,
 }: AttachedEditorFrameProps) {
   return (
     <div className="attached-editor-frame">
@@ -94,6 +96,7 @@ export function AttachedEditorFrame({
       <textarea
         id={id}
         className="attached-editor-textarea"
+        aria-label={ariaLabel || placeholder || `Prompt editor ${id}`}
         rows={rows}
         value={value}
         onChange={(e) => onChange(e.target.value)}

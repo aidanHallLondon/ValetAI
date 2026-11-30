@@ -46,8 +46,8 @@ type Story = StoryObj<typeof TokenCostModal>;
 
 export const EmbeddedView: Story = {
   render: () => (
-    <div style={{ maxWidth: 740, padding: "1.5rem", background: "var(--surface-canvas)" }}>
-      <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)", overflow: "hidden" }}>
+    <div style={{ maxWidth: 740, padding: "1.5rem", background: "var(--surface-background)" }}>
+      <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--primitive-radius-lg)", overflow: "hidden" }}>
         <TokenCostView isEmbedded={true} initialData={mockTelemetry} onClose={() => {}} />
       </div>
     </div>
@@ -85,7 +85,7 @@ export const Anatomy: Story = {
         primitives={["Modal", "Card", "Badge", "Button"]}
         tokens={["--surface-dialog", "--color-accent-default", "--border-strong", "--shadow-modal"]}
       >
-        <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-lg)", overflow: "hidden" }}>
+        <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--primitive-radius-lg)", overflow: "hidden" }}>
           <TokenCostView isEmbedded={true} initialData={mockTelemetry} onClose={() => {}} />
         </div>
       </ComponentAnatomy>

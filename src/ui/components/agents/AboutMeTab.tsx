@@ -58,6 +58,7 @@ export function AboutMeTab({
           <button
             type="button"
             className="close-btn"
+            aria-label="Dismiss notification"
             onClick={() => setAssistantToast(null)}
             style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer" }}
           >
@@ -99,6 +100,7 @@ export function AboutMeTab({
             id="aboutMePreferencesNotes"
             ref={preferencesTextareaRef}
             className="attached-editor-textarea"
+            aria-label="Personal preferences and rules"
             rows={9}
             value={userPreferencesNotes || ""}
             onChange={(e) => updateField("userPreferencesNotes", e.target.value)}

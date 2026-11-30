@@ -7,6 +7,7 @@ import { CuratorAgentTab } from "../CuratorAgentTab";
 import { AssistantAgentTab } from "../AssistantAgentTab";
 import { SupervisorAgentTab } from "../SupervisorAgentTab";
 import { AboutMeTab } from "../AboutMeTab";
+import { BotTimingRow } from "../common/BotTimingRow";
 import type { ModelSettings } from "../../../../db/schema";
 import { CONFIG } from "../../../../config";
 import { AGENT_BOTS, type AgentId } from "../../../utils/agents";
@@ -30,6 +31,9 @@ export default meta;
 const initialSettings: ModelSettings = {
   llmBaseUrl: CONFIG.LM_STUDIO.DEFAULT_BASE_URL,
   llmModel: CONFIG.LM_STUDIO.MODELS.LLM,
+  llmModelPreferences: [CONFIG.LM_STUDIO.MODELS.LLM],
+  preferLoadedModel: true,
+  autoFallbackToAvailableModel: true,
   llmApiKey: "",
   useCommonServerForThinking: true,
   thinkingBaseUrl: "",
@@ -56,6 +60,9 @@ const initialSettings: ModelSettings = {
   curatorSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_CURATOR_SYSTEM_PROMPT,
   scoutEnabled: true,
   scoutModel: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL,
+  scoutModelPreferences: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL
+    ? [CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL]
+    : [],
   scoutMinScore: 60,
   scoutSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT,
   scoutPromptTemplate: CONFIG.LM_STUDIO.DEFAULT_SCOUT_PROMPT_TEMPLATE,
@@ -69,13 +76,11 @@ const initialSettings: ModelSettings = {
 
 function renderTimingRow(botId: AgentId, name: string) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: "10px", marginTop: "8px", fontSize: "0.8rem", color: "var(--color-foreground-secondary)" }}>
-      <span>⏱️ Avg Execution: <strong style={{ color: "var(--color-foreground-primary)" }}>1.42s</strong></span>
-      <span>•</span>
-      <span>Last Run: <strong style={{ color: "var(--color-foreground-primary)" }}>3m ago</strong></span>
-      <span>•</span>
-      <span>Status: <strong style={{ color: "var(--color-status-success)" }}>Healthy</strong></span>
-    </div>
+    <BotTimingRow
+      botKey={botId}
+      botName={name}
+      timing={{ avgMs: 1420, lastMs: 980, count: 14 }}
+    />
   );
 }
 
@@ -85,9 +90,9 @@ export const Anatomy: StoryObj = {
       <div style={{ maxWidth: 960, padding: "1rem" }}>
         <ComponentAnatomy
           level="Layout"
-          componentName="AgentViews"
+          componentName="AgentTabs"
           description="Full-page agent workspace templates combining character identity headers, execution statistics, and interactive prompt editors."
-          complex={["AttachedEditorFrame", "PromptAuditorWidget"]}
+          complex={["AttachedEditorFrame", "BotTimingRow", "PromptAuditorWidget"]}
           primitives={["BotAvatar", "Button", "Input", "Toggle", "Card"]}
           tokens={["--color-agent-scout", "--color-agent-reader", "--color-agent-curator", "--color-status-success"]}
         />

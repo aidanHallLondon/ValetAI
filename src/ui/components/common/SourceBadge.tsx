@@ -7,6 +7,7 @@ export interface SourceBadgeProps {
   domain?: string;
   isCluster?: boolean;
   clusterCount?: number;
+  articleCount?: number;
   onClick?: (e: React.MouseEvent) => void;
   className?: string;
   title?: string;
@@ -20,17 +21,24 @@ export function SourceBadge({
   domain,
   isCluster = false,
   clusterCount = 0,
+  articleCount,
   onClick,
   className = "",
   title: customTitle,
   size = "md",
 }: SourceBadgeProps) {
   const isMultiSource = !isCluster && Boolean(sources && sources.length > 1);
+  const hasMultipleArticles = typeof articleCount === "number" && articleCount > 1;
   const isInteractive = Boolean(onClick);
 
   // Compute domain favicon if not explicitly provided
-  let effectiveFavicon = faviconUrl;
-  if (!effectiveFavicon && domain) {
+  const isSystemDomain =
+    domain === "system" ||
+    sourceName === "Valet Feedback" ||
+    sourceName === "App Status" ||
+    sourceName === "Valet Status";
+  let effectiveFavicon = isSystemDomain ? null : faviconUrl;
+  if (!isSystemDomain && !effectiveFavicon && domain) {
     effectiveFavicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;
   }
 
@@ -43,11 +51,21 @@ export function SourceBadge({
       effectiveTitle = `${clusterCount + 1} clustered coverage sources. Click to open story view.`;
       ariaLabel = `Story cluster: ${clusterCount + 1} sources`;
     } else if (isMultiSource && sources) {
-      effectiveTitle = `Multiple coverage sources: ${sources.join(", ")}`;
-      ariaLabel = `Sources: ${sources.join(", ")}`;
+      if (hasMultipleArticles) {
+        effectiveTitle = `${articleCount} articles from ${sources.join(", ")}`;
+        ariaLabel = `${articleCount} articles from ${sources.length} sources: ${sources.join(", ")}`;
+      } else {
+        effectiveTitle = `Multiple coverage sources: ${sources.join(", ")}`;
+        ariaLabel = `Sources: ${sources.join(", ")}`;
+      }
     } else if (sourceName) {
-      effectiveTitle = onClick ? `Filter feed by ${sourceName}` : sourceName;
-      ariaLabel = `Source: ${sourceName}`;
+      if (hasMultipleArticles) {
+        effectiveTitle = `${sourceName} (${articleCount} articles)`;
+        ariaLabel = `Source: ${sourceName}, ${articleCount} articles`;
+      } else {
+        effectiveTitle = onClick ? `Filter feed by ${sourceName}` : sourceName;
+        ariaLabel = `Source: ${sourceName}`;
+      }
     }
   }
 
@@ -80,7 +98,7 @@ export function SourceBadge({
             <path d="M6 3h13a2 2 0 0 1 2 2v13" />
           </svg>
           <span className="source-badge-multi-pill">
-            {sources?.length || 2}
+            {hasMultipleArticles ? articleCount : sources?.length || 2}
           </span>
         </>
       ) : (
@@ -90,10 +108,30 @@ export function SourceBadge({
               src={effectiveFavicon}
               alt=""
               className="source-badge-favicon"
+              draggable={false}
               onError={(e) => {
                 (e.target as HTMLElement).style.display = "none";
               }}
             />
+          ) : isSystemDomain ? (
+            <svg
+              className="source-badge-favicon"
+              width="14"
+              height="14"
+              viewBox="0 0 38 38"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <rect x="2" y="2" width="34" height="34" rx="8" fill="#046090" />
+              <path
+                d="M11.5 12.5L18.6 22.8L25.5 12.5"
+                stroke="#ffffff"
+                strokeWidth="3.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
           ) : (
             <span className="source-badge-fallback" aria-hidden="true">
               📰
@@ -102,6 +140,11 @@ export function SourceBadge({
           {sourceName && (
             <span className="source-badge-name" title={sourceName}>
               {sourceName}
+            </span>
+          )}
+          {hasMultipleArticles && (
+            <span className="source-badge-multi-pill">
+              {articleCount}
             </span>
           )}
         </>

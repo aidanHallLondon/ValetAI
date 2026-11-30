@@ -52,7 +52,7 @@ const mockItem: HydratedContentRecord = {
 
 export const FullyProcessed: Story = {
   render: () => (
-    <div style={{ padding: "1.5rem", background: "var(--surface-canvas)" }}>
+    <div style={{ padding: "1.5rem", background: "var(--surface-background)" }}>
       <table className="library-pipeline-table" style={{ width: "100%", borderCollapse: "collapse" }}>
         <tbody>
           <PipelineTableRow
@@ -74,7 +74,7 @@ export const FullyProcessed: Story = {
 
 export const InProcessingQueue: Story = {
   render: () => (
-    <div style={{ padding: "1.5rem", background: "var(--surface-canvas)" }}>
+    <div style={{ padding: "1.5rem", background: "var(--surface-background)" }}>
       <table className="library-pipeline-table" style={{ width: "100%", borderCollapse: "collapse" }}>
         <tbody>
           <PipelineTableRow

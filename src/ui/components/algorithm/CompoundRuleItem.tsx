@@ -1,5 +1,6 @@
 import React from "react";
 import { normalizeTagKey } from "../../utils/algorithm";
+import { VoteControl } from "../common/VoteControl";
 
 export interface CompoundRuleData {
   id: string;
@@ -72,27 +73,17 @@ export function CompoundRuleItem({
       </button>
 
       <div className="compound-actions-lockup">
-        <div className="source-vote-group" role="group" aria-label="Vote on rule">
-          <button
-            type="button"
-            className={`vote-circle-btn vote-btn-down ${rule.weight < 0 ? "is-active" : ""}`}
-            onClick={() => onSetWeight(rule.id, rule.type, -1)}
-            title="Downvote this rule"
-            aria-label="Downvote rule"
-          >
-            ▼
-          </button>
-
-          <button
-            type="button"
-            className={`vote-circle-btn vote-btn-up ${rule.weight > 0 ? "is-active" : ""}`}
-            onClick={() => onSetWeight(rule.id, rule.type, 1)}
-            title="Upvote this rule"
-            aria-label="Upvote rule"
-          >
-            ▲
-          </button>
-        </div>
+        <VoteControl
+          className="source-vote-group"
+          vote={rule.weight < 0 ? "down" : rule.weight > 0 ? "up" : null}
+          onVote={(dir) => onSetWeight(rule.id, rule.type, dir === "hot" ? 1 : -1)}
+          downTitle="Downvote this rule"
+          upTitle="Upvote this rule"
+          downAriaLabel="Downvote rule"
+          upAriaLabel="Upvote rule"
+          ariaLabel="Vote on rule"
+          stopPropagation={false}
+        />
 
         <button
           type="button"

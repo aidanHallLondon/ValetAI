@@ -1,4 +1,5 @@
 import type { HydratedContentRecord } from "../../db/schema";
+import { parseUtcTimestampMs } from "./time";
 
 export type TokenType = "source" | "category" | "entity";
 
@@ -79,6 +80,71 @@ export function normalizeTokenKey(token: string): string {
 export const normalizeTagKey = normalizeTokenKey;
 
 /**
+ * Legacy category labels mapped to current canonical IPTC labels.
+ */
+export const LEGACY_TOKEN_ALIASES: Record<string, string> = {
+  "football & soccer": "football",
+  "tennis, golf & athletics": "tennis & golf",
+  "celebrity & royals": "celebrity",
+  "music & concerts": "music",
+  "science & technology": "science & tech",
+  "artificial intelligence": "ai",
+  sports: "sport",
+};
+
+const CANONICAL_TO_LEGACY: Record<string, string[]> = {};
+for (const [legacyKey, canonicalKey] of Object.entries(LEGACY_TOKEN_ALIASES)) {
+  if (!CANONICAL_TO_LEGACY[canonicalKey]) {
+    CANONICAL_TO_LEGACY[canonicalKey] = [];
+  }
+  CANONICAL_TO_LEGACY[canonicalKey].push(legacyKey);
+}
+
+/**
+ * Canonical parent-to-child topic map used when full category paths are absent.
+ */
+export const IPTC_PARENT_CHILDREN: Record<string, string[]> = {
+  sport: [
+    "football",
+    "rugby",
+    "cricket",
+    "motorsport",
+    "tennis & golf",
+    "other sports",
+    "f1",
+    "formula 1",
+  ],
+  "science & tech": ["ai", "hardware", "software & cloud", "cybersecurity", "space & science"],
+  culture: ["film & tv", "music", "gaming", "celebrity"],
+  politics: ["public policy", "elections"],
+  economic: ["markets", "retail", "macroeconomy"],
+  "crime & law": ["policing", "courts & trials"],
+  war: ["armed conflict", "geopolitics"],
+  society: ["local life", "education", "obituaries"],
+};
+
+/**
+ * Maps legacy renamed topic keys to their canonical lowercase keys.
+ */
+export function canonicalizeTokenKey(token: string): string {
+  const norm = normalizeTokenKey(token);
+  return LEGACY_TOKEN_ALIASES[norm] ?? norm;
+}
+
+function getLookupCandidateKeys(key: string): string[] {
+  const norm = normalizeTokenKey(key);
+  const canon = canonicalizeTokenKey(norm);
+  const candidates = new Set<string>([key, norm, canon]);
+  const legacyList = CANONICAL_TO_LEGACY[canon];
+  if (legacyList) {
+    for (const legacyKey of legacyList) {
+      candidates.add(legacyKey);
+    }
+  }
+  return Array.from(candidates);
+}
+
+/**
  * Creates an alphabetically sorted composite key for two tokens.
  */
 export function createTokenSetKey(tokenA: string, tokenB: string): string {
@@ -107,23 +173,95 @@ export const formatTemperature = (w: number) => formatWeightLabel(w);
 export const getTemperatureLabel = (w: number, muted = false) => formatWeightLabel(w, muted);
 
 /**
- * Safe accessor for a token's current weight (-3 to +3).
+ * Returns the current integer weight for a token key.
  */
 export function getTokenWeight(prefs: AlgorithmPreferences | undefined, key: string): number {
   if (!prefs) return 0;
   const weights = prefs.tokenWeights || prefs.tagTemperatures || {};
-  const norm = normalizeTokenKey(key);
-  return weights[norm] ?? weights[key] ?? 0;
+  for (const candidate of getLookupCandidateKeys(key)) {
+    if (typeof weights[candidate] === "number") {
+      return weights[candidate];
+    }
+  }
+  return 0;
 }
 
 /**
- * Safe accessor to check if a token is explicitly blocked / muted.
+ * Checks whether a token key is explicitly blocked or muted.
  */
 export function isTokenMuted(prefs: AlgorithmPreferences | undefined, key: string): boolean {
   if (!prefs) return false;
   const muted = prefs.tokenMuted || prefs.tagMuted || {};
-  const norm = normalizeTokenKey(key);
-  return Boolean(muted[norm] ?? muted[key]);
+  for (const candidate of getLookupCandidateKeys(key)) {
+    if (muted[candidate] === true) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Migrates legacy renamed category keys into canonical lowercase keys.
+ */
+export function migrateLegacyPreferenceKeys(prefs: AlgorithmPreferences): AlgorithmPreferences {
+  const migrateNumericRecord = (raw: Record<string, number> | undefined): Record<string, number> => {
+    const out: Record<string, number> = {};
+    if (!raw) return out;
+    // Preserve explicit canonical entries first, then fold legacy keys if canonical is absent.
+    for (const [k, v] of Object.entries(raw)) {
+      const norm = normalizeTokenKey(k);
+      if (LEGACY_TOKEN_ALIASES[norm] === undefined && typeof v === "number") {
+        out[norm] = v;
+      }
+    }
+    for (const [k, v] of Object.entries(raw)) {
+      const canon = canonicalizeTokenKey(k);
+      if (typeof v === "number" && out[canon] === undefined) {
+        out[canon] = v;
+      }
+    }
+    return out;
+  };
+
+  const migrateBooleanRecord = (raw: Record<string, boolean> | undefined): Record<string, boolean> => {
+    const out: Record<string, boolean> = {};
+    if (!raw) return out;
+    for (const [k, v] of Object.entries(raw)) {
+      if (!v) continue;
+      const canon = canonicalizeTokenKey(k);
+      out[canon] = true;
+    }
+    return out;
+  };
+
+  const nextWeights = migrateNumericRecord(prefs.tokenWeights || prefs.tagTemperatures);
+  const nextMuted = migrateBooleanRecord(prefs.tokenMuted || prefs.tagMuted);
+  const nextVectors: Record<string, VotedVector> = { ...(prefs.votedVectors || {}) };
+
+  for (const [k, vec] of Object.entries(prefs.votedVectors || {})) {
+    if (!vec || !Array.isArray(vec.tags) || vec.tags.length !== 1) continue;
+    const normSingle = normalizeTokenKey(vec.tags[0]);
+    const canonSingle = canonicalizeTokenKey(normSingle);
+    if (canonSingle !== normSingle) {
+      if (!nextVectors[canonSingle]) {
+        nextVectors[canonSingle] = {
+          ...vec,
+          id: canonSingle,
+          tags: [canonSingle],
+        };
+      }
+      delete nextVectors[k];
+    }
+  }
+
+  return {
+    ...prefs,
+    tokenWeights: nextWeights,
+    tagTemperatures: nextWeights,
+    tokenMuted: nextMuted,
+    tagMuted: nextMuted,
+    votedVectors: nextVectors,
+  };
 }
 
 /**
@@ -143,8 +281,8 @@ export function getArticleVote(prefs: AlgorithmPreferences | undefined, id: numb
  */
 export function getWeightBadgeText(weight: number, isMuted = false): string {
   if (isMuted) return "🚫 Blocked";
-  if (weight > 0) return `▲ +${weight}`;
-  if (weight < 0) return `▼ ${weight}`;
+  if (weight > 0) return `👍 +${weight}`;
+  if (weight < 0) return `👎 ${weight}`;
   return "Neutral";
 }
 
@@ -220,8 +358,12 @@ export function extractArticleTags(
   if (item.source_name && item.source_name.trim()) {
     tags.push(normalizeTokenKey(item.source_name));
   }
+  const hasRichCategories = extraCategoryLabels.some((cat) => Boolean(cat && cat.trim()));
   if (item.analysis?.category && item.analysis.category.trim()) {
-    tags.push(normalizeTokenKey(item.analysis.category));
+    const analysisCat = normalizeTokenKey(item.analysis.category);
+    if (!(hasRichCategories && analysisCat === "general")) {
+      tags.push(analysisCat);
+    }
   }
   for (const cat of extraCategoryLabels) {
     if (cat && cat.trim()) {
@@ -366,7 +508,7 @@ export interface ArticleScoreResult {
 }
 
 /**
- * Converts integer weights into multiplier scaling factors for ranking.
+ * Converts integer source weights into scaling multipliers for ranking.
  */
 export function weightToSourceMultiplier(weight: number): number {
   switch (weight) {
@@ -385,10 +527,25 @@ export function weightToSourceMultiplier(weight: number): number {
     case -3:
       return 0.1; // -90% suppressed
     default:
-      if (weight > 3) return Number((2.5 + (weight - 3) * 0.3).toFixed(2));
+      if (weight > 3) {
+        return Math.min(2.8, Number((2.5 + (weight - 3) * 0.05).toFixed(2)));
+      }
       if (weight < -3) return 0.05;
       return 1.0;
   }
+}
+
+/**
+ * Converts integer topic weights into strong multiplicative factors.
+ */
+export function weightToTopicMultiplier(weight: number): number {
+  if (weight >= 3) return 2.1;
+  if (weight === 2) return 1.6;
+  if (weight === 1) return 1.25;
+  if (weight === 0) return 1.0;
+  if (weight === -1) return 0.55;
+  if (weight === -2) return 0.25;
+  return 0.05;
 }
 
 /**
@@ -397,10 +554,8 @@ export function weightToSourceMultiplier(weight: number): number {
 export function calculateArticleEffectiveScore(
   item: HydratedContentRecord,
   prefs: AlgorithmPreferences,
-  options?: { categoryLabels?: string[]; tasteScore?: number }
+  options?: { categoryLabels?: string[]; categoryPaths?: string[][]; tasteScore?: number }
 ): ArticleScoreResult {
-  const tokenWeights = prefs.tokenWeights || prefs.tagTemperatures || {};
-  const tokenMuted = prefs.tokenMuted || prefs.tagMuted || {};
   const tokenSetWeights = prefs.tokenSetWeights || prefs.comboTemperatures || {};
   const votedVectors = prefs.votedVectors || {};
 
@@ -409,9 +564,48 @@ export function calculateArticleEffectiveScore(
 
   // Extract all tag keys from this article (including hierarchical classifier categories)
   const allTokenKeys = extractArticleTags(item, options?.categoryLabels || []);
+  const sKey = item.source_name ? normalizeTokenKey(item.source_name) : "";
+  const normalizedPaths = (options?.categoryPaths || []).map((pathLabels) =>
+    pathLabels.map(canonicalizeTokenKey)
+  );
+  const nonSourceTokenKeys = allTokenKeys.filter((k) => k !== sKey);
+  const nonGeneralArticleTags = allTokenKeys.filter((k) => canonicalizeTokenKey(k) !== "general");
 
-  // Check if any tag on this article is explicitly blocked/muted
-  const isMuted = allTokenKeys.some((k) => tokenMuted[k] === true);
+  const hasBoostedUnmutedTag = (candidateKey: string): boolean =>
+    !isTokenMuted(prefs, candidateKey) && getTokenWeight(prefs, candidateKey) > 0;
+
+  // Rescues a parent topic only when one of its descendant subtopics is boosted.
+  const isParentRescuedByBoostedChild = (parentKey: string): boolean => {
+    const canonParent = canonicalizeTokenKey(parentKey);
+    if (canonParent === sKey) return false;
+
+    for (const pathLabels of normalizedPaths) {
+      const parentIdx = pathLabels.indexOf(canonParent);
+      if (parentIdx === -1) continue;
+      for (let i = parentIdx + 1; i < pathLabels.length; i++) {
+        const childCanon = pathLabels[i];
+        if (nonSourceTokenKeys.some((k) => canonicalizeTokenKey(k) === childCanon) && hasBoostedUnmutedTag(childCanon)) {
+          return true;
+        }
+      }
+    }
+
+    const mappedChildren = IPTC_PARENT_CHILDREN[canonParent];
+    if (mappedChildren) {
+      for (const key of nonSourceTokenKeys) {
+        const canonKey = canonicalizeTokenKey(key);
+        if (mappedChildren.includes(canonKey) && hasBoostedUnmutedTag(canonKey)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  };
+
+  // Check if any tag on this article is explicitly blocked/muted (unless rescued by a boosted child).
+  const isMuted = allTokenKeys.some(
+    (k) => isTokenMuted(prefs, k) && !isParentRescuedByBoostedChild(k)
+  );
   if (isMuted) {
     return {
       rankScore: 0,
@@ -433,41 +627,62 @@ export function calculateArticleEffectiveScore(
   }
 
   // 1. Source Multiplier
-  const sKey = item.source_name ? normalizeTokenKey(item.source_name) : "";
-  const sourceWeight = sKey ? (tokenWeights[sKey] ?? 0) : 0;
+  const sourceWeight = sKey ? getTokenWeight(prefs, sKey) : 0;
   const sourceMultiplier = weightToSourceMultiplier(sourceWeight);
 
-  // 2. Vector & Non-Source Concept Multipliers
+  // 2. Topic, Vector & Compound Concept Multipliers
   const appliedTokens: Array<{ name: string; weight: number }> = [];
-  let vectorDelta = 0;
+  let topicMultiplier = 1.0;
+  const seenCanonTopics = new Set<string>();
 
-  // Compare against multi-tag voted vectors using Cosine Similarity
-  for (const vec of Object.values(votedVectors)) {
-    if (!vec || vec.weight === 0 || !vec.tags || vec.tags.length === 0) continue;
-    // Skip 1-tag vector that matches the source (source is boosted directly above)
-    if (vec.tags.length === 1 && normalizeTokenKey(vec.tags[0]) === sKey) {
+  for (const key of nonSourceTokenKeys) {
+    const canonKey = canonicalizeTokenKey(key);
+    if (seenCanonTopics.has(canonKey)) continue;
+    seenCanonTopics.add(canonKey);
+
+    let w = getTokenWeight(prefs, key);
+    if (w === 0) {
+      const vecSingle = votedVectors[key] || votedVectors[canonKey];
+      if (vecSingle && vecSingle.tags.length === 1) {
+        w = vecSingle.weight;
+      }
+    }
+    if (w === 0) continue;
+    if (w < 0 && isParentRescuedByBoostedChild(canonKey)) {
+      appliedTokens.push({ name: `${key} (exception active)`, weight: 0 });
       continue;
     }
-    const sim = computeTagSimilarity(allTokenKeys, vec.tags);
+
+    topicMultiplier *= weightToTopicMultiplier(w);
+    appliedTokens.push({ name: key, weight: w });
+  }
+  topicMultiplier = Math.max(0.03, Math.min(3.0, topicMultiplier));
+
+  let vectorDelta = 0;
+
+  // Compare against multi-tag voted vectors using Cosine Similarity (ignoring placeholder "general")
+  for (const vec of Object.values(votedVectors)) {
+    if (!vec || vec.weight === 0 || !vec.tags || vec.tags.length <= 1) continue;
+    const filteredVecTags = vec.tags
+      .map((t) => normalizeTokenKey(t))
+      .filter((t) => canonicalizeTokenKey(t) !== "general");
+    if (filteredVecTags.length === 0) continue;
+
+    // Require at least one non-source topic tag to overlap so a source alone never matches unrelated topics.
+    const articleNonSourceSet = new Set(nonSourceTokenKeys.map(canonicalizeTokenKey));
+    const hasTopicOverlap = filteredVecTags.some(
+      (t) => normalizeTokenKey(t) !== sKey && articleNonSourceSet.has(canonicalizeTokenKey(t))
+    );
+    if (!hasTopicOverlap) continue;
+
+    const sim = computeTagSimilarity(nonGeneralArticleTags, filteredVecTags);
     if (sim > 0.05) {
-      const delta = sim * vec.weight * 0.15;
+      const delta = sim * vec.weight * 0.25;
       vectorDelta += delta;
       appliedTokens.push({
         name: vec.label || vec.tags.slice(0, 3).join(" + "),
         weight: vec.weight,
       });
-    }
-  }
-
-  // Individual non-source token weights
-  for (const key of allTokenKeys) {
-    if (key === sKey) continue;
-    if (tokenWeights[key] && !votedVectors[key]) {
-      const w = tokenWeights[key];
-      const sim = 1 / Math.sqrt(Math.max(1, allTokenKeys.length));
-      const delta = sim * w * 0.12;
-      vectorDelta += delta;
-      appliedTokens.push({ name: key, weight: w });
     }
   }
 
@@ -477,7 +692,7 @@ export function calculateArticleEffectiveScore(
       const setKey = createTokenSetKey(allTokenKeys[i], allTokenKeys[j]);
       if (tokenSetWeights[setKey]) {
         const w = tokenSetWeights[setKey];
-        vectorDelta += w * 0.10;
+        vectorDelta += w * 0.15;
         appliedTokens.push({
           name: `${allTokenKeys[i]} + ${allTokenKeys[j]}`,
           weight: w,
@@ -486,15 +701,15 @@ export function calculateArticleEffectiveScore(
     }
   }
 
-  // Clamped vector multiplier between 0.15x and 3.0x
+  // Combine direct topic suppression/boost with multi-tag vector delta
   const vectorMultiplier = Number(
-    Math.max(0.15, Math.min(3.0, 1.0 + vectorDelta)).toFixed(2)
+    Math.max(0.03, Math.min(3.0, topicMultiplier * Math.max(0.25, 1.0 + vectorDelta))).toFixed(2)
   );
 
   // Semantic taste multiplier from reads, votes, swipes, and category centroids
   const tasteScore = options?.tasteScore ?? 0;
   const tasteMultiplier = Number(
-    Math.max(0.5, Math.min(1.6, 1.0 + tasteScore * 0.6)).toFixed(2)
+    Math.max(0.35, Math.min(1.6, 1.0 + tasteScore * 0.6)).toFixed(2)
   );
 
   // 3. Multiplicative Base Value
@@ -503,9 +718,9 @@ export function calculateArticleEffectiveScore(
 
   // 4. Time Gravity Decay (Gentle 12-hour half-life curve)
   // Decay = 1 + (AgeInHours / 12)^1.2
-  const articleTime = new Date(item.published_at || item.created_at).getTime();
+  const articleTime = parseUtcTimestampMs(item.published_at || item.created_at);
   const now = Date.now();
-  const ageMs = Math.max(0, now - articleTime);
+  const ageMs = articleTime > 0 ? Math.max(0, now - articleTime) : 0;
   const ageHours = ageMs / (1000 * 60 * 60);
   const decayFactor = Number((1 + Math.pow(ageHours / 12, 1.2)).toFixed(2));
   const rankScore = Number((rawBase / decayFactor).toFixed(2));

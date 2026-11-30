@@ -1,10 +1,12 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useId } from "react";
 
 export interface ModalProps {
   isOpen: boolean;
   onClose: () => void;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
+  hideHeader?: boolean;
+  ariaLabelledBy?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
   size?: "sm" | "md" | "lg" | "xl";
@@ -18,6 +20,8 @@ export function Modal({
   onClose,
   title,
   subtitle,
+  hideHeader = false,
+  ariaLabelledBy,
   children,
   footer,
   size = "md",
@@ -25,6 +29,9 @@ export function Modal({
   closeOnBackdrop = true,
   closeOnEscape = true,
 }: ModalProps) {
+  const generatedTitleId = useId();
+  const resolvedTitleId = ariaLabelledBy || (!hideHeader && title ? generatedTitleId : undefined);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -56,12 +63,17 @@ export function Modal({
       }}
       role="dialog"
       aria-modal="true"
+      aria-labelledby={resolvedTitleId}
     >
       <div className={`valet-modal-dialog valet-modal-dialog-${size} ${className}`.trim()}>
-        {(title || subtitle) && (
+        {!hideHeader && (title || subtitle) && (
           <div className="valet-modal-header">
             <div>
-              {title && <h3 className="valet-modal-title">{title}</h3>}
+              {title && (
+                <h3 id={resolvedTitleId} className="valet-modal-title">
+                  {title}
+                </h3>
+              )}
               {subtitle && <p className="valet-card-description">{subtitle}</p>}
             </div>
             <button

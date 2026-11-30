@@ -35,15 +35,16 @@ export const Anatomy: StoryObj = {
           level="Layout"
           componentName="FeedView"
           description="Main editorial reading feed stream combining unified filter controls and ranked cards."
-          complex={["FeedCard", "FeedFilterBar", "EmptyState", "FeedCardMetaRow"]}
-          combined={["LayoutSwitcher"]}
-          primitives={["BotAvatar", "Button", "Badge", "Toggle"]}
+          complex={["FeedCard", "FeedFilterBar"]}
+          combined={["LayoutSwitcher", "SegmentedRadioGroup", "EmptyState", "Toast"]}
+          primitives={["BotAvatar", "VoteIcons"]}
           tokens={["--surface-background", "--surface-card", "--color-accent-default", "--border-subtle"]}
         >
           <div style={{ height: "650px", overflow: "hidden", border: "1px solid var(--border-subtle)", borderRadius: "var(--primitive-radius-md)" }}>
             <FeedView
               items={items}
               preferences={preferences}
+              classifierState={null}
               onUpdatePreferences={setPreferences}
               onSelectItem={(item) => alert(`Selected: ${item.analysis?.title || item.raw_text}`)}
               activeMode={activeMode}
@@ -74,6 +75,7 @@ export const DefaultFeed: StoryObj = {
         <FeedView
           items={items}
           preferences={preferences}
+          classifierState={null}
           onUpdatePreferences={setPreferences}
           onSelectItem={(item) => alert(`Selected: ${item.analysis?.title || item.raw_text}`)}
           onMarkRead={handleMarkRead}

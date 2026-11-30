@@ -124,6 +124,7 @@ export function SupervisorAgentTab({
           <textarea
             ref={auditorPromptRef}
             className="attached-editor-textarea"
+            aria-label="Prompt supervisor system directives"
             rows={6}
             value={form.promptAuditorSystemPrompt || ""}
             onChange={(e) => updateForm({ promptAuditorSystemPrompt: e.target.value })}
@@ -221,6 +222,7 @@ export function SupervisorAgentTab({
 
           <textarea
             className="attached-editor-textarea"
+            aria-label="Prompt sandbox test input"
             rows={10}
             value={sandboxPrompt}
             onChange={(e) => updateSandboxPrompt(e.target.value)}

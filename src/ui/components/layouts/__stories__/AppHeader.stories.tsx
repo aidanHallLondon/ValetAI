@@ -22,7 +22,7 @@ export default meta;
 
 export const Anatomy: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "categories" | "command">("command");
+    const [view, setView] = useState<"feed" | "command">("command");
     const [drawerOpen, setDrawerOpen] = useState(false);
 
     return (
@@ -31,7 +31,7 @@ export const Anatomy: StoryObj = {
           level="Layout"
           componentName="AppHeader"
           description="Global application header orchestrating primary mode switching, two-row settings navigation, and quick tools."
-          combined={["PauseToggle", "HeaderTokenBadge", "FontSizeToggle", "ThemeToggle"]}
+          combined={["HeaderTokenBadge", "FontSizeToggle", "ThemeToggle"]}
           primitives={["Button", "Badge"]}
           tokens={["--surface-card", "--border-subtle", "--color-accent-default", "--color-accent-text-on-btn"]}
         >
@@ -51,24 +51,32 @@ export const Anatomy: StoryObj = {
 
 export const FeedViewHeader: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "categories" | "command">("feed");
+    const [view, setView] = useState<"feed" | "command">("feed");
+    const [catDrawerOpen, setCatDrawerOpen] = useState(false);
 
     return (
       <div style={{ background: "var(--surface-background)", minHeight: "150px" }}>
         <AppHeader
           view={view}
           onViewChange={setView}
+          isCategoriesDrawerOpen={catDrawerOpen}
+          onToggleCategoriesDrawer={() => setCatDrawerOpen((prev) => !prev)}
+          activeCategoryCount={catDrawerOpen ? 1 : 0}
           onOpenTokenModal={() => alert("Token modal opened")}
           feedToolbar={
-            <div style={{ display: "flex", alignItems: "center", gap: "10px", width: "100%" }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px", width: "100%" }}>
               <span style={{ fontSize: "12px", color: "var(--color-foreground-secondary)" }}>
-                Row 2 Feed Toolbar (Layout Switcher + Filters)
+                Row 2 Feed Toolbar (Filters + Search)
+              </span>
+              <span style={{ fontSize: "12px", color: "var(--color-foreground-muted)" }}>
+                Layout Switcher (under Font / Theme)
               </span>
             </div>
           }
         />
         <div style={{ padding: "2rem", color: "var(--color-foreground-secondary)" }}>
-          Active View: <strong style={{ color: "var(--color-foreground-primary)" }}>{view.toUpperCase()}</strong> (Two rows: Mode switcher on row 1, feed filters on row 2)
+          Active View: <strong style={{ color: "var(--color-foreground-primary)" }}>{view.toUpperCase()}</strong>{" "}
+          | Categories Drawer: <strong>{catDrawerOpen ? "OPEN" : "CLOSED"}</strong>
         </div>
       </div>
     );
@@ -77,7 +85,7 @@ export const FeedViewHeader: StoryObj = {
 
 export const SettingsViewHeaderWithDrawerClosed: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "categories" | "command">("command");
+    const [view, setView] = useState<"feed" | "command">("command");
     const [drawerOpen, setDrawerOpen] = useState(false);
 
     return (
@@ -101,7 +109,7 @@ export const SettingsViewHeaderWithDrawerClosed: StoryObj = {
 
 export const SettingsViewHeaderWithDrawerOpen: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "categories" | "command">("command");
+    const [view, setView] = useState<"feed" | "command">("command");
     const [drawerOpen, setDrawerOpen] = useState(true);
 
     return (
@@ -124,7 +132,7 @@ export const SettingsViewHeaderWithDrawerOpen: StoryObj = {
 
 export const ReaderViewHeader: StoryObj = {
   render: () => {
-    const [view, setView] = useState<"feed" | "categories" | "command" | "reader">("reader");
+    const [view, setView] = useState<"feed" | "command" | "reader">("reader");
     const [vote, setVote] = useState<"hot" | "not" | null>("hot");
     const [isFollowed, setIsFollowed] = useState(true);
     const [isRead, setIsRead] = useState(false);

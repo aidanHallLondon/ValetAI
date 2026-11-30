@@ -1,21 +1,27 @@
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import type { HydratedContentRecord } from "../../../db/schema";
 import type {
   ClassifierNode,
   ClassifierPublicState,
 } from "../../../agent/hierarchical_classifier";
-import { FeedView } from "../feed/FeedView";
-import { formatHumanAge } from "../../utils/time";
+import { FeedView, type FeedExternalDismiss, type FeedViewProps } from "../feed/FeedView";
+import { EmptyState } from "../common/EmptyState";
+import { SteerableChip } from "../common/SteerableChip";
+import { VoteControl } from "../common/VoteControl";
+import { ThumbDownIcon, ThumbUpIcon } from "../common/VoteIcons";
+import { formatHumanAge, compareReadOrderDesc } from "../../utils/time";
 import { extractArticleNarrative } from "../../utils/articleNarrative";
 import {
   DEFAULT_PREFERENCES,
   extractArticleTags,
   getArticleVote,
   getTokenWeight,
+  isTokenMuted,
   normalizeTokenKey,
   recordVectorVote,
   type TagPreferencesState,
 } from "../../utils/algorithm";
+import type { SettingsTab } from "../../utils/settingsNavigation";
 
 export interface CategoriesViewProps {
   items: HydratedContentRecord[];
@@ -29,12 +35,23 @@ export interface CategoriesViewProps {
   activeMode: string;
   onChangeMode: (mode: string) => void;
   onOpenSettings: () => void;
+  onOpenSettingsTab?: (tab: SettingsTab) => void;
   onOpenClassifierSettings?: () => void;
   onNavigateToFeedFilter?: (
     type: "source" | "entity" | "category",
     value: string,
     additive: boolean
   ) => void;
+  initialTagFilter?: FeedViewProps["initialTagFilter"];
+  onClearExternalTagFilter?: () => void;
+  isDrawerOpen?: boolean;
+  defaultDrawerOpen?: boolean;
+  onDrawerOpenChange?: (open: boolean) => void;
+  onActiveCategoryCountChange?: (count: number) => void;
+  activeReaderItemIds?: number[];
+  externalDismiss?: FeedExternalDismiss | null;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
 }
 
 function collectSubtreeNodeIds(node: ClassifierNode): string[] {
@@ -74,8 +91,19 @@ export function CategoriesView({
   activeMode,
   onChangeMode,
   onOpenSettings,
+  onOpenSettingsTab,
   onOpenClassifierSettings,
   onNavigateToFeedFilter,
+  initialTagFilter = null,
+  onClearExternalTagFilter,
+  isDrawerOpen: controlledDrawerOpen,
+  defaultDrawerOpen = false,
+  onDrawerOpenChange,
+  onActiveCategoryCountChange,
+  activeReaderItemIds,
+  externalDismiss,
+  searchQuery,
+  onSearchChange,
 }: CategoriesViewProps) {
   const isControlledState = initialState !== undefined;
   const [runState, setRunState] = useState<ClassifierPublicState | null>(initialState ?? null);
@@ -101,12 +129,27 @@ export function CategoriesView({
     nodeId: string;
     position: "before" | "after";
   } | null>(null);
-  const [isDrawerOpen, setIsDrawerOpen] = useState(() => {
-    if (typeof window !== "undefined") {
-      return window.innerWidth >= 1024;
-    }
-    return false;
-  });
+  const [internalDrawerOpen, setInternalDrawerOpen] = useState<boolean>(defaultDrawerOpen);
+  const isDrawerOpen =
+    controlledDrawerOpen !== undefined ? controlledDrawerOpen : internalDrawerOpen;
+  const isDrawerOpenRef = useRef<boolean>(isDrawerOpen);
+  isDrawerOpenRef.current = isDrawerOpen;
+
+  const setIsDrawerOpen = useCallback(
+    (next: boolean | ((prev: boolean) => boolean)) => {
+      const resolved =
+        typeof next === "function" ? next(isDrawerOpenRef.current) : next;
+      if (controlledDrawerOpen === undefined) {
+        setInternalDrawerOpen(resolved);
+      }
+      onDrawerOpenChange?.(resolved);
+    },
+    [controlledDrawerOpen, onDrawerOpenChange]
+  );
+
+  useEffect(() => {
+    onActiveCategoryCountChange?.(selectedNodeIds.length);
+  }, [selectedNodeIds.length, onActiveCategoryCountChange]);
 
   const fetchClassifierState = useCallback(async () => {
     try {
@@ -145,23 +188,28 @@ export function CategoriesView({
     return () => clearInterval(timer);
   }, [runState?.status, fetchClassifierState, isControlledState]);
 
-  // Responsive drawer resize & toggle listeners (matching CommandCenter)
+  // Responsive drawer resize (skip auto-open when drawer is controlled by Feed header)
   useEffect(() => {
     let lastWidth = window.innerWidth;
     const handleResize = () => {
       const currentWidth = window.innerWidth;
       if (lastWidth >= 1024 && currentWidth < 1024) {
         setIsDrawerOpen(false);
-      } else if (lastWidth < 1024 && currentWidth >= 1024) {
+      } else if (
+        controlledDrawerOpen === undefined &&
+        lastWidth < 1024 &&
+        currentWidth >= 1024
+      ) {
         setIsDrawerOpen(true);
       }
       lastWidth = currentWidth;
     };
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, []);
+  }, [controlledDrawerOpen, setIsDrawerOpen]);
 
   useEffect(() => {
+    if (controlledDrawerOpen !== undefined) return;
     const handleToggleDrawer = () => setIsDrawerOpen((prev) => !prev);
     const handleOpenDrawer = () => setIsDrawerOpen(true);
     window.addEventListener("valet-toggle-drawer", handleToggleDrawer);
@@ -170,13 +218,29 @@ export function CategoriesView({
       window.removeEventListener("valet-toggle-drawer", handleToggleDrawer);
       window.removeEventListener("valet-open-drawer", handleOpenDrawer);
     };
-  }, []);
+  }, [controlledDrawerOpen, setIsDrawerOpen]);
 
   useEffect(() => {
+    if (controlledDrawerOpen !== undefined) return;
     window.dispatchEvent(
       new CustomEvent("valet-drawer-change", { detail: { open: isDrawerOpen } })
     );
-  }, [isDrawerOpen]);
+  }, [controlledDrawerOpen, isDrawerOpen]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === "Escape" &&
+        isDrawerOpen &&
+        window.innerWidth < 1024 &&
+        !document.querySelector(".valet-modal-overlay, dialog[open]")
+      ) {
+        setIsDrawerOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isDrawerOpen, setIsDrawerOpen]);
 
   const readArticleIds = useMemo(() => {
     const set = new Set<number>();
@@ -302,6 +366,22 @@ export function CategoriesView({
     });
   };
 
+  const handleToggleMuteTopic = (topicLabel: string) => {
+    const key = normalizeTokenKey(topicLabel);
+    const currentlyMuted = isTokenMuted(preferences, key);
+    const nextMuted = { ...(preferences.tokenMuted || preferences.tagMuted || {}) };
+    if (currentlyMuted) {
+      delete nextMuted[key];
+    } else {
+      nextMuted[key] = true;
+    }
+    onUpdatePreferences({
+      ...preferences,
+      tokenMuted: nextMuted,
+      tagMuted: nextMuted,
+    });
+  };
+
   const applyCategorySelection = useCallback(
     (
       nodeId: string | null,
@@ -313,11 +393,12 @@ export function CategoriesView({
         const additive = Boolean(options?.additive);
         const toggleIfSole = Boolean(options?.toggleIfSole);
         setSelectedNodeIds((prev) => {
-          const exists = prev.includes(nodeId);
-          if (additive) {
-            return exists ? prev.filter((id) => id !== nodeId) : [...prev, nodeId];
+          const cleanPrev = prev.filter((id) => id !== "__recent__");
+          const exists = cleanPrev.includes(nodeId);
+          if (additive && nodeId !== "__recent__" && nodeId !== "__uncategorized__") {
+            return exists ? cleanPrev.filter((id) => id !== nodeId) : [...cleanPrev, nodeId];
           }
-          if (toggleIfSole && exists && prev.length === 1) {
+          if (toggleIfSole && exists && cleanPrev.length === 1) {
             return [];
           }
           return [nodeId];
@@ -331,11 +412,11 @@ export function CategoriesView({
         }
       }
 
-      if (window.innerWidth < 1024) {
+      if (typeof window !== "undefined" && window.innerWidth < 1024) {
         setIsDrawerOpen(false);
       }
     },
-    [runState]
+    [runState, setIsDrawerOpen]
   );
 
   const handleCategoryTagClick = useCallback(
@@ -389,11 +470,7 @@ export function CategoriesView({
   const recentItems = useMemo(() => {
     return items
       .filter((it) => Boolean(it.is_read) || getArticleVote(preferences, it.id) !== null)
-      .sort((a, b) => {
-        const tA = new Date(a.updated_at || a.published_at || a.created_at).getTime();
-        const tB = new Date(b.updated_at || b.published_at || b.created_at).getTime();
-        return tB - tA;
-      });
+      .sort((a, b) => compareReadOrderDesc(a, b));
   }, [items, preferences]);
 
   const filteredRecentItems = useMemo(() => {
@@ -432,11 +509,13 @@ export function CategoriesView({
         return;
       }
 
-      const tags = extractArticleTags(item);
+      const paths = runState?.assignments?.[item.id] || [];
+      const categoryLabels = Array.from(new Set(paths.flatMap((p) => p.pathLabels)));
+      const tags = extractArticleTags(item, categoryLabels);
       const { nextPrefs } = recordVectorVote(preferences, tags, action, item.id);
       onUpdatePreferences(nextPrefs);
     },
-    [preferences, onUpdatePreferences]
+    [preferences, onUpdatePreferences, runState]
   );
 
   const selectedAncestries = useMemo(() => {
@@ -489,8 +568,7 @@ export function CategoriesView({
             <span className="cat-drop-dot" />
           </div>
         )}
-        <button
-          type="button"
+        <div
           draggable={!filterLower}
           onDragStart={(e) => {
             e.stopPropagation();
@@ -534,35 +612,42 @@ export function CategoriesView({
             setDropIndicator(null);
           }}
           className={`nav-item cat-tree-item ${depth > 0 ? "nav-sub-item" : ""} ${isSelected ? "active" : ""} ${isDraggingThis ? "is-dragging" : ""}`.trim()}
-          onClick={(e) =>
-            applyCategorySelection(node.id, {
-              additive: Boolean(e.shiftKey || e.ctrlKey || e.metaKey),
-            })
-          }
           title={`${node.label} (${node.subtreeUniqueArticleCount} ${
             node.subtreeUniqueArticleCount === 1 ? "article" : "articles"
           })${node.description ? ` — ${node.description}` : ""} (Drag to reorder; Shift/Ctrl+click to multi-select)`}
         >
           {hasChildren ? (
-            <span
+            <button
+              type="button"
               className="cat-tree-chevron"
               onClick={(e) => toggleExpand(node.id, e)}
-              aria-label={isExpanded ? "Collapse category" : "Expand category"}
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
             >
               {isExpanded ? "▾" : "▸"}
-            </span>
+            </button>
           ) : (
             <span className="cat-tree-dot" aria-hidden="true">
               •
             </span>
           )}
-          <span className="cat-tree-label">{node.label}</span>
+          <button
+            type="button"
+            className="cat-tree-select-btn"
+            onClick={(e) =>
+              applyCategorySelection(node.id, {
+                additive: Boolean(e.shiftKey || e.ctrlKey || e.metaKey),
+              })
+            }
+          >
+            <span className="cat-tree-label">{node.label}</span>
+          </button>
           {!filterLower && (
             <span className="cat-tree-drag-handle" aria-hidden="true">
               ⋮⋮
             </span>
           )}
-        </button>
+        </div>
         {dropPos === "after" && (
           <div
             aria-hidden="true"
@@ -584,12 +669,14 @@ export function CategoriesView({
   };
 
   const tree = runState?.tree || [];
+  const showCategoryTitleRow = true;
+  const isCompactFeed = false;
 
   return (
     <div
       className={`categories-view command-center command-center-layout ${
         isDrawerOpen ? "drawer-open" : "drawer-closed"
-      }`}
+      } ${isCompactFeed ? "is-feed-compact" : ""}`.trim()}
     >
       <div
         className={`lhs-drawer-backdrop ${isDrawerOpen ? "open" : ""}`}
@@ -602,6 +689,7 @@ export function CategoriesView({
           isDrawerOpen ? "open" : ""
         }`}
         aria-label="Category Tree Navigation"
+        inert={!isDrawerOpen}
       >
         <nav className="sidebar-nav">
           <div className="hc-tree-toolbar cat-tree-toolbar">
@@ -609,6 +697,7 @@ export function CategoriesView({
               type="search"
               className="hc-tree-search"
               placeholder="Search categories..."
+              aria-label="Search categories"
               value={treeFilter}
               onChange={(e) => setTreeFilter(e.target.value)}
             />
@@ -663,20 +752,24 @@ export function CategoriesView({
           )}
 
           {tree.length === 0 ? (
-            <div className="cat-empty-state">
-              <p className="cat-empty-state-msg">
-                {runState?.status === "running"
+            <EmptyState
+              className="cat-empty-state"
+              title="No categories yet"
+              description={
+                runState?.status === "running"
                   ? runState.progress?.message || "Building categories in background…"
-                  : "Waiting for vectorized articles to build categories…"}
-              </p>
-              <button
-                type="button"
-                className="secondary-btn cat-empty-state-btn"
-                onClick={onOpenClassifierSettings || onOpenSettings}
-              >
-                Open Classifier Settings
-              </button>
-            </div>
+                  : "Waiting for vectorized articles to build categories…"
+              }
+              action={
+                <button
+                  type="button"
+                  className="secondary-btn cat-empty-state-btn"
+                  onClick={onOpenClassifierSettings || onOpenSettings}
+                >
+                  Open Classifier Settings
+                </button>
+              }
+            />
           ) : (
             sortNodes(tree, "__root__").map((node) =>
               renderCategoryNode(node, tree, "__root__", 0)
@@ -686,20 +779,57 @@ export function CategoriesView({
       </aside>
 
       <main className="command-main">
-        {/* Category Header with Path/Name and Topic Voting */}
-        <header className="hc-cards-header cat-header">
+        {/* Animated Category Header (reveals when Categories drawer is open or a category is selected) */}
+        <div
+          className={`cat-header-reveal ${showCategoryTitleRow ? "is-revealed" : ""}`}
+        >
+          <div className="cat-header-reveal-inner">
+            <header className="hc-cards-header cat-header">
           <div className="hc-cards-title-group">
             {isRecentSelected ? (
               <>
-                <h3>Recent — Read &amp; Vote History</h3>
+                <h3>
+                  <button
+                    type="button"
+                    className="cat-header-title-btn"
+                    onClick={() => setIsDrawerOpen((prev) => !prev)}
+                    aria-expanded={isDrawerOpen}
+                    title={isDrawerOpen ? "Hide categories menu" : "Show categories menu"}
+                  >
+                    <span>Recent — Read &amp; Vote History</span>
+                    <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                  </button>
+                </h3>
                 <p className="hc-node-desc">
                   Review articles you have read or voted on, mark unread, or adjust your votes.
                 </p>
               </>
             ) : selectedNodeIds.length === 0 ? (
-              <h3>All Categories</h3>
+              <h3>
+                <button
+                  type="button"
+                  className="cat-header-title-btn"
+                  onClick={() => setIsDrawerOpen((prev) => !prev)}
+                  aria-expanded={isDrawerOpen}
+                  title={isDrawerOpen ? "Hide categories menu" : "Show categories menu"}
+                >
+                  <span>All Categories</span>
+                  <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                </button>
+              </h3>
             ) : isUncatSelected ? (
-              <h3>Uncategorized / Outliers</h3>
+              <h3>
+                <button
+                  type="button"
+                  className="cat-header-title-btn"
+                  onClick={() => setIsDrawerOpen((prev) => !prev)}
+                  aria-expanded={isDrawerOpen}
+                  title={isDrawerOpen ? "Hide categories menu" : "Show categories menu"}
+                >
+                  <span>Uncategorized / Outliers</span>
+                  <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                </button>
+              </h3>
             ) : selectedNodeIds.length === 1 && primaryChain ? (
               <>
                 <h3 className="cat-breadcrumb-title">
@@ -720,7 +850,16 @@ export function CategoriesView({
                           {node.label}
                         </button>
                       ) : (
-                        <span>{node.label}</span>
+                        <button
+                          type="button"
+                          className="cat-header-title-btn"
+                          onClick={() => setIsDrawerOpen((prev) => !prev)}
+                          aria-expanded={isDrawerOpen}
+                          title={isDrawerOpen ? "Hide categories menu" : "Show categories menu"}
+                        >
+                          <span>{node.label}</span>
+                          <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                        </button>
                       )}
                     </React.Fragment>
                   ))}
@@ -736,59 +875,19 @@ export function CategoriesView({
                   const node = chain[chain.length - 1];
                   const topicWeight = getTokenWeight(preferences, node.label);
                   return (
-                    <span
+                    <SteerableChip
                       key={node.id}
-                      className={`filter-pill-btn pill-primary pill-dynamic ${
-                        topicWeight > 0 ? "pill-temp-warm" : topicWeight < 0 ? "pill-temp-cool" : ""
-                      }`}
-                    >
-                      <span
-                        className="pill-tag-label"
-                        title={chain.map((c) => c.label).join(" › ")}
-                      >
-                        <strong>{node.label}</strong>
-                        {topicWeight !== 0 && (
-                          <span className="pill-temp-indicator">
-                            {topicWeight > 0 ? `+${topicWeight}` : topicWeight}
-                          </span>
-                        )}
-                      </span>
-                      <span className="pill-inline-steer">
-                        <button
-                          type="button"
-                          className="pill-steer-btn cool"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleVoteTopic(node.label, -1);
-                          }}
-                          title={`Downvote category "${node.label}"`}
-                          aria-label={`Downvote ${node.label}`}
-                        >
-                          ▼
-                        </button>
-                        <button
-                          type="button"
-                          className="pill-steer-btn hot"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleVoteTopic(node.label, 1);
-                          }}
-                          title={`Upvote category "${node.label}"`}
-                          aria-label={`Upvote ${node.label}`}
-                        >
-                          ▲
-                        </button>
-                      </span>
-                      <button
-                        type="button"
-                        className="pill-remove-btn"
-                        onClick={() => applyCategorySelection(node.id, { additive: true })}
-                        title={`Remove ${node.label} from filter`}
-                        aria-label={`Remove ${node.label}`}
-                      >
-                        ✕
-                      </button>
-                    </span>
+                      label={node.label}
+                      labelTitle={chain.map((c) => c.label).join(" › ")}
+                      weight={topicWeight}
+                      onDownvote={() => handleVoteTopic(node.label, -1)}
+                      onUpvote={() => handleVoteTopic(node.label, 1)}
+                      onRemove={() => applyCategorySelection(node.id, { additive: true })}
+                      downvoteTitle={`Downvote category "${node.label}"`}
+                      upvoteTitle={`Upvote category "${node.label}"`}
+                      removeTitle={`Remove ${node.label} from filter`}
+                      removeAriaLabel={`Remove ${node.label}`}
+                    />
                   );
                 })}
                 <button
@@ -817,51 +916,64 @@ export function CategoriesView({
                       : f === "read"
                       ? "Read"
                       : f === "up"
-                      ? "▲ Upvoted"
-                      : "▼ Downvoted"}
+                      ? <><ThumbUpIcon /> Upvoted</>
+                      : <><ThumbDownIcon /> Downvoted</>}
                   </button>
                 ))}
               </div>
             )}
             {primaryNode && selectedNodeIds.length === 1 && (() => {
               const topicWeight = getTokenWeight(preferences, primaryNode.label);
+              const isPrimaryMuted = isTokenMuted(preferences, primaryNode.label);
               return (
-                <div
-                  className="source-vote-group"
-                  role="group"
-                  aria-label={`Vote on topic ${primaryNode.label}`}
-                >
+                <>
+                  <VoteControl
+                    className="source-vote-group"
+                    vote={topicWeight < 0 ? "down" : topicWeight > 0 ? "up" : null}
+                    onVote={(dir) => handleVoteTopic(primaryNode.label, dir === "hot" ? 1 : -1)}
+                    downTitle={`Downvote topic "${primaryNode.label}"`}
+                    upTitle={`Upvote topic "${primaryNode.label}"`}
+                    downAriaLabel={`Downvote ${primaryNode.label}`}
+                    upAriaLabel={`Upvote ${primaryNode.label}`}
+                    ariaLabel={`Vote on topic ${primaryNode.label}`}
+                    stopPropagation={false}
+                    centerSlot={
+                      <span
+                        className={`source-weight-badge ${
+                          topicWeight > 0
+                            ? "weight-positive"
+                            : topicWeight < 0
+                            ? "weight-negative"
+                            : "weight-neutral"
+                        }`}
+                        title={`Topic weighting score: ${topicWeight > 0 ? `+${topicWeight}` : topicWeight}`}
+                      >
+                        {topicWeight > 0 ? `+${topicWeight}` : topicWeight}
+                      </span>
+                    }
+                  />
                   <button
                     type="button"
-                    className={`vote-circle-btn vote-btn-down ${topicWeight < 0 ? "is-active" : ""}`}
-                    onClick={() => handleVoteTopic(primaryNode.label, -1)}
-                    title={`Downvote topic "${primaryNode.label}"`}
-                    aria-label={`Downvote ${primaryNode.label}`}
+                    className={`hc-btn hc-btn-small cat-block-btn ${isPrimaryMuted ? "is-blocked" : ""}`}
+                    aria-pressed={isPrimaryMuted}
+                    title={
+                      isPrimaryMuted
+                        ? `Unblock category "${primaryNode.label}"`
+                        : `Block "${primaryNode.label}" in feed (boosted subtopics still pass through)`
+                    }
+                    onClick={() => handleToggleMuteTopic(primaryNode.label)}
                   >
-                    ▼
+                    {isPrimaryMuted ? "🚫 Blocked" : "Block"}
                   </button>
-                  <span
-                    className={`source-weight-badge ${
-                      topicWeight > 0
-                        ? "weight-positive"
-                        : topicWeight < 0
-                        ? "weight-negative"
-                        : "weight-neutral"
-                    }`}
-                    title={`Topic weighting score: ${topicWeight > 0 ? `+${topicWeight}` : topicWeight}`}
-                  >
-                    {topicWeight > 0 ? `+${topicWeight}` : topicWeight}
-                  </span>
                   <button
                     type="button"
-                    className={`vote-circle-btn vote-btn-up ${topicWeight > 0 ? "is-active" : ""}`}
-                    onClick={() => handleVoteTopic(primaryNode.label, 1)}
-                    title={`Upvote topic "${primaryNode.label}"`}
-                    aria-label={`Upvote ${primaryNode.label}`}
+                    className="hc-btn hc-btn-ghost cat-clear-btn"
+                    onClick={() => applyCategorySelection(null)}
+                    title="Clear category filter"
                   >
-                    ▲
+                    Clear
                   </button>
-                </div>
+                </>
               );
             })()}
             <span className="hc-result-count">
@@ -871,6 +983,8 @@ export function CategoriesView({
             </span>
           </div>
         </header>
+          </div>
+        </div>
 
         {isRecentSelected ? (
           <div className="table-wrapper library-table-wrapper">
@@ -940,24 +1054,14 @@ export function CategoriesView({
                             role="group"
                             aria-label={`Change vote for ${narrative.headline}`}
                           >
-                            <button
-                              type="button"
-                              className={`vote-circle-btn vote-btn-down ${vote === "down" ? "is-active" : ""}`}
-                              onClick={() => handleVoteRecentItem(item, "down")}
-                              title={vote === "down" ? "Clear downvote" : "Downvote article"}
-                              aria-pressed={vote === "down"}
-                            >
-                              ▼
-                            </button>
-                            <button
-                              type="button"
-                              className={`vote-circle-btn vote-btn-up ${vote === "up" ? "is-active" : ""}`}
-                              onClick={() => handleVoteRecentItem(item, "up")}
-                              title={vote === "up" ? "Clear upvote" : "Upvote article"}
-                              aria-pressed={vote === "up"}
-                            >
-                              ▲
-                            </button>
+                            <VoteControl
+                              vote={vote}
+                              onVote={(dir) => handleVoteRecentItem(item, dir === "hot" ? "up" : "down")}
+                              downTitle={vote === "down" ? "Clear downvote" : "Downvote article"}
+                              upTitle={vote === "up" ? "Clear upvote" : "Upvote article"}
+                              stopPropagation={false}
+                              ariaLabel={`Vote on ${narrative.headline}`}
+                            />
                             {vote !== null && (
                               <button
                                 type="button"
@@ -1012,11 +1116,20 @@ export function CategoriesView({
             activeMode={activeMode}
             onChangeMode={onChangeMode}
             onOpenSettings={onOpenSettings}
+            onOpenSettingsTab={onOpenSettingsTab}
+            initialTagFilter={initialTagFilter}
+            onClearExternalTagFilter={onClearExternalTagFilter}
             onRefreshItems={onRefreshItems}
             classifierState={runState}
             activeCategoryIds={selectedNodeIds}
-            isCategoriesMode
+            onCategoryTagClick={handleCategoryTagClick}
+            isCategoriesMode={false}
             onNavigateToFeedFilter={onNavigateToFeedFilter}
+            activeReaderItemIds={activeReaderItemIds}
+            externalDismiss={externalDismiss}
+            searchQuery={searchQuery}
+            onSearchChange={onSearchChange}
+            hideInlineSearch={typeof onSearchChange === "function"}
           />
         )}
       </main>

@@ -16,6 +16,15 @@ import { SupervisorAgentTab } from "./agents/SupervisorAgentTab";
 import { AgentPageHeader } from "./agents/common/AgentPageHeader";
 import { BotTimingRow } from "./agents/common/BotTimingRow";
 import { ServerModelsTable } from "./ai/ServerModelsTable";
+import { ModelEndpointCard } from "./ai/ModelEndpointCard";
+import { ContextualStatusBanner } from "./common/ContextualStatusBanner";
+import type { SettingsTab } from "../utils/settingsNavigation";
+import {
+  getEffectivePreferences,
+  matchesModelPreference,
+  normalizePreferenceList,
+  resolveModelFromList,
+} from "../../utils/modelPreferences";
 
 export type AiSectionSubTab =
   | "about-me"
@@ -39,6 +48,7 @@ export interface AiSectionProps {
   subTab?: AiSectionSubTab;
   onChangeSubTab?: (tab: AiSectionSubTab) => void;
   onNavigateToLibrary?: (action?: "recluster" | "recurate" | "reread") => void;
+  onNavigateToSettingsTab?: (tab: SettingsTab) => void;
 }
 
 /**
@@ -178,25 +188,31 @@ export function getBotsUsingModel(
   return list;
 }
 
+type ModelsSubTabId = "all" | "thinking" | "fast" | "embedding" | "inventory";
+
 export function AiSection({
   telemetry,
   onRefreshTelemetry,
-  subTab = "connection",
+  subTab = "models",
   onChangeSubTab,
   onNavigateToLibrary,
+  onNavigateToSettingsTab,
 }: AiSectionProps) {
-  // Normalize subTab ("prompts" alias redirects to "agent-analyst", "connection" redirects to "server")
+  // Normalize legacy aliases ("prompts" -> "agent-analyst", "connection" / "server" -> "models")
   const activeSubTab: AiSectionSubTab =
     subTab === "prompts"
       ? "agent-analyst"
-      : subTab === "connection"
-      ? "server"
-      : subTab;
+      : subTab === "connection" || subTab === "server"
+        ? "models"
+        : subTab;
 
   // Form State initialized from defaults
   const [form, setForm] = useState<ModelSettings>({
     llmBaseUrl: CONFIG.LM_STUDIO.DEFAULT_BASE_URL,
     llmModel: CONFIG.LM_STUDIO.MODELS.LLM,
+    llmModelPreferences: [CONFIG.LM_STUDIO.MODELS.LLM],
+    preferLoadedModel: true,
+    autoFallbackToAvailableModel: true,
     llmApiKey: CONFIG.LM_STUDIO.DEFAULT_API_KEY,
     useCommonServerForThinking: true,
     thinkingBaseUrl: "",
@@ -223,6 +239,9 @@ export function AiSection({
     curatorSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_CURATOR_SYSTEM_PROMPT,
     scoutEnabled: CONFIG.LM_STUDIO.DEFAULT_SCOUT_ENABLED,
     scoutModel: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL,
+    scoutModelPreferences: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL
+      ? [CONFIG.LM_STUDIO.DEFAULT_SCOUT_MODEL]
+      : [],
     scoutMinScore: CONFIG.LM_STUDIO.DEFAULT_SCOUT_MIN_SCORE,
     scoutSystemPrompt: CONFIG.LM_STUDIO.DEFAULT_SCOUT_SYSTEM_PROMPT,
     scoutPromptTemplate: CONFIG.LM_STUDIO.DEFAULT_SCOUT_PROMPT_TEMPLATE,
@@ -234,8 +253,21 @@ export function AiSection({
     readerRewriteEnabled: false,
   });
 
-  // Active sub-page tab for Models page (Thinking LLM, Fast LLM, Embedding, or View All)
-  const [activeModelTab, setActiveModelTab] = useState<"all" | "thinking" | "fast" | "embedding">("all");
+  // Active sub-page tab for unified Models & Server page
+  const [activeModelTab, setActiveModelTab] = useState<ModelsSubTabId>("all");
+  const [isServerConfigOpen, setIsServerConfigOpen] = useState(false);
+  const modelTabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const [customPrefDraft, setCustomPrefDraft] = useState<Record<"thinking" | "fast", string>>({
+    thinking: "",
+    fast: "",
+  });
+  const [manualModelInput, setManualModelInput] = useState<
+    Record<"thinking" | "fast" | "embedding", boolean>
+  >({
+    thinking: false,
+    fast: false,
+    embedding: false,
+  });
 
   // Pricing rates state for in-card model pricing
   const [pricingSettings, setPricingSettings] = useState<PricingSettings | null>(null);
@@ -473,8 +505,31 @@ export function AiSection({
       .then((res) => res.json())
       .then((data) => {
         if (data.settings) {
+          const rawLlmPrefs = Array.isArray(data.settings.llmModelPreferences)
+            ? normalizePreferenceList(data.settings.llmModelPreferences)
+            : [];
+          const effectiveLlmPrefs =
+            rawLlmPrefs.length > 0
+              ? rawLlmPrefs
+              : normalizePreferenceList([data.settings.llmModel]);
+
+          const rawScoutPrefs = Array.isArray(data.settings.scoutModelPreferences)
+            ? normalizePreferenceList(data.settings.scoutModelPreferences)
+            : [];
+          const effectiveScoutPrefs =
+            rawScoutPrefs.length > 0
+              ? rawScoutPrefs
+              : normalizePreferenceList([data.settings.scoutModel]);
+
           const loaded: ModelSettings = {
             ...data.settings,
+            llmModel: effectiveLlmPrefs[0] || data.settings.llmModel,
+            llmModelPreferences: effectiveLlmPrefs,
+            preferLoadedModel: data.settings.preferLoadedModel ?? true,
+            autoFallbackToAvailableModel:
+              data.settings.autoFallbackToAvailableModel ?? true,
+            scoutModel: effectiveScoutPrefs[0] || "",
+            scoutModelPreferences: effectiveScoutPrefs,
             useCommonServerForThinking:
               data.settings.useCommonServerForThinking ?? true,
             thinkingBaseUrl: data.settings.thinkingBaseUrl || "",
@@ -591,6 +646,14 @@ export function AiSection({
       .catch(() => setSaveStatus("unsaved"));
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (autosaveTimerRef.current) {
+        clearTimeout(autosaveTimerRef.current);
+      }
+    };
+  }, []);
+
   /**
    * Mutates form, appends to Undo/Redo history, and schedules debounced autosave
    */
@@ -653,8 +716,18 @@ export function AiSection({
   }, [canRedo, historyIndex, history, triggerAutosave]);
 
   // Global Keyboard shortcuts: Cmd+Z (Undo) and Cmd+Shift+Z / Cmd+Y (Redo)
+  // Do not hijack native text input/textarea undo/redo when user is typing inside an editable field
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
         if (e.shiftKey) {
           e.preventDefault();
@@ -742,6 +815,9 @@ export function AiSection({
         body: JSON.stringify({ notes: form.userPreferencesNotes || "" }),
       });
       const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || `HTTP ${res.status}`);
+      }
       setSynthesisResult(data);
       if (data.masterDirective) {
         updateField("assistantMasterDirective", data.masterDirective);
@@ -816,9 +892,9 @@ export function AiSection({
     }
   };
 
-  // Auto-probe models on page entry (Server or Models tab)
+  // Auto-probe models on page entry (Models & Server tab)
   useEffect(() => {
-    if (activeSubTab === "server" || activeSubTab === "models") {
+    if (activeSubTab === "models") {
       handleRefreshMetadata();
     }
   }, [activeSubTab, form.llmBaseUrl]);
@@ -846,6 +922,9 @@ export function AiSection({
           target,
           llmBaseUrl: form.llmBaseUrl,
           llmModel: form.llmModel,
+          llmModelPreferences: getEffectivePreferences("thinking", form),
+          preferLoadedModel: form.preferLoadedModel !== false,
+          autoFallbackToAvailableModel: form.autoFallbackToAvailableModel !== false,
           llmApiKey: form.llmApiKey,
           useCommonServerForThinking: form.useCommonServerForThinking,
           thinkingBaseUrl: form.thinkingBaseUrl,
@@ -854,6 +933,7 @@ export function AiSection({
           scoutBaseUrl: form.scoutBaseUrl,
           scoutApiKey: form.scoutApiKey,
           scoutModel: form.scoutModel,
+          scoutModelPreferences: getEffectivePreferences("fast", form),
           useCommonServerForEmbedding: form.useCommonServerForEmbedding,
           embeddingsBaseUrl: form.embeddingsBaseUrl,
           embeddingModel: form.embeddingModel,
@@ -868,6 +948,9 @@ export function AiSection({
         setAnalystTestResult(data.analyst);
       } else {
         setEmbedTestResult(data.embedding);
+      }
+      if (data?.[target]?.ok) {
+        window.dispatchEvent(new CustomEvent("valet:health-refresh"));
       }
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
@@ -899,6 +982,9 @@ export function AiSection({
           target: "all",
           llmBaseUrl: form.llmBaseUrl,
           llmModel: form.llmModel,
+          llmModelPreferences: getEffectivePreferences("thinking", form),
+          preferLoadedModel: form.preferLoadedModel !== false,
+          autoFallbackToAvailableModel: form.autoFallbackToAvailableModel !== false,
           llmApiKey: form.llmApiKey,
           useCommonServerForThinking: form.useCommonServerForThinking,
           thinkingBaseUrl: form.thinkingBaseUrl,
@@ -907,6 +993,7 @@ export function AiSection({
           scoutBaseUrl: form.scoutBaseUrl,
           scoutApiKey: form.scoutApiKey,
           scoutModel: form.scoutModel,
+          scoutModelPreferences: getEffectivePreferences("fast", form),
           useCommonServerForEmbedding: form.useCommonServerForEmbedding,
           embeddingsBaseUrl: form.embeddingsBaseUrl,
           embeddingModel: form.embeddingModel,
@@ -927,6 +1014,7 @@ export function AiSection({
           llmOk: true,
           embedOk: true,
         });
+        window.dispatchEvent(new CustomEvent("valet:health-refresh"));
       } else {
         const errors = [];
         if (!data.analyst?.ok) errors.push(`Analyst: ${data.analyst?.error || "Offline"}`);
@@ -972,881 +1060,985 @@ export function AiSection({
   const ai = telemetry?.ai;
   const dbInfo = telemetry?.database;
 
+  const loadedModelsCount = availableModels.filter((m) => m.status !== "downloaded").length;
+  const downloadedModelsCount = availableModels.filter((m) => m.status === "downloaded").length;
+  const resolvedThinking = resolveModelFromList("thinking", form, availableModels);
+  const resolvedFast = resolveModelFromList("fast", form, availableModels);
+
+  const updateRolePreferences = (
+    role: "thinking" | "fast",
+    nextList: string[],
+    extra?: Partial<ModelSettings>
+  ) => {
+    const normalized = normalizePreferenceList(nextList);
+    if (role === "thinking") {
+      updateForm({
+        ...extra,
+        llmModelPreferences: normalized,
+        llmModel: normalized[0] || form.llmModel,
+      });
+    } else {
+      updateForm({
+        ...extra,
+        scoutModelPreferences: normalized,
+        scoutModel: normalized[0] || "",
+      });
+    }
+  };
+
+  /**
+   * Renders an ordered preference selector with priority reordering, custom ID entry, and live resolution status.
+   */
+  const renderPreferenceListField = ({
+    role,
+    inputId,
+    labelHint,
+    placeholder,
+    useCommonServer,
+    models,
+    allowEmpty = false,
+  }: {
+    role: "thinking" | "fast";
+    inputId: string;
+    labelHint?: string;
+    placeholder: string;
+    useCommonServer: boolean;
+    models: LoadedModelMetadata[];
+    allowEmpty?: boolean;
+  }) => {
+    const prefs = getEffectivePreferences(role, form);
+    const resolved = role === "thinking" ? resolvedThinking : resolvedFast;
+    const unaddedModels = models.filter(
+      (m) => !prefs.some((prefId) => matchesModelPreference(prefId, m))
+    );
+    const loadedUnadded = unaddedModels.filter((m) => m.status !== "downloaded");
+    const downloadedUnadded = unaddedModels.filter((m) => m.status === "downloaded");
+    const useManualAdd = !useCommonServer || manualModelInput[role] || unaddedModels.length === 0;
+    const resolvedToneClass =
+      resolved.source === "preference_loaded"
+        ? "is-loaded"
+        : resolved.source === "preference_downloaded"
+          ? "is-downloaded"
+          : resolved.source === "configured_direct"
+            ? "is-direct"
+            : "is-fallback";
+
+    const addPreference = (candidate: string) => {
+      const trimmed = candidate.trim();
+      if (!trimmed) return;
+      updateRolePreferences(role, [...prefs, trimmed]);
+    };
+
+    const handleMove = (index: number, delta: -1 | 1) => {
+      const nextIdx = index + delta;
+      if (nextIdx < 0 || nextIdx >= prefs.length) return;
+      const copy = [...prefs];
+      const [item] = copy.splice(index, 1);
+      copy.splice(nextIdx, 0, item);
+      updateRolePreferences(role, copy);
+    };
+
+    const handleRemove = (index: number) => {
+      if (!allowEmpty && prefs.length <= 1) return;
+      updateRolePreferences(
+        role,
+        prefs.filter((_, idx) => idx !== index)
+      );
+    };
+
+    const handleCommitDraft = () => {
+      const draft = customPrefDraft[role].trim();
+      if (!draft) return;
+      addPreference(draft);
+      setCustomPrefDraft((prev) => ({ ...prev, [role]: "" }));
+    };
+
+    return (
+      <div className="field-group model-select-field-group">
+        <div className="model-label-row">
+          <label htmlFor={inputId}>
+            <span>Preferred Models (Priority Order)</span>
+            {!allowEmpty && (
+              <span className="required-mark" aria-hidden="true">
+                *
+              </span>
+            )}
+            {labelHint && <span className="muted"> {labelHint}</span>}
+          </label>
+          {useCommonServer && unaddedModels.length > 0 && (
+            <button
+              type="button"
+              className="model-mode-toggle-btn"
+              onClick={() =>
+                setManualModelInput((prev) => ({ ...prev, [role]: !prev[role] }))
+              }
+            >
+              {manualModelInput[role] ? "Choose from server" : "Enter custom ID"}
+            </button>
+          )}
+        </div>
+
+        <div className={`model-resolved-pill ${resolvedToneClass}`} role="status" aria-live="polite">
+          <strong>Active now:</strong>
+          <code>{resolved.displayName || resolved.modelId}</code>
+          <span>— {resolved.reason}</span>
+        </div>
+
+        {prefs.length > 0 ? (
+          <ol className="model-pref-list" aria-label={`${role} model preferences`}>
+            {prefs.map((prefId, idx) => {
+              const matched = models.find((m) => matchesModelPreference(prefId, m));
+              const isDownloaded = matched?.status === "downloaded";
+              const isResolvedItem =
+                (resolved.source === "preference_loaded" ||
+                  resolved.source === "preference_downloaded") &&
+                resolved.preferenceIndex === idx;
+
+              return (
+                <li
+                  key={`${prefId}-${idx}`}
+                  className={`model-pref-item ${isResolvedItem ? "is-resolved" : ""}`}
+                >
+                  <div className="model-pref-main">
+                    <span className="model-pref-rank">#{idx + 1}</span>
+                    <div className="model-pref-label-stack">
+                      <span className="model-pref-name">{matched?.displayName || prefId}</span>
+                      {matched?.displayName && matched.displayName !== prefId && (
+                        <span className="model-pref-id">{prefId}</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="model-pref-controls">
+                    <span
+                      className={`server-model-status-badge ${matched ? (isDownloaded ? "is-downloaded" : "is-loaded") : "is-downloaded"
+                        }`}
+                    >
+                      {matched ? (isDownloaded ? "On disk" : "Loaded") : "Not found"}
+                    </span>
+                    <button
+                      type="button"
+                      className="model-pref-icon-btn"
+                      disabled={idx === 0}
+                      onClick={() => handleMove(idx, -1)}
+                      aria-label={`Move ${matched?.displayName || prefId} up`}
+                      title="Move priority up"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      className="model-pref-icon-btn"
+                      disabled={idx === prefs.length - 1}
+                      onClick={() => handleMove(idx, 1)}
+                      aria-label={`Move ${matched?.displayName || prefId} down`}
+                      title="Move priority down"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      className="model-pref-icon-btn"
+                      disabled={!allowEmpty && prefs.length <= 1}
+                      onClick={() => handleRemove(idx)}
+                      aria-label={`Remove ${matched?.displayName || prefId}`}
+                      title={
+                        !allowEmpty && prefs.length <= 1
+                          ? "At least one Thinking model is required"
+                          : "Remove preference"
+                      }
+                    >
+                      ×
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="field-hint model-hint-accent" style={{ marginBottom: "10px" }}>
+            Fast model preference list is empty — Scout will{" "}
+            {form.autoFallbackToAvailableModel !== false
+              ? `use ${resolved.displayName || resolved.modelId} (${resolved.reason}).`
+              : `fall back to Thinking LLM (${resolvedThinking.displayName || resolvedThinking.modelId}).`}
+          </p>
+        )}
+
+        <div className="model-pref-add-row">
+          {useManualAdd ? (
+            <>
+              <input
+                id={inputId}
+                type="text"
+                value={customPrefDraft[role]}
+                onChange={(e) =>
+                  setCustomPrefDraft((prev) => ({ ...prev, [role]: e.target.value }))
+                }
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    handleCommitDraft();
+                  }
+                }}
+                placeholder={placeholder}
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                className="secondary-btn"
+                disabled={!customPrefDraft[role].trim()}
+                onClick={handleCommitDraft}
+              >
+                + Add
+              </button>
+            </>
+          ) : (
+            <select
+              id={inputId}
+              value=""
+              onChange={(e) => {
+                if (e.target.value) {
+                  addPreference(e.target.value);
+                }
+              }}
+            >
+              <option value="">+ Add preferred model…</option>
+              {loadedUnadded.length > 0 && (
+                <optgroup label="Loaded on Server">
+                  {loadedUnadded.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.displayName || m.id}
+                      {m.contextLength ? ` (${(m.contextLength / 1024).toFixed(0)}k context)` : ""}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {downloadedUnadded.length > 0 && (
+                <optgroup label="Downloaded in LM Studio (loads on demand)">
+                  {downloadedUnadded.map((m) => {
+                    const metaParts = [m.paramsString, m.quantization].filter(Boolean);
+                    const metaSuffix = metaParts.length > 0 ? ` (${metaParts.join(" · ")})` : "";
+                    return (
+                      <option key={m.id} value={m.id}>
+                        {m.displayName || m.id}
+                        {metaSuffix}
+                      </option>
+                    );
+                  })}
+                </optgroup>
+              )}
+            </select>
+          )}
+        </div>
+
+        {!useCommonServer && (
+          <p className="field-hint">
+            Using a custom server endpoint — enter the exact model IDs expected by that server.
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  /**
+   * Renders a pinned single-model selector or custom-ID input (used for Embedding Model).
+   */
+  const renderModelField = ({
+    role,
+    inputId,
+    name,
+    value,
+    onChange,
+    required = false,
+    placeholder,
+    allowEmpty = false,
+    labelHint,
+    useCommonServer,
+    models,
+    extraHint,
+  }: {
+    role: "thinking" | "fast" | "embedding";
+    inputId: string;
+    name: string;
+    value: string;
+    onChange: (val: string) => void;
+    required?: boolean;
+    placeholder: string;
+    allowEmpty?: boolean;
+    labelHint?: string;
+    useCommonServer: boolean;
+    models: LoadedModelMetadata[];
+    extraHint?: React.ReactNode;
+  }) => {
+    const loadedModels = models.filter((m) => m.status !== "downloaded");
+    const downloadedModels = models.filter((m) => m.status === "downloaded");
+    const isManual = !useCommonServer || manualModelInput[role] || models.length === 0;
+    const matchedModel = value ? models.find((m) => m.id === value) : undefined;
+    const isUnrecognizedSavedValue = Boolean(value) && !matchedModel;
+    const isSelectedDownloaded = matchedModel?.status === "downloaded";
+    const hintId = `${inputId}-hint`;
+    const hasPrimaryHint =
+      !useCommonServer ||
+      isSelectedDownloaded ||
+      (isUnrecognizedSavedValue && !isManual) ||
+      Boolean(extraHint);
+
+    return (
+      <div className="field-group model-select-field-group">
+        <div className="model-label-row">
+          <label htmlFor={inputId}>
+            <span>Model</span>
+            {required && (
+              <span className="required-mark" aria-hidden="true">
+                *
+              </span>
+            )}
+            {labelHint && <span className="muted"> {labelHint}</span>}
+          </label>
+          {useCommonServer && models.length > 0 && (
+            <button
+              type="button"
+              className="model-mode-toggle-btn"
+              onClick={() =>
+                setManualModelInput((prev) => ({ ...prev, [role]: !prev[role] }))
+              }
+            >
+              {manualModelInput[role] ? "Choose from list" : "Enter custom ID"}
+            </button>
+          )}
+        </div>
+
+        {isManual ? (
+          <input
+            id={inputId}
+            name={name}
+            type="text"
+            required={required}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            placeholder={placeholder}
+            autoCorrect="off"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-describedby={hasPrimaryHint ? hintId : undefined}
+          />
+        ) : (
+          <select
+            id={inputId}
+            name={name}
+            required={required}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            aria-describedby={hasPrimaryHint ? hintId : undefined}
+          >
+            {allowEmpty && <option value="">(Empty - Fall back to Thinking LLM)</option>}
+            {isUnrecognizedSavedValue && (
+              <option value={value}>{value} (Current — not detected on server)</option>
+            )}
+            {loadedModels.length > 0 && (
+              <optgroup label="Loaded on Server">
+                {loadedModels.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.displayName || m.id}
+                    {m.contextLength ? ` (${(m.contextLength / 1024).toFixed(0)}k context)` : ""}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {downloadedModels.length > 0 && (
+              <optgroup label="Downloaded in LM Studio (loads on demand)">
+                {downloadedModels.map((m) => {
+                  const metaParts = [m.paramsString, m.quantization].filter(Boolean);
+                  const metaSuffix = metaParts.length > 0 ? ` (${metaParts.join(" · ")})` : "";
+                  return (
+                    <option key={m.id} value={m.id}>
+                      {m.displayName || m.id}
+                      {metaSuffix}
+                    </option>
+                  );
+                })}
+              </optgroup>
+            )}
+          </select>
+        )}
+
+        {hasPrimaryHint && (
+          <div id={hintId}>
+            {!useCommonServer && (
+              <p className="field-hint">
+                Using a custom server endpoint — enter the exact model ID expected by that server.
+              </p>
+            )}
+            {useCommonServer && isSelectedDownloaded && (
+              <p className="field-hint model-hint-accent">
+                Downloaded in LM Studio — loads automatically on first request, or click Test to warm it up now.
+              </p>
+            )}
+            {useCommonServer && isUnrecognizedSavedValue && !isManual && (
+              <p className="field-hint">
+                Saved model ID was not found on the server. Click Refresh Models or choose another model.
+              </p>
+            )}
+            {extraHint}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="ai-section-container">
       {/* ====================================================================
-          PAGE: SERVER / COMMON SETTINGS
+          PAGE: UNIFIED MODELS & SERVER (Common Server Bar + Subtabs + Roles + Inventory)
           ==================================================================== */}
-      {activeSubTab === "server" && (
-        <div className="agent-page-container">
-          <AgentPageHeader
-            avatarNode={<div style={{ fontSize: "2.2rem", lineHeight: 1 }}>🖥️</div>}
-            title="Server Configuration"
-            roleDescription="Local Inference Server & Endpoints"
-            badgeColor="var(--color-accent-default)"
-            subtitle="Configure common connection settings for your local AI backend (LM Studio, vLLM, or Ollama OpenAI-compatible APIs). Models share these settings by default or define custom endpoints."
-          />
+      {activeSubTab === "models" && (() => {
+        const modelSubTabs: Array<{ id: ModelsSubTabId; icon: string; label: string }> = [
+          { id: "all", icon: "📑", label: "All Roles" },
+          { id: "thinking", icon: "🧠", label: "Thinking LLM" },
+          { id: "fast", icon: "⚡", label: "Fast LLM" },
+          { id: "embedding", icon: "📐", label: "Embedding" },
+          { id: "inventory", icon: "🖥️", label: `Available Models (${availableModels.length})` },
+        ];
+        const showServerFields = isServerConfigOpen || !form.llmBaseUrl.trim();
+        const llmCandidates = availableModels.filter((m) => m.type !== "embedding");
+        const activeThinkingPricingModel = resolvedThinking.modelId || form.llmModel;
+        const activeFastPricingModel =
+          resolvedFast.source !== "thinking_fallback" ? resolvedFast.modelId : "";
 
-          <form
-            className="admin-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              triggerAutosave(form);
-            }}
-          >
-            {/* Common Server Base URL & API Key */}
-            <div className="admin-card">
-              <div className="settings-grid">
-                <div className="field-group">
-                  <label htmlFor="llm-base-url">
-                    <span>Common Server Base URL (OpenAI-compatible)</span>
-                    <span className="required-mark">*</span>
-                  </label>
-                  <input
-                    id="llm-base-url"
-                    type="url"
-                    required
-                    value={form.llmBaseUrl}
-                    onChange={(e) => updateForm({ llmBaseUrl: e.target.value })}
-                    placeholder="http://localhost:1234/v1"
-                  />
-                </div>
+        const handleModelTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+          const currentIndex = modelSubTabs.findIndex((t) => t.id === activeModelTab);
+          if (currentIndex === -1) return;
+          let nextIndex: number | null = null;
+          if (e.key === "ArrowRight") {
+            nextIndex = (currentIndex + 1) % modelSubTabs.length;
+          } else if (e.key === "ArrowLeft") {
+            nextIndex = (currentIndex - 1 + modelSubTabs.length) % modelSubTabs.length;
+          } else if (e.key === "Home") {
+            nextIndex = 0;
+          } else if (e.key === "End") {
+            nextIndex = modelSubTabs.length - 1;
+          }
+          if (nextIndex === null) return;
+          e.preventDefault();
+          const nextTab = modelSubTabs[nextIndex];
+          setActiveModelTab(nextTab.id);
+          const btn = modelTabRefs.current[nextIndex];
+          if (btn) {
+            btn.focus();
+            btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+          }
+        };
 
-                <div className="field-group">
-                  <label htmlFor="llm-api-key">
-                    <span>API Key</span>
-                    <span className="muted"> (Default: lm-studio)</span>
-                  </label>
-                  <input
-                    id="llm-api-key"
-                    type="password"
-                    value={form.llmApiKey}
-                    onChange={(e) => updateForm({ llmApiKey: e.target.value })}
-                    placeholder="lm-studio"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Vertical Table of Available Models on Server */}
-            <ServerModelsTable
-              availableModels={availableModels}
-              form={form}
-              isQueryingMeta={isQueryingMeta}
-              onRefreshMetadata={handleRefreshMetadata}
+        return (
+          <>
+            <ContextualStatusBanner
+              tab="ai-models"
+              telemetry={telemetry}
+              onNavigateToTab={onNavigateToSettingsTab}
             />
 
-            {/* Global Test Results Banner */}
-            {testResult && (
-              <div
-                className={
-                  testResult.success ? "feedback-banner success" : "feedback-banner error"
-                }
-                role="alert"
-                style={{ marginTop: "1rem" }}
-              >
-                <strong>{testResult.message}</strong>
-              </div>
-            )}
-
-            <div className="form-action-footer">
-              <button
-                type="button"
-                className="test-conn-btn"
-                onClick={handleTestConnection}
-                disabled={isTestingAll || isTesting}
-                style={{ display: "inline-flex", alignItems: "center", gap: "8px" }}
-              >
-                {isTestingAll ? (
-                  <>
-                    <span className="spinner-icon">⟳</span>
-                    <span>Testing All Connections…</span>
-                  </>
-                ) : (
-                  <>
-                    <span>🔌</span>
-                    <span>Test All Connections</span>
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
-
-      {/* ====================================================================
-          PAGE: MODELS (Thinking LLM, Fast LLM, Embedding Model)
-          ==================================================================== */}
-      {activeSubTab === "models" && (
-        <>
-          {/* Subtabs bar for filtering model sub-pages */}
-          <div className="model-subtabs-bar">
-            <button
-              type="button"
-              className={`model-subtab-btn ${activeModelTab === "all" ? "active" : ""}`}
-              onClick={() => setActiveModelTab("all")}
-            >
-              <span>📑</span>
-              <span>All Models</span>
-            </button>
-            <button
-              type="button"
-              className={`model-subtab-btn ${activeModelTab === "thinking" ? "active" : ""}`}
-              onClick={() => setActiveModelTab("thinking")}
-            >
-              <span>🧠</span>
-              <span>Thinking LLM</span>
-            </button>
-            <button
-              type="button"
-              className={`model-subtab-btn ${activeModelTab === "fast" ? "active" : ""}`}
-              onClick={() => setActiveModelTab("fast")}
-            >
-              <span>⚡</span>
-              <span>Fast LLM</span>
-            </button>
-            <button
-              type="button"
-              className={`model-subtab-btn ${activeModelTab === "embedding" ? "active" : ""}`}
-              onClick={() => setActiveModelTab("embedding")}
-            >
-              <span>📐</span>
-              <span>Embedding Model</span>
-            </button>
-          </div>
-
-          <form
-            className="admin-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              triggerAutosave(form);
-            }}
-          >
-            {/* Model 1: Thinking LLM */}
-            {(activeModelTab === "all" || activeModelTab === "thinking") && (
-              <div className="admin-card">
-                <div className="card-title-row">
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <BotAvatar bot="reader" size="sm" />
-                      <h4 style={{ margin: 0 }}>Thinking LLM</h4>
-                    </div>
-                    <p className="muted" style={{ marginTop: "4px" }}>
-                      Primary generative model for executive summarization, deep reading, entity extraction, story synthesis, and assistant distillation.
-                    </p>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-                    <label
-                      title="Inherits shared Server Base URL and credentials from Server settings. Uncheck to specify a custom endpoint for this model."
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        cursor: "pointer",
-                        fontWeight: 600,
-                        fontSize: "0.82rem",
-                        color: "var(--color-foreground-primary)",
-                        userSelect: "none",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.useCommonServerForThinking !== false}
-                        onChange={(e) => updateForm({ useCommonServerForThinking: e.target.checked })}
-                      />
-                      <span>Common Server</span>
-                    </label>
-                    <button
-                      type="button"
-                      className={`single-line-test-btn ${
-                        isTestingAnalyst
-                          ? "test-testing"
-                          : analystTestResult
-                          ? analystTestResult.ok
-                            ? "test-success"
-                            : "test-error"
-                          : ""
-                      }`}
-                      onClick={() => handleTestSingleModel("analyst")}
-                      disabled={isTestingAnalyst}
-                      title="Send test prompt to Thinking LLM"
-                    >
-                      {isTestingAnalyst ? (
-                        <>
-                          <span className="spinner-icon">⟳</span>
-                          <span>Testing…</span>
-                        </>
-                      ) : analystTestResult ? (
-                        analystTestResult.ok ? (
-                          <>
-                            <span style={{ color: "var(--color-status-success)", fontWeight: 700 }}>✓</span>
-                            <span>Passed</span>
-                          </>
-                        ) : (
-                          <>
-                            <span style={{ color: "var(--color-status-danger)", fontWeight: 700 }}>✗</span>
-                            <span>Failed</span>
-                          </>
-                        )
-                      ) : (
-                        <>
-                          <span>⚡</span>
-                          <span>Test</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Assigned Bots using Thinking LLM */}
-                <div className="model-assigned-bots-box">
-                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                    Assigned Bots:
-                  </span>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                    {getBotsUsingModel(form.llmModel, undefined, form).map((b) => (
-                      <span
-                        key={b.id}
-                        className="bot-assigned-pill"
-                        style={{
-                          border: `1px solid color-mix(in srgb, ${b.color} 35%, transparent)`,
-                          color: b.color,
-                        }}
-                        title={`${b.name}: ${b.role}`}
-                      >
-                        <span>{b.emoji}</span>
-                        <span>{b.name}</span>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Custom Base URL and API Key (revealed when unchecked) */}
-                {form.useCommonServerForThinking === false && (
-                  <div className="settings-grid" style={{ marginBottom: "1rem", padding: "10px", background: "rgba(59, 130, 246, 0.04)", borderRadius: "6px" }}>
-                    <div className="field-group">
-                      <label htmlFor="thinking-base-url">
-                        <span>Thinking LLM Base URL</span>
-                      </label>
-                      <input
-                        id="thinking-base-url"
-                        type="url"
-                        value={form.thinkingBaseUrl || ""}
-                        onChange={(e) => updateForm({ thinkingBaseUrl: e.target.value })}
-                        placeholder={form.llmBaseUrl || "http://localhost:1234/v1"}
-                      />
-                    </div>
-                    <div className="field-group">
-                      <label htmlFor="thinking-api-key">
-                        <span>Thinking LLM API Key</span>
-                      </label>
-                      <input
-                        id="thinking-api-key"
-                        type="password"
-                        value={form.thinkingApiKey || ""}
-                        onChange={(e) => updateForm({ thinkingApiKey: e.target.value })}
-                        placeholder={form.llmApiKey || "lm-studio"}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Model Select Field */}
-                <div className="field-group" style={{ marginBottom: "0.85rem" }}>
-                  <label htmlFor="llm-model">
-                    <span>Model</span>
-                    <span className="required-mark">*</span>
-                  </label>
-                  {availableModels.filter((m) => m.type !== "embedding").length > 0 ? (
-                    <select
-                      id="llm-model"
-                      value={form.llmModel}
-                      onChange={(e) => updateForm({ llmModel: e.target.value })}
-                    >
-                      {availableModels
-                        .filter((m) => m.type !== "embedding")
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.displayName || m.id}{m.contextLength ? ` (${(m.contextLength / 1024).toFixed(0)}k context)` : ""}
-                          </option>
-                        ))}
-                    </select>
-                  ) : (
-                    <input
-                      id="llm-model"
-                      type="text"
-                      required
-                      value={form.llmModel}
-                      onChange={(e) => updateForm({ llmModel: e.target.value })}
-                      placeholder="mlabonne_qwen3-14b-abliterated"
-                    />
-                  )}
-                </div>
-
-                {/* Model Pricing Rates on Card */}
-                <div className="model-pricing-box">
-                  <div className="model-pricing-header">
-                    <span className="model-pricing-title">
-                      <span>🏷️</span>
-                      <span>Pricing Rates</span>
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap", marginTop: "6px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
-                        Input Price:
-                      </label>
-                      <div className="input-with-affix" style={{ width: "auto" }}>
-                        <span className="input-prefix">{pricingSettings?.currencySymbol || "$"}</span>
-                        <input
-                          type="number"
-                          step="0.001"
-                          min="0"
-                          className="compact-numeric-input"
-                          value={
-                            pricingSettings?.perModelRates?.[form.llmModel]?.inputPricePerMillion ??
-                            pricingSettings?.llmInputPricePerMillion ??
-                            0
-                          }
-                          onChange={(e) =>
-                            handleUpdateModelPricing(
-                              form.llmModel,
-                              parseFloat(e.target.value) || 0,
-                              pricingSettings?.perModelRates?.[form.llmModel]?.outputPricePerMillion ??
-                                pricingSettings?.llmOutputPricePerMillion ??
-                                0
-                            )
-                          }
-                        />
-                        <span className="muted" style={{ fontSize: "0.76rem", marginLeft: "6px" }}>/M</span>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
-                        Output Price:
-                      </label>
-                      <div className="input-with-affix" style={{ width: "auto" }}>
-                        <span className="input-prefix">{pricingSettings?.currencySymbol || "$"}</span>
-                        <input
-                          type="number"
-                          step="0.001"
-                          min="0"
-                          className="compact-numeric-input"
-                          value={
-                            pricingSettings?.perModelRates?.[form.llmModel]?.outputPricePerMillion ??
-                            pricingSettings?.llmOutputPricePerMillion ??
-                            0
-                          }
-                          onChange={(e) =>
-                            handleUpdateModelPricing(
-                              form.llmModel,
-                              pricingSettings?.perModelRates?.[form.llmModel]?.inputPricePerMillion ??
-                                pricingSettings?.llmInputPricePerMillion ??
-                                0,
-                              parseFloat(e.target.value) || 0
-                            )
-                          }
-                        />
-                        <span className="muted" style={{ fontSize: "0.76rem", marginLeft: "6px" }}>/M</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {analystTestResult && (
-                  <div className={`model-test-pill ${analystTestResult.ok ? "success" : "error"}`} style={{ marginTop: "0.75rem" }}>
-                    {analystTestResult.ok
-                      ? `✓ Thinking model (${analystTestResult.model}) responded successfully!`
-                      : `✗ Thinking model test failed: ${analystTestResult.error}`}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Model 2: Fast LLM (formerly Fast Triage Model / Scout) */}
-            {(activeModelTab === "all" || activeModelTab === "fast") && (
-              <div className="admin-card">
-                <div className="card-title-row">
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <BotAvatar bot="scout" size="sm" />
-                      <h4 style={{ margin: 0 }}>Fast LLM (Scout Gatekeeper)</h4>
-                    </div>
-                    <p className="muted" style={{ marginTop: "4px" }}>
-                      Ultra-fast decision model evaluating raw feeds in under 2 seconds. Discards routine sports, propaganda, and gossip before burning expensive deep reading compute.
-                    </p>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-                    <label
-                      title="Inherits shared Server Base URL and credentials from Server settings. Uncheck to specify a custom endpoint for this model."
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        cursor: "pointer",
-                        fontWeight: 600,
-                        fontSize: "0.82rem",
-                        color: "var(--color-foreground-primary)",
-                        userSelect: "none",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.useCommonServerForFast !== false}
-                        onChange={(e) => updateForm({ useCommonServerForFast: e.target.checked })}
-                      />
-                      <span>Common Server</span>
-                    </label>
-                    <button
-                      type="button"
-                      className={`single-line-test-btn ${
-                        isTestingFast
-                          ? "test-testing"
-                          : fastTestResult
-                          ? fastTestResult.ok
-                            ? "test-success"
-                            : "test-error"
-                          : ""
-                      }`}
-                      onClick={() => handleTestSingleModel("fast")}
-                      disabled={isTestingFast || !form.scoutModel}
-                      title={
-                        !form.scoutModel
-                          ? "Fast model is empty (falls back to Thinking LLM). Select a Fast model to test."
-                          : "Send test classification ping to Fast LLM"
-                      }
-                    >
-                      {isTestingFast ? (
-                        <>
-                          <span className="spinner-icon">⟳</span>
-                          <span>Testing…</span>
-                        </>
-                      ) : fastTestResult ? (
-                        fastTestResult.ok ? (
-                          <>
-                            <span style={{ color: "var(--color-status-success)", fontWeight: 700 }}>✓</span>
-                            <span>Passed</span>
-                          </>
-                        ) : (
-                          <>
-                            <span style={{ color: "var(--color-status-danger)", fontWeight: 700 }}>✗</span>
-                            <span>Failed</span>
-                          </>
-                        )
-                      ) : (
-                        <>
-                          <span>⚡</span>
-                          <span>Test</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Assigned Bots using Fast LLM */}
-                <div className="model-assigned-bots-box">
-                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                    Assigned Bots:
-                  </span>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                    <span
-                      className="bot-assigned-pill"
-                      style={{
-                        border: "1px solid color-mix(in srgb, var(--color-agent-scout) 35%, transparent)",
-                        color: "var(--color-agent-scout)",
-                      }}
-                      title="Scout: Fast Feed Gatekeeper & Triage"
-                    >
-                      <span>🎯</span>
-                      <span>Scout</span>
-                    </span>
-                  </div>
-                </div>
-
-                {/* Custom Base URL and API Key (revealed when unchecked) */}
-                {form.useCommonServerForFast === false && (
-                  <div className="settings-grid" style={{ marginBottom: "1rem", padding: "10px", background: "rgba(59, 130, 246, 0.04)", borderRadius: "6px" }}>
-                    <div className="field-group">
-                      <label htmlFor="fast-base-url">
-                        <span>Fast LLM Base URL</span>
-                      </label>
-                      <input
-                        id="fast-base-url"
-                        type="url"
-                        value={form.scoutBaseUrl || ""}
-                        onChange={(e) => updateForm({ scoutBaseUrl: e.target.value })}
-                        placeholder={form.llmBaseUrl || "http://localhost:1234/v1"}
-                      />
-                    </div>
-                    <div className="field-group">
-                      <label htmlFor="fast-api-key">
-                        <span>Fast LLM API Key</span>
-                      </label>
-                      <input
-                        id="fast-api-key"
-                        type="password"
-                        value={form.scoutApiKey || ""}
-                        onChange={(e) => updateForm({ scoutApiKey: e.target.value })}
-                        placeholder={form.llmApiKey || "lm-studio"}
-                      />
-                    </div>
-                  </div>
-                )}
-
-                {/* Model Select Field */}
-                <div className="field-group" style={{ marginBottom: "0.85rem" }}>
-                  <label htmlFor="scout-model-select">
-                    <span>Model</span>
-                    <span className="muted"> (Leave empty to fall back to Thinking LLM)</span>
-                  </label>
-                  {availableModels.filter((m) => m.type !== "embedding").length > 0 ? (
-                    <select
-                      id="scout-model-select"
-                      value={form.scoutModel || ""}
-                      onChange={(e) => updateForm({ scoutModel: e.target.value })}
-                    >
-                      <option value="">(Empty - Fall back to Thinking LLM)</option>
-                      {availableModels
-                        .filter((m) => m.type !== "embedding")
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.displayName || m.id}{m.contextLength ? ` (${(m.contextLength / 1024).toFixed(0)}k context)` : ""}
-                          </option>
-                        ))}
-                    </select>
-                  ) : (
-                    <input
-                      id="scout-model-select"
-                      type="text"
-                      value={form.scoutModel || ""}
-                      onChange={(e) => updateForm({ scoutModel: e.target.value })}
-                      placeholder="(Leave empty to fall back to Thinking LLM)"
-                    />
-                  )}
-                  {!form.scoutModel && (
-                    <p className="field-hint" style={{ color: "var(--color-accent-default)", marginTop: "4px" }}>
-                      ℹ️ Fast model is empty: Scout will automatically fall back on Thinking LLM (<strong>{form.llmModel}</strong>).
-                    </p>
-                  )}
-                </div>
-
-                {/* Minimum Keep Threshold Slider */}
-                <div className="field-group" style={{ marginBottom: "0.85rem" }}>
-                  <label htmlFor="scout-min-score">
-                    <span>Minimum Keep Threshold: <strong>{form.scoutMinScore ?? 35} / 100</strong></span>
-                  </label>
-                  <input
-                    id="scout-min-score"
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="5"
-                    value={form.scoutMinScore ?? 35}
-                    onChange={(e) => updateForm({ scoutMinScore: parseInt(e.target.value, 10) })}
-                    style={{ width: "100%", marginTop: "6px" }}
+            {/* Compact Common Server Connection Strip */}
+            <section className="admin-card common-server-strip" aria-label="Common server connection">
+              <div className="common-server-bar-header">
+                <div className="common-server-summary">
+                  <span
+                    className={`common-server-status-dot ${ai?.online ? "online" : "offline"}`}
+                    title={ai?.online ? "Inference server online" : "Inference server offline"}
                   />
+                  <span className="common-server-title">Common Server</span>
+                  <code className="common-server-url-chip">
+                    {form.llmBaseUrl || "Not configured"}
+                  </code>
                 </div>
 
-                {/* Model Pricing Rates on Card (when configured) */}
-                {form.scoutModel && (
-                  <div className="model-pricing-box">
-                    <div className="model-pricing-header">
-                      <span className="model-pricing-title">
-                        <span>🏷️</span>
-                        <span>Pricing Rates</span>
-                      </span>
-                    </div>
-                    <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap", marginTop: "6px" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
-                          Input Price:
-                        </label>
-                        <div className="input-with-affix" style={{ width: "auto" }}>
-                          <span className="input-prefix">{pricingSettings?.currencySymbol || "$"}</span>
-                          <input
-                            type="number"
-                            step="0.001"
-                            min="0"
-                            className="compact-numeric-input"
-                            value={
-                              pricingSettings?.perModelRates?.[form.scoutModel]?.inputPricePerMillion ??
-                              pricingSettings?.llmInputPricePerMillion ??
-                              0
-                            }
-                            onChange={(e) =>
-                              handleUpdateModelPricing(
-                                form.scoutModel || "",
-                                parseFloat(e.target.value) || 0,
-                                pricingSettings?.perModelRates?.[form.scoutModel]?.outputPricePerMillion ??
-                                  pricingSettings?.llmOutputPricePerMillion ??
-                                  0
-                              )
-                            }
-                          />
-                          <span className="muted" style={{ fontSize: "0.76rem", marginLeft: "6px" }}>/M</span>
-                        </div>
-                      </div>
-
-                      <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                        <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
-                          Output Price:
-                        </label>
-                        <div className="input-with-affix" style={{ width: "auto" }}>
-                          <span className="input-prefix">{pricingSettings?.currencySymbol || "$"}</span>
-                          <input
-                            type="number"
-                            step="0.001"
-                            min="0"
-                            className="compact-numeric-input"
-                            value={
-                              pricingSettings?.perModelRates?.[form.scoutModel]?.outputPricePerMillion ??
-                              pricingSettings?.llmOutputPricePerMillion ??
-                              0
-                            }
-                            onChange={(e) =>
-                              handleUpdateModelPricing(
-                                form.scoutModel || "",
-                                pricingSettings?.perModelRates?.[form.scoutModel]?.inputPricePerMillion ??
-                                  pricingSettings?.llmInputPricePerMillion ??
-                                  0,
-                                parseFloat(e.target.value) || 0
-                              )
-                            }
-                          />
-                          <span className="muted" style={{ fontSize: "0.76rem", marginLeft: "6px" }}>/M</span>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {fastTestResult && (
-                  <div className={`model-test-pill ${fastTestResult.ok ? "success" : "error"}`} style={{ marginTop: "0.75rem" }}>
-                    {fastTestResult.ok
-                      ? `✓ Fast model (${fastTestResult.model}) responded successfully!`
-                      : `✗ Fast model test failed: ${fastTestResult.error}`}
-                    {fastTestResult.fallback && " (Using Analyst model fallback)"}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Model 3: Embedding Model (Vector Knowledge Engine) */}
-            {(activeModelTab === "all" || activeModelTab === "embedding") && (
-              <div className="admin-card">
-                <div className="card-title-row">
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span style={{ fontSize: "1.3rem", lineHeight: 1 }}>📐</span>
-                      <h4 style={{ margin: 0 }}>Embedding Model</h4>
-                    </div>
-                    <p className="muted" style={{ marginTop: "4px" }}>
-                      Dense vector model for semantic similarity, sqlite-vec indexing, deduplication, and RAG context retrieval.
-                    </p>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-                    <label
-                      title="Inherits shared Server Base URL and credentials from Server settings. Uncheck to specify a custom endpoint for this model."
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "6px",
-                        cursor: "pointer",
-                        fontWeight: 600,
-                        fontSize: "0.82rem",
-                        color: "var(--color-foreground-primary)",
-                        userSelect: "none",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={form.useCommonServerForEmbedding !== false}
-                        onChange={(e) => {
-                          const isChecked = e.target.checked;
-                          updateForm({
-                            useCommonServerForEmbedding: isChecked,
-                            useCustomEmbeddingsEndpoint: !isChecked,
-                          });
-                        }}
-                      />
-                      <span>Common Server</span>
-                    </label>
-                    <button
-                      type="button"
-                      className={`single-line-test-btn ${
-                        isTestingEmbed
-                          ? "test-testing"
-                          : embedTestResult
-                          ? embedTestResult.ok
-                            ? "test-success"
-                            : "test-error"
-                          : ""
-                      }`}
-                      onClick={() => handleTestSingleModel("embedding")}
-                      disabled={isTestingEmbed}
-                      title="Send test embedding ping"
-                    >
-                      {isTestingEmbed ? (
-                        <>
-                          <span className="spinner-icon">⟳</span>
-                          <span>Testing…</span>
-                        </>
-                      ) : embedTestResult ? (
-                        embedTestResult.ok ? (
-                          <>
-                            <span style={{ color: "var(--color-status-success)", fontWeight: 700 }}>✓</span>
-                            <span>Passed</span>
-                          </>
-                        ) : (
-                          <>
-                            <span style={{ color: "var(--color-status-danger)", fontWeight: 700 }}>✗</span>
-                            <span>Failed</span>
-                          </>
-                        )
-                      ) : (
-                        <>
-                          <span>⚡</span>
-                          <span>Test</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Assigned Subsystems using Embedding Model */}
-                <div className="model-assigned-bots-box">
-                  <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--color-foreground-secondary)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
-                    Assigned Subsystems:
+                <div className="models-toolbar-actions">
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className={`models-save-pill is-${saveStatus}`}
+                  >
+                    {saveStatus === "saving"
+                      ? "Saving…"
+                      : saveStatus === "unsaved"
+                        ? "Unsaved changes"
+                        : "✓ Saved"}
                   </span>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
-                    <span
-                      className="bot-assigned-pill"
-                      style={{
-                        border: "1px solid color-mix(in srgb, var(--color-agent-organiser) 35%, transparent)",
-                        color: "var(--color-agent-organiser)",
-                      }}
-                      title="Tools & Vector RAG: Semantic Vector Search, Deduplication & RAG Retrieval"
-                    >
-                      <span>📐</span>
-                      <span>Tools / Vector RAG</span>
-                    </span>
+                  <span className="models-count-pill">
+                    {downloadedModelsCount > 0
+                      ? `${loadedModelsCount} loaded · ${downloadedModelsCount} on disk`
+                      : loadedModelsCount > 0
+                        ? `${loadedModelsCount} loaded`
+                        : "0 detected"}
+                  </span>
+                  <button
+                    type="button"
+                    className="secondary-btn models-refresh-btn"
+                    onClick={handleTestConnection}
+                    disabled={isTestingAll || isTesting}
+                    title="Test Thinking, Fast, and Embedding connections"
+                  >
+                    {isTestingAll ? (
+                      <>
+                        <span className="spinner-icon" aria-hidden="true">
+                          ⟳
+                        </span>
+                        <span>Testing…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true">🔌</span>
+                        <span>Test All</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn models-refresh-btn"
+                    onClick={handleRefreshMetadata}
+                    disabled={isQueryingMeta}
+                    title="Rescan server and LM Studio downloads for models"
+                  >
+                    {isQueryingMeta ? (
+                      <>
+                        <span className="spinner-icon" aria-hidden="true">
+                          ⟳
+                        </span>
+                        <span>Scanning…</span>
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true">↺</span>
+                        <span>Refresh Models</span>
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn models-refresh-btn"
+                    aria-expanded={showServerFields}
+                    aria-controls="common-server-config-panel"
+                    onClick={() => setIsServerConfigOpen((prev) => !prev)}
+                  >
+                    {showServerFields ? "Hide Server ▴" : "Edit Server ▾"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="common-server-policy-row">
+                <label className="common-server-policy-toggle">
+                  <input
+                    type="checkbox"
+                    checked={form.preferLoadedModel !== false}
+                    onChange={(e) => updateForm({ preferLoadedModel: e.target.checked })}
+                  />
+                  <span>Prefer already-loaded model from list</span>
+                </label>
+                <label className="common-server-policy-toggle">
+                  <input
+                    type="checkbox"
+                    checked={form.autoFallbackToAvailableModel !== false}
+                    onChange={(e) =>
+                      updateForm({ autoFallbackToAvailableModel: e.target.checked })
+                    }
+                  />
+                  <span>Auto-fallback to available LLM if none found</span>
+                </label>
+              </div>
+
+              {showServerFields && (
+                <div id="common-server-config-panel" className="common-server-config-body">
+                  <div className="settings-grid">
+                    <div className="field-group">
+                      <label htmlFor="llm-base-url">
+                        <span>Common Server Base URL (OpenAI-compatible)</span>
+                        <span className="required-mark" aria-hidden="true">
+                          *
+                        </span>
+                      </label>
+                      <input
+                        id="llm-base-url"
+                        name="llmBaseUrl"
+                        type="url"
+                        required
+                        value={form.llmBaseUrl}
+                        onChange={(e) => updateForm({ llmBaseUrl: e.target.value })}
+                        placeholder="http://localhost:1234/v1"
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                      />
+                    </div>
+
+                    <div className="field-group">
+                      <label htmlFor="llm-api-key">
+                        <span>API Key</span>
+                        <span className="muted"> (Default: lm-studio)</span>
+                      </label>
+                      <input
+                        id="llm-api-key"
+                        name="llmApiKey"
+                        type="password"
+                        value={form.llmApiKey}
+                        onChange={(e) => updateForm({ llmApiKey: e.target.value })}
+                        placeholder="lm-studio"
+                      />
+                    </div>
                   </div>
                 </div>
+              )}
 
-                {/* Custom Base URL and API Key (revealed when unchecked) */}
-                {form.useCommonServerForEmbedding === false && (
-                  <div className="settings-grid" style={{ marginBottom: "1rem", padding: "10px", background: "rgba(16, 185, 129, 0.04)", borderRadius: "6px" }}>
-                    <div className="field-group">
-                      <label htmlFor="embeddings-base-url">
-                        <span>Embeddings Base URL</span>
-                      </label>
-                      <input
-                        id="embeddings-base-url"
-                        type="url"
-                        value={form.embeddingsBaseUrl || ""}
-                        onChange={(e) => updateForm({ embeddingsBaseUrl: e.target.value })}
-                        placeholder={form.llmBaseUrl || "http://localhost:1234/v1"}
-                      />
-                    </div>
-                    <div className="field-group">
-                      <label htmlFor="embeddings-api-key">
-                        <span>Embeddings API Key</span>
-                      </label>
-                      <input
-                        id="embeddings-api-key"
-                        type="password"
-                        value={form.embeddingsApiKey || ""}
-                        onChange={(e) => updateForm({ embeddingsApiKey: e.target.value })}
-                        placeholder={form.llmApiKey || "lm-studio"}
-                      />
-                    </div>
-                  </div>
+              {testResult && (
+                <div
+                  className={
+                    testResult.success ? "feedback-banner success" : "feedback-banner error"
+                  }
+                  role="alert"
+                  style={{ marginTop: "0.75rem" }}
+                >
+                  <strong>{testResult.message}</strong>
+                </div>
+              )}
+            </section>
+
+            {/* Accessible Single-Row Subtabs Bar */}
+            <div className="models-page-toolbar">
+              <div
+                className="model-subtabs-bar"
+                role="tablist"
+                aria-label="Model configuration views"
+                onKeyDown={handleModelTabKeyDown}
+              >
+                {modelSubTabs.map((tab, idx) => {
+                  const isSelected = activeModelTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      ref={(el) => {
+                        modelTabRefs.current[idx] = el;
+                      }}
+                      type="button"
+                      role="tab"
+                      id={`model-tab-${tab.id}`}
+                      aria-selected={isSelected}
+                      tabIndex={isSelected ? 0 : -1}
+                      className={`model-subtab-btn ${isSelected ? "active" : ""}`}
+                      onClick={() => setActiveModelTab(tab.id)}
+                    >
+                      <span aria-hidden="true">{tab.icon}</span>
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div role="tabpanel" aria-labelledby={`model-tab-${activeModelTab}`}>
+              {activeModelTab === "inventory" ? (
+                <ServerModelsTable
+                  availableModels={availableModels}
+                  form={form}
+                  isQueryingMeta={isQueryingMeta}
+                  onRefreshMetadata={handleRefreshMetadata}
+                  hideHeaderRefresh={true}
+                  onAssignThinking={(modelId) =>
+                    updateRolePreferences(
+                      "thinking",
+                      [modelId, ...getEffectivePreferences("thinking", form)],
+                      { useCommonServerForThinking: true }
+                    )
+                  }
+              onAssignFast={(modelId) =>
+                    updateRolePreferences(
+              "fast",
+              [modelId, ...getEffectivePreferences("fast", form)],
+              {useCommonServerForFast: true }
+              )
+                  }
+              onAssignEmbedding={(modelId) =>
+                updateForm({
+                  embeddingModel: modelId,
+                  useCommonServerForEmbedding: true,
+                  useCustomEmbeddingsEndpoint: false,
+                })
+              }
+                />
+              ) : (
+              <form
+                className="admin-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  triggerAutosave(form);
+                }}
+              >
+                {/* Model 1: Thinking LLM */}
+                {(activeModelTab === "all" || activeModelTab === "thinking") && (
+                  <ModelEndpointCard
+                    icon={<BotAvatar bot="reader" size="sm" />}
+                    title="Thinking LLM"
+                    description="Primary generative model for executive summarization, deep reading, entity extraction, story synthesis, and assistant distillation."
+                    useCommonServer={form.useCommonServerForThinking !== false}
+                    onToggleCommonServer={(checked) => updateForm({ useCommonServerForThinking: checked })}
+                    isTesting={isTestingAnalyst}
+                    testButtonTitle="Send test prompt to Thinking LLM"
+                    onTest={() => handleTestSingleModel("analyst")}
+                    testResult={analystTestResult}
+                    testLabel="Thinking model"
+                    assignedLabel="Assigned Bots:"
+                      assignedItems={
+                        getBotsUsingModel(
+                          resolvedThinking.modelId,
+                        resolvedThinking.displayName,
+                        {
+                        ...form,
+                        llmModel: resolvedThinking.modelId,
+                        scoutModel:
+                          resolvedFast.source === "thinking_fallback"
+                            ? ""
+                            : resolvedFast.modelId,
+                      }
+                    ).map((b) => ({
+                      key: b.id,
+                      emoji: b.emoji,
+                      name: b.name,
+                      color: b.color,
+                      title: `${b.name}: ${b.role}`,
+                    }))}
+                    baseUrlId="thinking-base-url"
+                    baseUrlLabel="Thinking LLM Base URL"
+                    baseUrlValue={form.thinkingBaseUrl || ""}
+                    baseUrlPlaceholder={form.llmBaseUrl || "http://localhost:1234/v1"}
+                    onBaseUrlChange={(val) => updateForm({ thinkingBaseUrl: val })}
+                    apiKeyId="thinking-api-key"
+                    apiKeyLabel="Thinking LLM API Key"
+                    apiKeyValue={form.thinkingApiKey || ""}
+                    apiKeyPlaceholder={form.llmApiKey || "lm-studio"}
+                    onApiKeyChange={(val) => updateForm({ thinkingApiKey: val })}
+                      modelField={
+                        renderPreferenceListField({
+                          role: "thinking",
+                          inputId: "llm-model",
+                        placeholder: "mlabonne_qwen3-14b-abliterated",
+                        useCommonServer: form.useCommonServerForThinking !== false,
+                        models: llmCandidates,
+                      })}
+                    pricingConfig={{
+                      currencySymbol: pricingSettings?.currencySymbol || "$",
+                      mode: "llm",
+                      inputValue:
+                        pricingSettings?.perModelRates?.[activeThinkingPricingModel]?.inputPricePerMillion ??
+                        pricingSettings?.llmInputPricePerMillion ??
+                        0,
+                      outputValue:
+                        pricingSettings?.perModelRates?.[activeThinkingPricingModel]?.outputPricePerMillion ??
+                        pricingSettings?.llmOutputPricePerMillion ??
+                        0,
+                      onInputChange: (val) =>
+                        handleUpdateModelPricing(
+                          activeThinkingPricingModel,
+                          val,
+                          pricingSettings?.perModelRates?.[activeThinkingPricingModel]
+                            ?.outputPricePerMillion ??
+                          pricingSettings?.llmOutputPricePerMillion ??
+                          0
+                        ),
+                      onOutputChange: (val) =>
+                        handleUpdateModelPricing(
+                          activeThinkingPricingModel,
+                          pricingSettings?.perModelRates?.[activeThinkingPricingModel]
+                            ?.inputPricePerMillion ??
+                          pricingSettings?.llmInputPricePerMillion ??
+                          0,
+                          val
+                        ),
+                    }}
+                  />
                 )}
 
-                {/* Model Select Field */}
-                <div className="field-group" style={{ marginBottom: "0.85rem" }}>
-                  <label htmlFor="embedding-model">
-                    <span>Model</span>
-                    <span className="required-mark">*</span>
-                  </label>
-                  {availableModels.filter((m) => m.type === "embedding").length > 0 ? (
-                    <select
-                      id="embedding-model"
-                      value={form.embeddingModel}
-                      onChange={(e) => updateForm({ embeddingModel: e.target.value })}
-                    >
-                      {availableModels
-                        .filter((m) => m.type === "embedding")
-                        .map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.displayName || m.id}{m.contextLength ? ` (${(m.contextLength / 1024).toFixed(0)}k context)` : ""}
-                          </option>
-                        ))}
-                    </select>
-                  ) : (
-                    <input
-                      id="embedding-model"
-                      type="text"
-                      required
-                      value={form.embeddingModel}
-                      onChange={(e) => updateForm({ embeddingModel: e.target.value })}
-                      placeholder="text-embedding-bge-m3"
+                {/* Model 2: Fast LLM (formerly Fast Triage Model / Scout) */}
+                {(activeModelTab === "all" || activeModelTab === "fast") && (
+                  <ModelEndpointCard
+                    icon={<BotAvatar bot="scout" size="sm" />}
+                    title="Fast LLM (Scout Gatekeeper)"
+                    description="Ultra-fast decision model evaluating raw feeds in under 2 seconds. Discards routine sports, propaganda, and gossip before burning expensive deep reading compute."
+                    useCommonServer={form.useCommonServerForFast !== false}
+                    onToggleCommonServer={(checked) => updateForm({ useCommonServerForFast: checked })}
+                    isTesting={isTestingFast}
+                    testDisabled={
+                      getEffectivePreferences("fast", form).length === 0 &&
+                      form.autoFallbackToAvailableModel === false
+                    }
+                    testButtonTitle={
+                        getEffectivePreferences("fast", form).length === 0 &&
+                  form.autoFallbackToAvailableModel === false
+                  ? "Fast model list is empty. Add a model or enable auto-fallback."
+                  : "Send test classification ping to active Fast LLM"
+                }
+                onTest={() => handleTestSingleModel("fast")}
+                testResult={fastTestResult}
+                testLabel="Fast model"
+                assignedLabel="Assigned Bots:"
+                assignedItems={[
+                  {
+                    key: "scout",
+                    emoji: "🎯",
+                    name: "Scout",
+                    color: "var(--color-agent-scout)",
+                    title: "Scout: Fast Feed Gatekeeper & Triage",
+                  },
+                ]}
+                baseUrlId="fast-base-url"
+                baseUrlLabel="Fast LLM Base URL"
+                baseUrlValue={form.scoutBaseUrl || ""}
+                baseUrlPlaceholder={form.llmBaseUrl || "http://localhost:1234/v1"}
+                onBaseUrlChange={(val) => updateForm({ scoutBaseUrl: val })}
+                apiKeyId="fast-api-key"
+                apiKeyLabel="Fast LLM API Key"
+                apiKeyValue={form.scoutApiKey || ""}
+                apiKeyPlaceholder={form.llmApiKey || "lm-studio"}
+                onApiKeyChange={(val) => updateForm({ scoutApiKey: val })}
+                modelField={
+                  <>
+                          {
+                        renderPreferenceListField({
+                          role: "fast",
+                          inputId: "scout-model-select",
+                        labelHint: "(Optional — empty falls back automatically)",
+                        placeholder: "e.g. qwen3-4b or leave empty",
+                        useCommonServer: form.useCommonServerForFast !== false,
+                        models: llmCandidates,
+                        allowEmpty: true,
+                      })}
+
+                    <div className="field-group model-select-field-group">
+                      <label htmlFor="scout-min-score">
+                        <span>
+                          Minimum Keep Threshold: <strong>{form.scoutMinScore ?? 35} / 100</strong>
+                        </span>
+                      </label>
+                      <input
+                        id="scout-min-score"
+                        name="scoutMinScore"
+                        type="range"
+                        min="0"
+                        max="100"
+                        step="5"
+                        className="model-range-input"
+                        value={form.scoutMinScore ?? 35}
+                        onChange={(e) => updateForm({ scoutMinScore: parseInt(e.target.value, 10) })}
+                      />
+                    </div>
+                  </>
+                }
+                pricingConfig={
+                        activeFastPricingModel
+                ? {
+                  currencySymbol: pricingSettings?.currencySymbol || "$",
+                mode: "llm",
+                inputValue:
+                pricingSettings?.perModelRates?.[activeFastPricingModel]?.inputPricePerMillion ??
+                pricingSettings?.llmInputPricePerMillion ??
+                0,
+                outputValue:
+                pricingSettings?.perModelRates?.[activeFastPricingModel]?.outputPricePerMillion ??
+                pricingSettings?.llmOutputPricePerMillion ??
+                0,
+                              onInputChange: (val) =>
+                handleUpdateModelPricing(
+                activeFastPricingModel,
+                val,
+                pricingSettings?.perModelRates?.[activeFastPricingModel]
+                ?.outputPricePerMillion ??
+                pricingSettings?.llmOutputPricePerMillion ??
+                0
+                ),
+                              onOutputChange: (val) =>
+                handleUpdateModelPricing(
+                activeFastPricingModel,
+                pricingSettings?.perModelRates?.[activeFastPricingModel]
+                ?.inputPricePerMillion ??
+                pricingSettings?.llmInputPricePerMillion ??
+                0,
+                val
+                ),
+                            }
+                : undefined
+                      }
                     />
                   )}
-                </div>
 
-                {/* Model Pricing Rates on Card */}
-                <div className="model-pricing-box">
-                  <div className="model-pricing-header">
-                    <span className="model-pricing-title">
-                      <span>🏷️</span>
-                      <span>Pricing Rates</span>
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", gap: "16px", alignItems: "center", flexWrap: "wrap", marginTop: "6px" }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <label style={{ fontSize: "0.82rem", fontWeight: 500, color: "var(--color-foreground-secondary)" }}>
-                        Embedding Price:
-                      </label>
-                      <div className="input-with-affix" style={{ width: "auto" }}>
-                        <span className="input-prefix">{pricingSettings?.currencySymbol || "$"}</span>
-                        <input
-                          type="number"
-                          step="0.001"
-                          min="0"
-                          className="compact-numeric-input"
-                          value={
-                            pricingSettings?.perModelRates?.[form.embeddingModel]?.inputPricePerMillion ??
-                            pricingSettings?.embeddingPricePerMillion ??
-                            0
-                          }
-                          onChange={(e) =>
-                            handleUpdateModelPricing(
-                              form.embeddingModel,
-                              parseFloat(e.target.value) || 0,
-                              0
-                            )
-                          }
-                        />
-                        <span className="muted" style={{ fontSize: "0.76rem", marginLeft: "6px" }}>/M</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {embedTestResult && (
-                  <div className={`model-test-pill ${embedTestResult.ok ? "success" : "error"}`} style={{ marginTop: "0.75rem" }}>
-                    {embedTestResult.ok
-                      ? `✓ Embedding model (${embedTestResult.model}) responded successfully!`
-                      : `✗ Embedding test failed: ${embedTestResult.error}`}
-                  </div>
+                {/* Model 3: Embedding Model (Vector Knowledge Engine) */}
+                {(activeModelTab === "all" || activeModelTab === "embedding") && (
+                  <ModelEndpointCard
+                    icon={<span className="model-card-emoji-icon">📐</span>}
+                    title="Embedding Model"
+                    description="Dense vector model for semantic similarity, sqlite-vec indexing, deduplication, and RAG context retrieval."
+                    useCommonServer={form.useCommonServerForEmbedding !== false}
+                    onToggleCommonServer={(checked) =>
+                      updateForm({
+                        useCommonServerForEmbedding: checked,
+                        useCustomEmbeddingsEndpoint: !checked,
+                      })
+                    }
+                    isTesting={isTestingEmbed}
+                    testButtonTitle="Send test embedding ping"
+                    onTest={() => handleTestSingleModel("embedding")}
+                    testResult={embedTestResult}
+                    testLabel="Embedding"
+                    assignedLabel="Assigned Subsystems:"
+                    assignedItems={[
+                      {
+                        key: "tools",
+                        emoji: "📐",
+                        name: "Tools / Vector RAG",
+                        color: "var(--color-agent-organiser)",
+                        title: "Tools & Vector RAG: Semantic Vector Search, Deduplication & RAG Retrieval",
+                      },
+                    ]}
+                    customServerTone="emerald"
+                    baseUrlId="embeddings-base-url"
+                    baseUrlLabel="Embeddings Base URL"
+                    baseUrlValue={form.embeddingsBaseUrl || ""}
+                    baseUrlPlaceholder={form.llmBaseUrl || "http://localhost:1234/v1"}
+                    onBaseUrlChange={(val) => updateForm({ embeddingsBaseUrl: val })}
+                    apiKeyId="embeddings-api-key"
+                    apiKeyLabel="Embeddings API Key"
+                    apiKeyValue={form.embeddingsApiKey || ""}
+                    apiKeyPlaceholder={form.llmApiKey || "lm-studio"}
+                    onApiKeyChange={(val) => updateForm({ embeddingsApiKey: val })}
+                    modelField={renderModelField({
+                      role: "embedding",
+                      inputId: "embedding-model",
+                      name: "embeddingModel",
+                      value: form.embeddingModel,
+                      onChange: (val) => updateForm({ embeddingModel: val }),
+                      required: true,
+                      placeholder: "text-embedding-bge-m3",
+                      useCommonServer: form.useCommonServerForEmbedding !== false,
+                      models: availableModels.filter((m) => m.type === "embedding"),
+                      extraHint: (
+                        <p className="field-hint">
+                          Pinned to one model so all stored vectors share a compatible embedding space.
+                        </p>
+                      ),
+                    })}
+                    pricingConfig={{
+                      currencySymbol: pricingSettings?.currencySymbol || "$",
+                      mode: "embedding",
+                      inputValue:
+                        pricingSettings?.perModelRates?.[form.embeddingModel]?.inputPricePerMillion ??
+                        pricingSettings?.embeddingPricePerMillion ??
+                        0,
+                      onInputChange: (val) => handleUpdateModelPricing(form.embeddingModel, val, 0),
+                    }}
+                  />
                 )}
-              </div>
-            )}
-          </form>
-        </>
-      )}
+              </form>
+              )}
+            </div>
+          </>
+        );
+      })()}
 
       {/* ====================================================================
           PAGE: USAGE & TOKEN CONSUMPTION
@@ -1975,7 +2167,13 @@ export function AiSection({
           PAGE: TELEMETRY & ACTIVITY
           ==================================================================== */}
       {activeSubTab === "status" && (
-        <div className="admin-grid-cards">
+        <>
+          <ContextualStatusBanner
+            tab="ai-status"
+            telemetry={telemetry}
+            onNavigateToTab={onNavigateToSettingsTab}
+          />
+          <div className="admin-grid-cards">
           <div className="admin-card">
             <h4>LM Studio Connection</h4>
             <div className="status-row">
@@ -2023,40 +2221,48 @@ export function AiSection({
             <div className="metric-large">{dbInfo?.vectorsCount ?? 0}</div>
             <p className="muted">Embeddings currently indexed in SQLite-vec</p>
           </div>
-        </div>
+          </div>
+        </>
       )}
 
       {/* ====================================================================
           PAGE: RAG & KNOWLEDGE ARCHITECTURE
           ==================================================================== */}
       {activeSubTab === "rag" && (
-        <div className="admin-card">
-          <h4>Retrieval-Augmented Generation (RAG) Architecture</h4>
-          <p className="muted">
-            Decoupled Token Space Bridge: The embedding model and LLM operate in completely separate mathematical representations; Valet bridges them by matching vectors in <code>sqlite-vec</code> and resolving them to human-readable plain text in the prompt.
-          </p>
+        <>
+          <ContextualStatusBanner
+            tab="ai-rag"
+            telemetry={telemetry}
+            onNavigateToTab={onNavigateToSettingsTab}
+          />
+          <div className="admin-card">
+            <h4>Retrieval-Augmented Generation (RAG) Architecture</h4>
+            <p className="muted">
+              Decoupled Token Space Bridge: The embedding model and LLM operate in completely separate mathematical representations; Valet bridges them by matching vectors in <code>sqlite-vec</code> and resolving them to human-readable plain text in the prompt.
+            </p>
 
-          <table className="admin-table">
-            <tbody>
-              <tr>
-                <th>RAG Top-K Nearest Neighbors</th>
-                <td><code>{CONFIG.AGENT.RAG_TOP_K}</code> documents</td>
-              </tr>
-              <tr>
-                <th>Historical Snippet Context Window</th>
-                <td><code>{CONFIG.AGENT.MAX_CONTEXT_SNIPPET_LENGTH}</code> characters per match</td>
-              </tr>
-              <tr>
-                <th>Vector Dimension</th>
-                <td><code>{CONFIG.DATABASE.EMBEDDING_DIMENSIONS}</code> (float32)</td>
-              </tr>
-              <tr>
-                <th>Agent Polling Cadence</th>
-                <td>Every <code>{CONFIG.AGENT.POLL_INTERVAL_MS / 1000}s</code></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+            <table className="admin-table">
+              <tbody>
+                <tr>
+                  <th>RAG Top-K Nearest Neighbors</th>
+                  <td><code>{CONFIG.AGENT.RAG_TOP_K}</code> documents</td>
+                </tr>
+                <tr>
+                  <th>Historical Snippet Context Window</th>
+                  <td><code>{CONFIG.AGENT.MAX_CONTEXT_SNIPPET_LENGTH}</code> characters per match</td>
+                </tr>
+                <tr>
+                  <th>Vector Dimension</th>
+                  <td><code>{CONFIG.DATABASE.EMBEDDING_DIMENSIONS}</code> (float32)</td>
+                </tr>
+                <tr>
+                  <th>Agent Polling Cadence</th>
+                  <td>Every <code>{CONFIG.AGENT.POLL_INTERVAL_MS / 1000}s</code></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </div>
   );

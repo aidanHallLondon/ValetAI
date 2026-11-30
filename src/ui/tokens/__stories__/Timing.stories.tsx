@@ -34,6 +34,7 @@ const DURATIONS: DurationItem[] = [
   { name: "Moderate", variable: "--primitive-duration-moderate", ms: 300, description: "Dialog/modal pop-in, drawer slides, accordion expand" },
   { name: "Slow", variable: "--primitive-duration-slow", ms: 500, description: "Toast notifications, floating snackbars, complex panel reveals" },
   { name: "Deliberate", variable: "--primitive-duration-deliberate", ms: 750, description: "State sync animations, progress indicators, graceful dismissals" },
+  { name: "Extended", variable: "--primitive-duration-extended", ms: 900, description: "Extended dwell threshold before contextual overlays and hints" },
 ];
 
 export const DurationScales = () => {

@@ -52,14 +52,14 @@ export const InteractiveDemo: Story = {
         <div
           style={{
             padding: "0.75rem 1rem",
-            borderRadius: "var(--radius-md, 8px)",
-            background: "var(--surface-subtle, #f1f5f9)",
-            border: "1px solid var(--border-subtle, #cbd5e1)",
+            borderRadius: "var(--primitive-radius-md)",
+            background: "var(--surface-subtle)",
+            border: "1px solid var(--border-subtle)",
             fontSize: "0.875rem",
           }}
         >
           <strong>Last Triggered Action: </strong>
-          <span style={{ color: "var(--color-primary, #2563eb)", fontWeight: 600 }}>{lastAction}</span>
+          <span style={{ color: "var(--color-accent-default)", fontWeight: 600 }}>{lastAction}</span>
         </div>
       </div>
     );
@@ -72,8 +72,8 @@ export const ProcessingState: Story = {
       <StageHoldRunButton
         label="Organiser Stage"
         isProcessing={true}
-        onRunIssues={() => {}}
-        onRunAll={() => {}}
+        onRunIssues={() => { }}
+        onRunAll={() => { }}
       />
       <span>Processing in background (disabled)</span>
     </div>

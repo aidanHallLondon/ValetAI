@@ -23,7 +23,7 @@ type Story = StoryObj<typeof FeedCardMetaRow>;
 
 export const Default: Story = {
   render: () => (
-    <div style={{ maxWidth: 740, padding: "1.5rem", background: "var(--surface-canvas)" }}>
+    <div style={{ maxWidth: 740, padding: "1.5rem", background: "var(--surface-background)" }}>
       <FeedCardMetaRow item={MOCK_ARTICLE_1} />
     </div>
   ),
@@ -31,7 +31,7 @@ export const Default: Story = {
 
 export const SingleSource: Story = {
   render: () => (
-    <div style={{ maxWidth: 740, padding: "1.5rem", background: "var(--surface-canvas)" }}>
+    <div style={{ maxWidth: 740, padding: "1.5rem", background: "var(--surface-background)" }}>
       <FeedCardMetaRow
         item={{
           ...MOCK_ARTICLE_1,

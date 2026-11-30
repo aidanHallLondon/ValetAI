@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { BotAvatar } from "../common/BotAvatar";
 import { AGENT_BOTS } from "../../utils/agents";
 
@@ -77,6 +77,17 @@ export function PipelineStageHeaderMenu({
   const isOpen = activeBotMenu === botKey;
   const hasFilter = stageFilter !== "all";
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onToggleBotMenu(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onToggleBotMenu]);
+
   return (
     <th
       className="pipeline-stage-header-menu bot-stage-col-header-compact"
@@ -85,9 +96,10 @@ export function PipelineStageHeaderMenu({
       <div className="bot-header-popover-anchor">
         <button
           type="button"
-          className={`bot-stage-header-btn ${isOpen ? "active-menu" : ""} ${
-            hasFilter ? "has-filter" : ""
-          }`}
+          className={`bot-stage-header-btn ${isOpen ? "active-menu" : ""} ${hasFilter ? "has-filter" : ""
+            }`}
+          aria-expanded={isOpen}
+          aria-haspopup="menu"
           onClick={(e) => {
             e.stopPropagation();
             onToggleBotMenu(isOpen ? null : botKey);
@@ -152,9 +164,8 @@ export function PipelineStageHeaderMenu({
               </button>
               <button
                 type="button"
-                className={`popover-filter-choice ${
-                  stageFilter === "problems" ? "selected" : ""
-                }`}
+                className={`popover-filter-choice ${stageFilter === "problems" ? "selected" : ""
+                  }`}
                 onClick={() => {
                   onSelectStageFilter("problems");
                   onToggleBotMenu(null);
@@ -164,9 +175,8 @@ export function PipelineStageHeaderMenu({
               </button>
               <button
                 type="button"
-                className={`popover-filter-choice ${
-                  stageFilter === "problems_old" ? "selected" : ""
-                }`}
+                className={`popover-filter-choice ${stageFilter === "problems_old" ? "selected" : ""
+                  }`}
                 onClick={() => {
                   onSelectStageFilter("problems_old");
                   onToggleBotMenu(null);

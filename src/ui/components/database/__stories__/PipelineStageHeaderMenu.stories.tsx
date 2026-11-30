@@ -33,7 +33,7 @@ export const Anatomy: StoryObj = {
           complex={[]}
           combined={[]}
           primitives={["BotAvatar", "Button"]}
-          tokens={["--color-primary", "--surface-card", "--border-subtle"]}
+          tokens={["--color-accent-default", "--surface-card", "--border-subtle"]}
         />
       </div>
     );

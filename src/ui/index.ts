@@ -16,6 +16,7 @@ import { systemRouter } from "./routes/system";
 import { aiRouter, fetchServerModelMetadata } from "./routes/ai";
 import { libraryRouter } from "./routes/library";
 import { classifierRouter } from "./routes/classifier";
+import { feedbackRouter } from "./routes/feedback";
 
 // Re-export common utilities for backward compatibility
 export {
@@ -26,6 +27,8 @@ export {
 };
 
 export const app = express();
+// Scoped larger JSON limit on /api/feedback so pasted Retina screenshots upload cleanly
+app.use("/api/feedback", express.json({ limit: "100mb" }), feedbackRouter);
 app.use(express.json());
 
 /**
@@ -87,6 +90,31 @@ app.get("/api/agent/versions", (_req, res) => {
 });
 app.use("/api", systemRouter);
 app.use("/api", aiRouter);
+
+// Global JSON error middleware for API routes and malformed JSON bodies
+app.use(
+  (
+    err: any,
+    req: express.Request,
+    res: express.Response,
+    next: express.NextFunction
+  ): void => {
+    if (res.headersSent) {
+      next(err);
+      return;
+    }
+    if (err?.type === "entity.parse.failed" || err instanceof SyntaxError) {
+      res.status(400).json({ error: "Invalid JSON payload" });
+      return;
+    }
+    if (req.path.startsWith("/api")) {
+      const status = typeof err?.status === "number" ? err.status : 500;
+      res.status(status).json({ error: err?.message || "Internal server error" });
+      return;
+    }
+    next(err);
+  }
+);
 
 // Serve static Storybook documentation if built
 const storybookStaticPath = path.resolve(process.cwd(), "storybook-static");

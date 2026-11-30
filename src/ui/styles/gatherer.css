@@ -10,6 +10,23 @@
   gap: var(--primitive-space-4);
 }
 
+.gatherer-policy-bar {
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--primitive-radius-md);
+  padding: var(--primitive-space-3) var(--primitive-space-4);
+  margin-bottom: var(--primitive-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--primitive-space-1);
+}
+
+.gatherer-policy-status {
+  font-size: var(--font-size-caption);
+  color: var(--color-status-success);
+  font-weight: var(--primitive-font-weight-medium);
+}
+
 .gatherer-header-text {
   flex: 1;
 }
@@ -600,11 +617,7 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--primitive-radius-xl);
   box-shadow: var(--shadow-modal);
-  width: 100%;
   max-width: 520px;
-  padding: var(--primitive-space-6);
-  display: flex;
-  flex-direction: column;
 }
 
 .modal-header {
@@ -815,8 +828,38 @@
   gap: 8px;
 }
 
+.suggested-sources-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--primitive-radius-full);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--color-foreground-secondary);
+  font-size: 0.75rem;
+  font-weight: var(--primitive-font-weight-semibold);
+  line-height: 1;
+}
+
+.suggested-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.suggested-source-sub-meta {
+  justify-content: flex-start;
+}
+
 .suggested-source-row {
-  opacity: 0.88;
+  opacity: 0.92;
   border-style: dashed !important;
   background: var(--surface-subtle);
   transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.35s ease, background 0.15s ease, border-color 0.15s ease !important;
@@ -834,11 +877,6 @@
   pointer-events: none !important;
 }
 
-.suggested-drag-placeholder {
-  cursor: default !important;
-  opacity: 0.7;
-}
-
 .match-score-badge {
   background: var(--color-status-success-bg) !important;
   color: var(--color-status-success) !important;
@@ -853,24 +891,20 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 5px !important;
+  width: 32px !important;
   height: 32px !important;
-  padding: 0 16px !important;
-  font-size: 0.82rem !important;
-  font-weight: 600 !important;
+  padding: 0 !important;
   border-radius: var(--primitive-radius-md, 6px) !important;
   background: var(--color-accent-default) !important;
   color: var(--color-accent-text-on-btn) !important;
   border: none !important;
   cursor: pointer !important;
   transition: all 0.15s ease !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1) !important;
 }
 
 .add-suggestion-btn:hover:not(:disabled) {
   background: var(--color-accent-hover) !important;
   transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.25) !important;
 }
 
 .add-suggestion-btn:disabled {

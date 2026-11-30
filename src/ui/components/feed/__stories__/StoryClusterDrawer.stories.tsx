@@ -52,10 +52,10 @@ const mockChildren = [
 
 export const ClusteredCoverage: Story = {
   render: () => (
-    <div style={{ padding: "1.5rem", background: "var(--surface-canvas)", maxWidth: "700px" }}>
-      <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-md)", padding: "1rem" }}>
+    <div style={{ padding: "1.5rem", background: "var(--surface-background)", maxWidth: "700px" }}>
+      <div style={{ border: "1px solid var(--border-subtle)", borderRadius: "var(--primitive-radius-md)", padding: "1rem" }}>
         <h3 style={{ margin: "0 0 0.5rem" }}>{mockParent.analysis?.title}</h3>
-        <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: "1rem" }}>
+        <p style={{ color: "var(--color-foreground-muted)", fontSize: "0.85rem", marginBottom: "1rem" }}>
           Source: {mockParent.source_name}
         </p>
         <StoryClusterDrawer
