@@ -1,6 +1,7 @@
 import React from "react";
 import { AgentPageHeader } from "./common/AgentPageHeader";
 import { BotAvatar } from "../common/BotAvatar";
+import { Icon } from "../common/Icon";
 
 export interface PreferencesAuditResult {
   score: number;
@@ -41,8 +42,8 @@ export function AboutMeTab({
     <div className="about-me-tab agent-page-container">
       <AgentPageHeader
         avatarNode={
-          <div className="about-me-avatar-badge" style={{ fontSize: "2.4rem", lineHeight: 1 }}>
-            👤
+          <div className="about-me-avatar-badge" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+            <Icon name="user" size="lg" />
           </div>
         }
         title="About Me"
@@ -62,7 +63,7 @@ export function AboutMeTab({
             onClick={() => setAssistantToast(null)}
             style={{ marginLeft: "auto", background: "none", border: "none", cursor: "pointer" }}
           >
-            ✕
+            <Icon name="close" size="xs" />
           </button>
         </div>
       )}
@@ -78,12 +79,12 @@ export function AboutMeTab({
           </div>
           <div>
             {isCheckingPreferences ? (
-              <span className="supervisor-auto-status checking">
-                🛡️ Supervisor checking…
+              <span className="supervisor-auto-status checking" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <Icon name="shield" size="xs" /> Supervisor checking…
               </span>
             ) : preferencesAudit ? (
-              <span className="supervisor-auto-status ready" title={`Clarity: ${preferencesAudit.clarity}`}>
-                🛡️ Supervisor: {preferencesAudit.clarity === "excellent" ? "Clear & Ready" : preferencesAudit.clarity === "good" ? "Valid" : "Needs Refinement"} ({preferencesAudit.score}/100)
+              <span className="supervisor-auto-status ready" title={`Clarity: ${preferencesAudit.clarity}`} style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <Icon name="shield" size="xs" /> Supervisor: {preferencesAudit.clarity === "excellent" ? "Clear & Ready" : preferencesAudit.clarity === "good" ? "Valid" : "Needs Refinement"} ({preferencesAudit.score}/100)
               </span>
             ) : null}
           </div>
@@ -113,21 +114,23 @@ export function AboutMeTab({
           <div className="supervisor-audit-panel" style={{ marginTop: "1rem" }}>
             <div className="audit-header-row">
               <div className="audit-score-pill">
-                <span className="audit-shield">🛡️</span>
+                <span className="audit-shield">
+                  <Icon name="shield" size="xs" />
+                </span>
                 <span>Supervisor Score: <strong>{preferencesAudit.score} / 100</strong></span>
                 <span className={`clarity-badge ${preferencesAudit.clarity}`}>{preferencesAudit.clarity.replace("_", " ")}</span>
               </div>
             </div>
 
             {preferencesAudit.unfilledPlaceholders && preferencesAudit.unfilledPlaceholders.length > 0 && (
-              <div className="audit-warning-banner">
-                ⚠️ <strong>Unfilled template placeholders detected:</strong> {preferencesAudit.unfilledPlaceholders.join(", ")}. Please edit these tags with your actual town, team, or industry.
+              <div className="audit-warning-banner" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <Icon name="alert-triangle" size="xs" /> <strong>Unfilled template placeholders detected:</strong> {preferencesAudit.unfilledPlaceholders.join(", ")}. Please edit these tags with your actual town, team, or industry.
               </div>
             )}
 
             {preferencesAudit.contradictions && preferencesAudit.contradictions.length > 0 && (
-              <div className="audit-warning-banner">
-                ⚠️ <strong>Potential contradictions:</strong> {preferencesAudit.contradictions.join("; ")}
+              <div className="audit-warning-banner" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <Icon name="alert-triangle" size="xs" /> <strong>Potential contradictions:</strong> {preferencesAudit.contradictions.join("; ")}
               </div>
             )}
 

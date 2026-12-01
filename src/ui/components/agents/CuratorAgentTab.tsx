@@ -6,6 +6,7 @@ import React from "react";
 import type { ModelSettings } from "../../../db";
 import { AGENT_BOTS, type AgentId } from "../../utils/agents";
 import { AgentPageHeader } from "./common/AgentPageHeader";
+import { Icon } from "../common/Icon";
 import { CONFIG } from "../../../config";
 import { AttachedEditorFrame } from "./common/AttachedEditorFrame";
 
@@ -115,17 +116,17 @@ export function CuratorAgentTab({
 
         {curatorData && (
           <div className="taxonomy-summary-metrics">
-            <span className="metric-chip">
-              📚 <strong>{curatorData.totalArticlesAnalyzed}</strong> Articles Analyzed
+            <span className="metric-chip" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Icon name="book-open" size="xs" /> <strong>{curatorData.totalArticlesAnalyzed}</strong> Articles Analyzed
             </span>
-            <span className="metric-chip">
-              ⚡ <strong>{curatorData.totalVectorsScanned}</strong> Vector Embeddings Scanned
+            <span className="metric-chip" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Icon name="bolt" size="xs" /> <strong>{curatorData.totalVectorsScanned}</strong> Vector Embeddings Scanned
             </span>
-            <span className="metric-chip">
-              🏷️ <strong>{curatorData.totalEntitiesConsolidated}</strong> Consolidated Entities
+            <span className="metric-chip" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Icon name="tag" size="xs" /> <strong>{curatorData.totalEntitiesConsolidated}</strong> Consolidated Entities
             </span>
-            <span className="metric-chip">
-              🗂️ <strong>{curatorData.shelves.length}</strong> Active Shelves
+            <span className="metric-chip" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Icon name="folder" size="xs" /> <strong>{curatorData.shelves.length}</strong> Active Shelves
             </span>
           </div>
         )}
@@ -184,9 +185,13 @@ export function CuratorAgentTab({
             onClick={handleCuratorRun}
             disabled={isCurating}
           >
-            {isCurating
-              ? "Auditing Library & Vector Embeddings..."
-              : "⚡ Run Taxonomy Discovery & Consolidate"}
+            {isCurating ? (
+              "Auditing Library & Vector Embeddings..."
+            ) : (
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <Icon name="bolt" size="xs" /> Run Taxonomy Discovery &amp; Consolidate
+              </span>
+            )}
           </button>
           {curatorMessage && (
             <span className="save-indicator is-saved">{curatorMessage}</span>

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { AGENT_BOTS } from "../../../utils/agents";
+import { Icon } from "../../common/Icon";
 
 export interface PromptAuditIssue {
   severity: "error" | "warning" | "info";
@@ -153,7 +154,7 @@ export function PromptAuditorWidget({
           {isAuditing && <span className="auditor-evaluating-pill">Checking...</span>}
           <span className="supervisor-meta-pill" title={`${AGENT_BOTS.supervisor.name} Active`}>
             <span className="auditor-icon" aria-hidden="true">
-              🛡️
+              <Icon name="shield" size="xs" />
             </span>
             <span className="auditor-agent-name">{AGENT_BOTS.supervisor.name}</span>
           </span>
@@ -167,7 +168,7 @@ export function PromptAuditorWidget({
             <div key={idx} className={`auditor-issue-item ${issue.severity}`}>
               <div className="issue-content">
                 <span className="issue-severity-icon">
-                  {issue.severity === "error" ? "❌" : "⚠️"}
+                  <Icon name={issue.severity === "error" ? "close" : "alert-triangle"} size="xs" />
                 </span>
                 <span className="issue-message">{issue.message}</span>
               </div>
@@ -203,7 +204,9 @@ export function PromptAuditorWidget({
           {suggestions.map((sug, idx) => (
             <div key={idx} className="auditor-suggestion-item">
               <div className="suggestion-info">
-                <strong className="suggestion-title">💡 {sug.title}</strong>
+                <strong className="suggestion-title" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <Icon name="lightbulb" size="xs" /> {sug.title}
+                </strong>
                 <p className="suggestion-desc">{sug.description}</p>
               </div>
               {sug.fix && onApplyFix && (

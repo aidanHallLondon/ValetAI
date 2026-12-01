@@ -238,6 +238,7 @@
   --color-agent-assistant-light: #818cf8;
   --color-agent-supervisor: #f59e0b;
   --color-agent-supervisor-light: #fbbf24;
+  --color-guide-portrait: light-dark(#6d28d9, #c084fc);
 
   /* Model Parameter Badge Tokens
      See Storybook: Tokens/Colors › ModelBadgeTokens */
@@ -360,6 +361,7 @@ html[data-theme="light"],
   --color-status-danger: var(--primitive-danger-light);
   --color-status-danger-bg: var(--primitive-danger-bg-light);
   --color-status-danger-border: var(--primitive-danger-border-light);
+  --color-guide-portrait: #6d28d9;
 
   /* Model Parameter Badge Tokens */
   --color-badge-xl-bg: #eef2ff;
@@ -457,6 +459,7 @@ html[data-theme="dark"],
   --color-agent-assistant-light: #818cf8;
   --color-agent-supervisor: #f59e0b;
   --color-agent-supervisor-light: #fbbf24;
+  --color-guide-portrait: light-dark(#6d28d9, #c084fc);
 
   /* Model Parameter Badge Tokens */
   --color-badge-xl-bg: #1e1b4b;
@@ -552,21 +555,9 @@ html[data-theme="dark"],
 /* Dynamic Font Scaling: Relative HTML root sizing scales every single rem in the app proportionally
    See Storybook: Tokens/Typography › TypographyOverview (Section 5: Dynamic Scaling) */
 html,
-:root {
-  font-size: 16px;
-  --font-scale: 1;
-  --content-font-scale: 1;
-}
-
+:root,
 html[data-font-size="standard"],
 :root[data-font-size="standard"] {
-  font-size: 16px;
-  --font-scale: 1;
-  --content-font-scale: 1;
-}
-
-html[data-font-size="medium"],
-:root[data-font-size="medium"] {
   font-size: 16px;
   --font-scale: 1.15;
   --content-font-scale: 1.15;
@@ -579,11 +570,39 @@ html[data-font-size="medium"],
   --font-size-title-lg: calc(var(--primitive-font-size-2xl) * var(--font-scale));
 }
 
-html[data-font-size="large"],
-:root[data-font-size="large"] {
+html[data-font-size="compact"],
+:root[data-font-size="compact"] {
+  font-size: 16px;
+  --font-scale: 1;
+  --content-font-scale: 1;
+  --font-size-caption: var(--primitive-font-size-xs);
+  --font-size-body-sm: var(--primitive-font-size-sm);
+  --font-size-body: var(--primitive-font-size-md);
+  --font-size-reading: var(--primitive-font-size-base);
+  --font-size-title-sm: var(--primitive-font-size-lg);
+  --font-size-title-md: var(--primitive-font-size-xl);
+  --font-size-title-lg: var(--primitive-font-size-2xl);
+}
+
+html[data-font-size="medium"],
+:root[data-font-size="medium"] {
   font-size: 16px;
   --font-scale: 1.35;
   --content-font-scale: 1.30;
+  --font-size-caption: calc(var(--primitive-font-size-xs) * var(--font-scale));
+  --font-size-body-sm: calc(var(--primitive-font-size-sm) * var(--font-scale));
+  --font-size-body: calc(var(--primitive-font-size-md) * var(--font-scale));
+  --font-size-reading: calc(var(--primitive-font-size-base) * var(--font-scale));
+  --font-size-title-sm: calc(var(--primitive-font-size-lg) * var(--font-scale));
+  --font-size-title-md: calc(var(--primitive-font-size-xl) * var(--font-scale));
+  --font-size-title-lg: calc(var(--primitive-font-size-2xl) * var(--font-scale));
+}
+
+html[data-font-size="large"],
+:root[data-font-size="large"] {
+  font-size: 16px;
+  --font-scale: 1.50;
+  --content-font-scale: 1.45;
   --font-size-caption: calc(var(--primitive-font-size-xs) * var(--font-scale));
   --font-size-body-sm: calc(var(--primitive-font-size-sm) * var(--font-scale));
   --font-size-body: calc(var(--primitive-font-size-md) * var(--font-scale));

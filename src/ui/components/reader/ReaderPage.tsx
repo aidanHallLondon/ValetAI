@@ -21,6 +21,7 @@ import {
   filterCleanEntities,
 } from "../../utils/algorithm";
 import { BotAvatar } from "../common/BotAvatar";
+import { Icon } from "../common/Icon";
 import { AGENT_BOTS } from "../../utils/agents";
 import { AgentLiveRequestCard } from "./AgentLiveRequestCard";
 import { AgentIssueCard } from "./AgentIssueCard";
@@ -721,21 +722,7 @@ export function ReaderPage({
                 title={`Open RSS feed for ${sourceName}`}
                 aria-label={`Open RSS feed for ${sourceName}`}
               >
-                <svg
-                  width="12"
-                  height="12"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M4 11a9 9 0 0 1 9 9" />
-                  <path d="M4 4a16 16 0 0 1 16 16" />
-                  <circle cx="5" cy="19" r="1.5" fill="currentColor" />
-                </svg>
+                <Icon name="rss" size="xs" strokeWidth={2.6} />
                 <span>RSS</span>
               </a>
             </>
@@ -941,7 +928,9 @@ export function ReaderPage({
           {displayItem.processing_time_ms ? (
             <div className="reader-timing-banner footer-debug">
               <div className="timing-banner-main">
-                <span className="timing-banner-icon" aria-hidden="true">⏱</span>
+                <span className="timing-banner-icon" aria-hidden="true">
+                  <Icon name="clock" size="xs" />
+                </span>
                 <span className="timing-banner-label">Processing Time:</span>
                 <strong className="timing-banner-value">
                   {(displayItem.processing_time_ms / 1000).toFixed(2)}s
@@ -988,7 +977,9 @@ export function ReaderPage({
                       )}
                       {typeof timings.embed === "number" && (
                         <span className="timing-stage-chip embed">
-                          <span className="timing-chip-icon">⚡</span>
+                          <span className="timing-chip-icon">
+                            <Icon name="bolt" size="xs" />
+                          </span>
                           <span>Embedding:</span>
                           <strong>{(timings.embed / 1000).toFixed(2)}s</strong>
                         </span>
@@ -1003,7 +994,9 @@ export function ReaderPage({
           ) : (
             <div className="reader-timing-banner footer-debug">
               <div className="timing-banner-main">
-                <span className="timing-banner-icon" aria-hidden="true">⏱</span>
+                <span className="timing-banner-icon" aria-hidden="true">
+                  <Icon name="clock" size="xs" />
+                </span>
                 <span className="timing-banner-label">Sent for processing:</span>
                 <strong className="timing-banner-value">
                   {formatDateTime(displayItem.created_at || displayItem.updated_at)}
@@ -1090,7 +1083,9 @@ export function ReaderPage({
               )}
               {showingDown && (
                 <span className={`reader-swipe-badge is-down ${isSwipeArmed || swipeExitDir ? "is-armed" : ""}`}>
-                  <span>↓ Close</span>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Icon name="arrow-down" size="xs" /> Close
+                  </span>
                 </span>
               )}
             </div>
@@ -1134,7 +1129,7 @@ export function ReaderPage({
                         aria-pressed={toolbar.isFollowed}
                         aria-label="Follow story thread"
                       >
-                        <span aria-hidden="true">{toolbar.isFollowed ? "★" : "☆"}</span>
+                        <Icon name="star" size="sm" />
                       </button>
                     )}
 
@@ -1146,7 +1141,7 @@ export function ReaderPage({
                       aria-label={toolbar.isRead ? "Mark as unread" : "Mark as read"}
                     >
                       <span className="read-btn-dot" aria-hidden="true">
-                        {toolbar.isRead ? "✓" : "●"}
+                        <Icon name={toolbar.isRead ? "check" : "circle"} size="xs" />
                       </span>
                       <span className="read-btn-label">
                         {toolbar.isRead ? "Read" : "Unread"}
@@ -1161,7 +1156,9 @@ export function ReaderPage({
                         title={`View ${toolbar.clusterCount} related story updates`}
                         aria-label="Scroll to clustered coverage"
                       >
-                        <span className="cluster-icon" aria-hidden="true">❖</span>
+                        <span className="cluster-icon" aria-hidden="true">
+                          <Icon name="layers" size="xs" />
+                        </span>
                         <span className="cluster-badge-count">+{toolbar.clusterCount}</span>
                       </button>
                     )}
@@ -1175,21 +1172,7 @@ export function ReaderPage({
                         title="Open original article in new window"
                         aria-label="Open original article in new window"
                       >
-                        <svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                          <polyline points="15 3 21 3 21 9" />
-                          <line x1="10" y1="14" x2="21" y2="3" />
-                        </svg>
+                        <Icon name="external-link" size="sm" strokeWidth={2.2} />
                       </a>
                     )}
 
@@ -1202,21 +1185,7 @@ export function ReaderPage({
                         title="Open RSS Feed"
                         aria-label="Open RSS Feed"
                       >
-                        <svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                        >
-                          <path d="M4 11a9 9 0 0 1 9 9" />
-                          <path d="M4 4a16 16 0 0 1 16 16" />
-                          <circle cx="5" cy="19" r="1.5" fill="currentColor" />
-                        </svg>
+                        <Icon name="rss" size="sm" strokeWidth={2.4} />
                       </a>
                     )}
                   </>
@@ -1229,20 +1198,7 @@ export function ReaderPage({
                   title="Close reader (Esc)"
                   aria-label="Close reader"
                 >
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
+                  <Icon name="close" size="sm" strokeWidth={2.5} />
                 </button>
               </div>
             </div>

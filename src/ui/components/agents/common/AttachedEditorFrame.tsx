@@ -4,6 +4,7 @@
 
 import React from "react";
 import { PromptAuditorWidget } from "./PromptAuditorWidget";
+import { Icon } from "../../common/Icon";
 
 export type PromptType =
   | "scout-system"
@@ -116,7 +117,9 @@ export function AttachedEditorFrame({
           </div>
           <div className="attached-footer-right">
             <span className="supervisor-meta-pill" title="Supervisor Active">
-              <span className="auditor-shield-icon">🛡️</span>
+              <span className="auditor-shield-icon">
+                <Icon name="shield" size="xs" />
+              </span>
               <span>Supervisor</span>
             </span>
           </div>

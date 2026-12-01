@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
+import { Icon, type IconSize } from "./Icon";
 
-export type FontSizeScale = "standard" | "medium" | "large";
+export type FontSizeScale = "compact" | "standard" | "medium" | "large";
 
 export interface FontSizeToggleProps {
   className?: string;
@@ -10,7 +11,7 @@ export function FontSizeToggle({ className = "" }: FontSizeToggleProps = {}) {
   const [scale, setScale] = useState<FontSizeScale>(() => {
     try {
       const stored = localStorage.getItem("valet-font-scale");
-      if (stored === "medium" || stored === "large") return stored;
+      if (stored === "compact" || stored === "medium" || stored === "large") return stored;
     } catch { }
     return "standard";
   });
@@ -30,18 +31,21 @@ export function FontSizeToggle({ className = "" }: FontSizeToggleProps = {}) {
     setScale((prev) => {
       if (prev === "standard") return "medium";
       if (prev === "medium") return "large";
+      if (prev === "large") return "compact";
       return "standard";
     });
   };
 
-  const getScaleInfo = () => {
+  const getScaleInfo = (): { iconSize: IconSize; label: string; next: string } => {
     switch (scale) {
+      case "compact":
+        return { iconSize: "xs", label: "Compact", next: "Normal" };
       case "medium":
-        return { display: "A+", label: "Medium", next: "Large" };
+        return { iconSize: "md", label: "Medium", next: "Large" };
       case "large":
-        return { display: "A++", label: "Large", next: "Normal" };
+        return { iconSize: "lg", label: "Large", next: "Compact" };
       default:
-        return { display: "A", label: "Normal", next: "Medium" };
+        return { iconSize: "sm", label: "Normal", next: "Medium" };
     }
   };
 
@@ -55,9 +59,7 @@ export function FontSizeToggle({ className = "" }: FontSizeToggleProps = {}) {
       title={`Font Size: ${info.label} (Click to switch to ${info.next})`}
       aria-label={`Current font size: ${info.label}. Switch to ${info.next}`}
     >
-      <span className="font-tool-icon" aria-hidden="true">
-        {info.display}
-      </span>
+      <Icon name="font-size" size={info.iconSize} className="font-tool-icon" />
       <span className="rotating-tool-label">{info.label}</span>
     </button>
   );

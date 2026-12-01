@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "./common/Icon";
 import type { HydratedContentRecord, SourceRecord } from "../../db/schema";
 import {
   DEFAULT_PREFERENCES_V2,
@@ -751,9 +752,13 @@ export function MyRulesSection({
             }}
           >
             <span>
-              {draggingRuleKey
-                ? "🗑️ Drop onto Normal to remove rule"
-                : "Normal (un-ruled articles)"}
+              {draggingRuleKey ? (
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                  <Icon name="trash" size="xs" /> Drop onto Normal to remove rule
+                </span>
+              ) : (
+                "Normal (un-ruled articles)"
+              )}
             </span>
           </div>
 

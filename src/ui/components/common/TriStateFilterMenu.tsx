@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { TriStateFilterMode } from "../../utils/uiStorage";
+import { Icon } from "./Icon";
 
 export interface TriStateFilterMenuProps {
   label: string;
@@ -341,7 +342,7 @@ export function TriStateFilterMenu({
         )}
         <span className="tri-state-filter-state">{activeStateLabel}</span>
         <span className="tri-state-filter-chevron" aria-hidden="true">
-          ▾
+          <Icon name="chevron-down" size="xs" />
         </span>
       </button>
 

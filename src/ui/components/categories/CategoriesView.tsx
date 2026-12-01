@@ -6,6 +6,7 @@ import type {
 } from "../../../agent/hierarchical_classifier";
 import { FeedView, type FeedExternalDismiss, type FeedViewProps } from "../feed/FeedView";
 import { EmptyState } from "../common/EmptyState";
+import { Icon } from "../common/Icon";
 import { FeedSkeleton, SidebarTreeSkeleton } from "../common/AppSkeletons";
 import { SteerableChip } from "../common/SteerableChip";
 import { VoteControl } from "../common/VoteControl";
@@ -208,10 +209,6 @@ export function CategoriesView({
       writeStoredBoolean(UI_STORAGE_KEYS.CATEGORIES_DRAWER_OPEN, internalDrawerOpen);
     }
   }, [controlledDrawerOpen, internalDrawerOpen]);
-
-  useEffect(() => {
-    onActiveCategoryCountChange?.(selectedNodeIds.length);
-  }, [selectedNodeIds.length, onActiveCategoryCountChange]);
 
   const fetchClassifierState = useCallback(async () => {
     try {
@@ -626,6 +623,23 @@ export function CategoriesView({
       .filter((chain): chain is ClassifierNode[] => Boolean(chain && chain.length > 0));
   }, [fullTree, selectedNodeIds]);
 
+  const activeSelectedCount = useMemo(() => {
+    const hasUncat = selectedNodeIds.includes("__uncategorized__") ? 1 : 0;
+    const hasRecent = selectedNodeIds.includes("__recent__") ? 1 : 0;
+    return selectedAncestries.length + hasUncat + hasRecent;
+  }, [selectedAncestries.length, selectedNodeIds]);
+
+  useEffect(() => {
+    onActiveCategoryCountChange?.(activeSelectedCount);
+  }, [activeSelectedCount, onActiveCategoryCountChange]);
+
+  useEffect(() => {
+    if (fullTree.length > 0 && selectedNodeIds.length > 0 && activeSelectedCount === 0) {
+      setSelectedNodeIds([]);
+      writeStoredStringArray(UI_STORAGE_KEYS.CATEGORIES_SELECTED_IDS, []);
+    }
+  }, [fullTree.length, selectedNodeIds.length, activeSelectedCount]);
+
   const primaryChain = selectedAncestries[0] || null;
   const primaryNode = primaryChain ? primaryChain[primaryChain.length - 1] : null;
   const isUncatSelected =
@@ -735,7 +749,7 @@ export function CategoriesView({
               aria-expanded={isExpanded}
               aria-label={isExpanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
             >
-              {isExpanded ? "▾" : "▸"}
+              <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size="xs" />
             </button>
           ) : (
             <span className="cat-tree-dot" aria-hidden="true">
@@ -851,7 +865,7 @@ export function CategoriesView({
             onClick={() => applyCategorySelection(null, { viewFilter: "all" })}
           >
             <span className="nav-icon" aria-hidden="true">
-              🗂️
+              <Icon name="folder" size="sm" />
             </span>
             <span>All</span>
             <span className="nav-counter">{unreadAllCount}</span>
@@ -925,7 +939,7 @@ export function CategoriesView({
               }
             >
               <span className="nav-icon" aria-hidden="true">
-                ○
+                <Icon name="circle" size="xs" />
               </span>
               <span>Uncategorized</span>
               <span className="nav-counter muted-counter">
@@ -984,7 +998,11 @@ export function CategoriesView({
                         title={isDrawerOpen ? "Hide categories menu" : "Show categories menu"}
                       >
                         <span>Recent — Read &amp; Vote History</span>
-                        <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                        <Icon
+                          name="chevron-down"
+                          size="xs"
+                          className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`}
+                        />
                       </button>
                     </h3>
                     <p className="hc-node-desc">
@@ -1009,7 +1027,11 @@ export function CategoriesView({
                               ? "New / Raw"
                               : "All"}
                       </span>
-                      <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                      <Icon
+                        name="chevron-down"
+                        size="xs"
+                        className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`}
+                      />
                     </button>
                   </h3>
                 ) : isUncatSelected ? (
@@ -1022,7 +1044,11 @@ export function CategoriesView({
                       title={isDrawerOpen ? "Hide categories menu" : "Show categories menu"}
                     >
                       <span>Uncategorized / Outliers</span>
-                      <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                      <Icon
+                        name="chevron-down"
+                        size="xs"
+                        className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`}
+                      />
                     </button>
                   </h3>
                 ) : selectedNodeIds.length === 1 && primaryChain ? (
@@ -1053,7 +1079,11 @@ export function CategoriesView({
                               title={isDrawerOpen ? "Hide categories menu" : "Show categories menu"}
                             >
                               <span>{node.label}</span>
-                              <span className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`} aria-hidden="true">▾</span>
+                              <Icon
+                          name="chevron-down"
+                          size="xs"
+                          className={`cat-header-title-chevron ${isDrawerOpen ? "is-open" : ""}`}
+                        />
                             </button>
                           )}
                         </React.Fragment>

@@ -4,6 +4,8 @@ import { FontSizeToggle } from "../common/FontSizeToggle";
 import { ThemeToggle } from "../common/ThemeToggle";
 import { ArticlePagination } from "../common/ArticlePagination";
 import { VoteControl } from "../common/VoteControl";
+import { Icon } from "../common/Icon";
+import { BrandMark } from "../common/BrandMark";
 import { toSafeHttpUrl } from "../../utils/url";
 import { useSystemHealth } from "../../context/SystemHealthContext";
 import { deriveSystemHealthSummary, type StatusSeverity } from "../../utils/systemHealthMapping";
@@ -92,7 +94,7 @@ export function AppHeader({
       <div className="header-center-search">
         <div className="feed-search-input-wrapper">
           <span className="feed-search-icon" aria-hidden="true">
-            🔍
+            <Icon name="search" size="xs" />
           </span>
           <input
             type="search"
@@ -115,7 +117,7 @@ export function AppHeader({
               aria-label="Clear search"
               title="Clear search"
             >
-              ✕
+              <Icon name="close" size="xs" />
             </button>
           )}
         </div>
@@ -156,25 +158,7 @@ export function AppHeader({
             title="Go to Feed"
           >
             <div className="brand-mark" aria-hidden="true">
-              <svg
-                width="38"
-                height="38"
-                viewBox="0 0 38 38"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-              >
-                <path
-                  d="M2.52631 8.42044C2.52631 4.69978 5.54249 1.68359 9.26315 1.68359H27.7895C31.5101 1.68359 34.5263 4.69978 34.5263 8.42044V26.9468C34.5263 30.6674 31.5101 33.6836 27.7895 33.6836H9.26315C5.54249 33.6836 2.52631 30.6674 2.52631 26.9468V8.42044Z"
-                  fill="#046090"
-                />
-                <path
-                  d="M11.5101 12.5762L18.6295 22.7913L25.5425 12.5762"
-                  strokeWidth="3.78947"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  stroke="#ffffff"
-                />
-              </svg>
+              <BrandMark size="lg" />
             </div>
             <div className="brand-titles">
               <span className="app-title">Valet</span>
@@ -192,23 +176,7 @@ export function AppHeader({
             aria-pressed={view === "feed"}
             title="Feed"
           >
-            <svg
-              className="switcher-svg-icon"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
-              <path d="M18 14h-8" />
-              <path d="M15 18h-5" />
-              <path d="M10 6h8v4h-8V6Z" />
-            </svg>
+            <Icon name="feed" size="sm" strokeWidth={2.2} className="switcher-svg-icon" />
             <span className="switcher-label">Feed</span>
           </button>
           <button
@@ -224,21 +192,7 @@ export function AppHeader({
             aria-pressed={view === "command"}
             title={settingsTitle}
           >
-            <svg
-              className="switcher-svg-icon"
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </svg>
+            <Icon name="settings" size="sm" strokeWidth={2.2} className="switcher-svg-icon" />
             <span className="switcher-label">Settings</span>
             {settingsStatus.severity !== "healthy" && (
               <span
@@ -300,9 +254,7 @@ export function AppHeader({
                   aria-pressed={readerToolbar.isFollowed}
                   aria-label="Follow story thread"
                 >
-                  <span aria-hidden="true">
-                    {readerToolbar.isFollowed ? "★" : "☆"}
-                  </span>
+                  <Icon name="star" size="sm" />
                 </button>
 
                 {/* Read / Unread Action */}
@@ -315,7 +267,7 @@ export function AppHeader({
                   aria-label={readerToolbar.isRead ? "Mark as unread" : "Mark as read"}
                 >
                   <span className="read-btn-dot" aria-hidden="true">
-                    {readerToolbar.isRead ? "✓" : "●"}
+                    <Icon name={readerToolbar.isRead ? "check" : "circle"} size="xs" />
                   </span>
                   <span className="read-btn-label">
                     {readerToolbar.isRead ? "Read" : "Unread"}
@@ -333,7 +285,9 @@ export function AppHeader({
                       title={`View ${readerToolbar.clusterCount} related story updates`}
                       aria-label="Scroll to clustered coverage"
                     >
-                      <span className="cluster-icon" aria-hidden="true">❖</span>
+                      <span className="cluster-icon" aria-hidden="true">
+                        <Icon name="layers" size="xs" />
+                      </span>
                       <span className="cluster-badge-count">
                         +{readerToolbar.clusterCount}
                       </span>
@@ -350,21 +304,7 @@ export function AppHeader({
                     title="Open original article in new window"
                     aria-label="Open original article in new window"
                   >
-                    <svg
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                      <polyline points="15 3 21 3 21 9" />
-                      <line x1="10" y1="14" x2="21" y2="3" />
-                    </svg>
+                    <Icon name="external-link" size="sm" strokeWidth={2.2} />
                   </a>
                 )}
 
@@ -378,21 +318,7 @@ export function AppHeader({
                     title="Open RSS Feed"
                     aria-label="Open RSS Feed"
                   >
-                    <svg
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.4"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M4 11a9 9 0 0 1 9 9" />
-                      <path d="M4 4a16 16 0 0 1 16 16" />
-                      <circle cx="5" cy="19" r="1.5" fill="currentColor" />
-                    </svg>
+                    <Icon name="rss" size="sm" strokeWidth={2.4} />
                   </a>
                 )}
 
@@ -404,20 +330,7 @@ export function AppHeader({
                   title="Close reader (Esc)"
                   aria-label="Close reader"
                 >
-                  <svg
-                    width="15"
-                    height="15"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <line x1="18" y1="6" x2="6" y2="18" />
-                    <line x1="6" y1="6" x2="18" y2="18" />
-                  </svg>
+                  <Icon name="close" size="sm" strokeWidth={3.2} />
                 </button>
               </div>
             </div>
@@ -446,24 +359,9 @@ export function AppHeader({
                   }
                 >
                   {isSettingsDrawerOpen ? (
-                    <svg
-                      className="drawer-toggle-chevron"
-                      width="15"
-                      height="15"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.6"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <polyline points="15 18 9 12 15 6" />
-                    </svg>
+                    <Icon name="chevron-left" size="sm" strokeWidth={2.6} className="drawer-toggle-chevron" />
                   ) : (
-                    <span className="drawer-toggle-icon" aria-hidden="true">
-                      ☰
-                    </span>
+                    <Icon name="menu" size="sm" className="drawer-toggle-icon" />
                   )}
                 </button>
                 {isSettingsDrawerOpen && (
@@ -494,20 +392,7 @@ export function AppHeader({
                       title="Close page and open menu"
                       aria-label="Close page"
                     >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="3"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <line x1="18" y1="6" x2="6" y2="18" />
-                        <line x1="6" y1="6" x2="18" y2="18" />
-                      </svg>
+                      <Icon name="close" size="sm" strokeWidth={3} />
                     </button>
                   )}
                 </div>
@@ -540,24 +425,9 @@ export function AppHeader({
                     }
                   >
                     {isCategoriesDrawerOpen ? (
-                      <svg
-                        className="drawer-toggle-chevron"
-                        width="15"
-                        height="15"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2.6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
-                      >
-                        <polyline points="15 18 9 12 15 6" />
-                      </svg>
+                      <Icon name="chevron-left" size="sm" strokeWidth={2.6} className="drawer-toggle-chevron" />
                     ) : (
-                      <span className="drawer-toggle-icon" aria-hidden="true">
-                        ☰
-                      </span>
+                      <Icon name="menu" size="sm" className="drawer-toggle-icon" />
                     )}
                     {!isCategoriesDrawerOpen && activeCategoryCount > 0 && (
                       <span

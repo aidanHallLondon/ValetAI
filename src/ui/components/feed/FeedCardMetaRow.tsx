@@ -3,6 +3,7 @@ import type { HydratedContentRecord } from "../../../db/schema";
 import { formatHumanAge } from "../../utils/time";
 import { SourceBadge } from "../common/SourceBadge";
 import { VoteControl } from "../common/VoteControl";
+import { Icon } from "../common/Icon";
 import {
   TagPreferencesState,
   DEFAULT_PREFERENCES,
@@ -146,7 +147,9 @@ export function FeedCardMetaRow({
                   : `Processing Time: ${(item.processing_time_ms / 1000).toFixed(2)}s`
               }
             >
-              ⏱ {(item.processing_time_ms / 1000).toFixed(1)}s
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                <Icon name="clock" size="xs" /> {(item.processing_time_ms / 1000).toFixed(1)}s
+              </span>
             </span>
           </>
         )}
@@ -194,7 +197,7 @@ export function FeedCardMetaRow({
             }
             aria-label={isFollowed ? "Unfollow story" : "Follow story"}
           >
-            {isFollowed ? "★" : "☆"}
+            <Icon name="star" size="xs" />
           </button>
         )}
       </div>

@@ -7,6 +7,7 @@ import type {
 } from "../../../agent/hierarchical_classifier";
 import { FeedCard, type FeedCardExtraTag } from "./FeedCard";
 import { EmptyState } from "../common/EmptyState";
+import { Icon } from "../common/Icon";
 import { LayoutSwitcher, FeedLayoutMode } from "../common/LayoutSwitcher";
 import { Toast } from "../common/Toast";
 import { FeedFilterBar } from "./FeedFilterBar";
@@ -1456,7 +1457,7 @@ export function FeedView({
         {activeRows.length === 0 ? (
           <EmptyState
             className="feed-empty-state"
-            icon="📰"
+            icon={<Icon name="newspaper" size="lg" />}
             title="No articles matched"
             description={
               candidateItems.length === 0

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Icon } from "./Icon";
 import {
   MAX_FEEDBACK_IMAGES,
   type FeedbackCategory,
@@ -664,19 +665,7 @@ export function FeedbackWidget({
           });
         }}
       >
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-        </svg>
+        <Icon name="feedback-chat" size="sm" strokeWidth={2.1} />
         <span>Feedback</span>
         {hasDraftContent && !isOpen && (
           <span
@@ -757,20 +746,7 @@ export function FeedbackWidget({
                   edgeBtnRef.current?.focus();
                 }}
               >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <line x1="18" y1="6" x2="6" y2="18" />
-                  <line x1="6" y1="6" x2="18" y2="18" />
-                </svg>
+                <Icon name="close" size="sm" strokeWidth={2.6} />
               </button>
             </div>
           </div>
@@ -784,7 +760,7 @@ export function FeedbackWidget({
                 onClick={() => setShowOpenItems((prev) => !prev)}
               >
                 <span>Open items ({openItems.length})</span>
-                <span aria-hidden="true">{showOpenItems ? "▾" : "▸"}</span>
+                <Icon name={showOpenItems ? "chevron-down" : "chevron-right"} size="xs" />
               </button>
               {showOpenItems && (
                 <ul className="feedback-open-items-list">
@@ -794,8 +770,8 @@ export function FeedbackWidget({
                         {item.comment.split(/\r?\n/)[0] || `(${item.category} with screenshot)`}
                       </span>
                       {item.imageCount > 0 && (
-                        <span className="feedback-open-item-meta" aria-label={`${item.imageCount} screenshots`}>
-                          📎 {item.imageCount}
+                        <span className="feedback-open-item-meta" aria-label={`${item.imageCount} screenshots`} style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
+                          <Icon name="paperclip" size="xs" /> {item.imageCount}
                         </span>
                       )}
                     </li>
@@ -836,7 +812,7 @@ export function FeedbackWidget({
                   }}
                   title="Click an element on the page to attach its selector"
                 >
-                  <span aria-hidden="true">🎯</span>
+                  <Icon name="target" size="xs" />
                   <span>{isPickingElement ? "Click any element… (Esc)" : "Tag UI"}</span>
                 </button>
 
@@ -846,7 +822,7 @@ export function FeedbackWidget({
                   onClick={() => fileInputRef.current?.click()}
                   title="Attach image files"
                 >
-                  <span aria-hidden="true">📎</span>
+                  <Icon name="paperclip" size="xs" />
                   <span>Attach</span>
                 </button>
                 <input
@@ -868,7 +844,7 @@ export function FeedbackWidget({
                   onClick={() => void handlePasteImageClick()}
                   title="Paste an image from your clipboard (or press Cmd+V)"
                 >
-                  <span aria-hidden="true">📋</span>
+                  <Icon name="paste" size="xs" />
                   <span>Paste image</span>
                 </button>
               </div>
@@ -888,7 +864,9 @@ export function FeedbackWidget({
                 <div className="feedback-tagged-list" aria-label="Tagged elements">
                   {taggedElements.map((el) => (
                     <span key={el.selector} className="feedback-tagged-chip" title={el.label || el.selector}>
-                      <span className="feedback-tagged-label">🎯 {el.selector}</span>
+                      <span className="feedback-tagged-label" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                        <Icon name="target" size="xs" /> {el.selector}
+                      </span>
                       <button
                         type="button"
                         className="feedback-chip-remove"

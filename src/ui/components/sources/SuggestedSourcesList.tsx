@@ -3,6 +3,7 @@ import type { SourceRecord } from "../../../db/schema";
 import { SuggestedSourceRow, type SuggestedSourceData } from "./SuggestedSourceRow";
 import { useToast } from "../../context/ToastContext";
 import { EmptyState } from "../common/EmptyState";
+import { Icon } from "../common/Icon";
 
 export type SuggestedSource = SuggestedSourceData;
 
@@ -106,21 +107,12 @@ export function SuggestedSourcesList({
           title="Refresh suggested sources"
           aria-label="Refresh suggested sources"
         >
-          <svg
+          <Icon
+            name="refresh"
+            size="sm"
+            strokeWidth={2.2}
             className={isLoadingSuggestions ? "spin-icon" : ""}
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2.2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <polyline points="23 4 23 10 17 10" />
-            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-          </svg>
+          />
         </button>
       </div>
 

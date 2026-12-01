@@ -8,6 +8,7 @@ import { AGENT_BOTS, type AgentId } from "../../utils/agents";
 import { AgentPageHeader } from "./common/AgentPageHeader";
 import { CONFIG } from "../../../config";
 import { AttachedEditorFrame } from "./common/AttachedEditorFrame";
+import { Icon } from "../common/Icon";
 import type { AiSectionSubTab } from "../AiSection";
 
 export interface ReaderAgentTabProps {
@@ -237,10 +238,13 @@ export function ReaderAgentTab({
           </div>
         </div>
 
-        <p className="schema-note-caption">
-          💡 The database columns, UI reader popups, and the Organiser bot depend on these exact
-          JSON fields. You can shape the analytical tone in <em>Reader System Directives</em> and score
-          thresholds in <em>Relevance Score</em> above.
+        <p className="schema-note-caption" style={{ display: "flex", alignItems: "flex-start", gap: 6 }}>
+          <Icon name="lightbulb" size="xs" />
+          <span>
+            The database columns, UI reader popups, and the Organiser bot depend on these exact
+            JSON fields. You can shape the analytical tone in <em>Reader System Directives</em> and score
+            thresholds in <em>Relevance Score</em> above.
+          </span>
         </p>
       </div>
     </div>

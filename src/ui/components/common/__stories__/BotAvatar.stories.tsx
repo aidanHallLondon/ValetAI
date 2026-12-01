@@ -19,7 +19,7 @@ const meta: Meta<typeof BotAvatar> = {
 argTypes: {
   bot: {
     control: "select",
-      options: ["scout", "reader", "organiser", "curator", "assistant", "supervisor"],
+      options: ["scout", "reader", "organiser", "curator", "assistant", "supervisor", "librarian"],
     },
   size: {
     control: "select",
@@ -48,6 +48,7 @@ export const Anatomy: Story = {
           <BotAvatar bot="curator" size="md" showHalo />
           <BotAvatar bot="assistant" size="md" showHalo />
           <BotAvatar bot="supervisor" size="md" showHalo />
+          <BotAvatar bot="librarian" size="md" showHalo />
         </div>
       </ComponentAnatomy>
     </div>

@@ -36,14 +36,50 @@ export type IconName =
   | "tag"
   | "pause"
   | "play"
+  | "stop"
   | "trash"
   | "drag-handle"
+  | "copy"
+  | "paste"
+  | "upload"
+  | "download"
   | "eye"
   | "eye-off"
   | "alert-triangle"
   | "feedback-chat"
   | "check"
-  | "info";
+  | "info"
+  | "sun"
+  | "moon"
+  | "monitor"
+  | "font-size"
+  | "folder"
+  | "circle"
+  | "help-circle"
+  | "target"
+  | "paperclip"
+  | "bolt"
+  | "sliders"
+  | "antenna"
+  | "git-branch"
+  | "palette"
+  | "layers"
+  | "clock"
+  | "chevron-up"
+  | "arrow-up"
+  | "arrow-down"
+  | "newspaper"
+  | "lightbulb"
+  | "plug"
+  | "brain"
+  | "server"
+  | "ruler"
+  | "user"
+  | "shield"
+  | "book-open"
+  | "bar-chart"
+  | "ban"
+  | "hourglass";
 
 export const STANDARD_ICON_CLASS = "valet-icon";
 
@@ -308,6 +344,15 @@ export const ICON_REGISTRY: IconMetadata[] = [
     isStandardStyle: false,
   },
   {
+    name: "stop",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Rounded square stop symbol",
+    semanticMeaning: "Stop active article or pipeline processing",
+    usedIn: ["PipelineTableRow"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
     name: "trash",
     group: "Sources & Pipeline Controls",
     actualMeaning: "Trash bin with lid",
@@ -324,6 +369,42 @@ export const ICON_REGISTRY: IconMetadata[] = [
     usedIn: ["SourceItemRow", "FeedbackWidget"],
     styleClass: "drag-handle-svg",
     isStandardStyle: false,
+  },
+  {
+    name: "copy",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Two overlapping document sheets",
+    semanticMeaning: "Copy a bot's model fallback chain to clipboard",
+    usedIn: ["BotRoutingSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "paste",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Clipboard with top clip",
+    semanticMeaning: "Paste copied model fallback chain onto a compatible bot",
+    usedIn: ["BotRoutingSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "upload",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Tray with upward arrow",
+    semanticMeaning: "Export feeds as OPML XML",
+    usedIn: ["GathererSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "download",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Tray with downward arrow",
+    semanticMeaning: "Import feeds from an OPML XML file",
+    usedIn: ["GathererSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
   },
   {
     name: "eye",
@@ -373,11 +454,290 @@ export const ICON_REGISTRY: IconMetadata[] = [
     isStandardStyle: true,
   },
   {
+    name: "sun",
+    group: "Navigation & Shell",
+    actualMeaning: "Sun with radial rays",
+    semanticMeaning: "Light color theme mode",
+    usedIn: ["ThemeToggle"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "moon",
+    group: "Navigation & Shell",
+    actualMeaning: "Crescent moon",
+    semanticMeaning: "Dark color theme mode",
+    usedIn: ["ThemeToggle"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "monitor",
+    group: "Navigation & Shell",
+    actualMeaning: "Desktop display monitor",
+    semanticMeaning: "System auto color theme mode",
+    usedIn: ["ThemeToggle"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "font-size",
+    group: "Navigation & Shell",
+    actualMeaning: "Capital letter A typography glyph",
+    semanticMeaning: "Cycle UI reading font size scale",
+    usedIn: ["FontSizeToggle"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "folder",
+    group: "Navigation & Shell",
+    actualMeaning: "Tabbed folder container",
+    semanticMeaning: "All articles root view in Categories sidebar",
+    usedIn: ["CategoriesView"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "circle",
+    group: "Navigation & Shell",
+    actualMeaning: "Hollow circle outline",
+    semanticMeaning: "Uncategorized items filter in Categories sidebar",
+    usedIn: ["CategoriesView"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "help-circle",
+    group: "System Status & Feedback",
+    actualMeaning: "Question mark inside circle",
+    semanticMeaning: "Contextual help or unknown status indicator",
+    usedIn: ["UI Help / Unknown State"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "target",
+    group: "System Status & Feedback",
+    actualMeaning: "Crosshair target reticle",
+    semanticMeaning: "Pick or display a tagged DOM element in FeedbackWidget",
+    usedIn: ["FeedbackWidget"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "paperclip",
+    group: "System Status & Feedback",
+    actualMeaning: "Wire paperclip",
+    semanticMeaning: "Attach image files or indicate attached screenshots",
+    usedIn: ["FeedbackWidget"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
     name: "info",
     group: "System Status & Feedback",
     actualMeaning: "Circle containing lowercase i",
     semanticMeaning: "Informational notice or diagnostic hint",
     usedIn: ["NotificationBanner", "SystemStatusSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "bolt",
+    group: "System Status & Feedback",
+    actualMeaning: "Lightning bolt",
+    semanticMeaning: "System status, fast LLM, or vector scan speed",
+    usedIn: ["NavigationSidebar", "ReaderPage", "CuratorAgentTab", "AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "sliders",
+    group: "Navigation & Shell",
+    actualMeaning: "Three horizontal tuning sliders",
+    semanticMeaning: "My Algorithm rules and ranking preferences",
+    usedIn: ["NavigationSidebar"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "antenna",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Broadcast signal antenna",
+    semanticMeaning: "Sources & Gatherer ingestion feeds",
+    usedIn: ["NavigationSidebar", "AssistantAgentTab"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "git-branch",
+    group: "Navigation & Shell",
+    actualMeaning: "Branching taxonomy tree nodes",
+    semanticMeaning: "Hierarchical Classifier taxonomy tree",
+    usedIn: ["NavigationSidebar"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "palette",
+    group: "Navigation & Shell",
+    actualMeaning: "Artist paint palette",
+    semanticMeaning: "Design System & Storybook library",
+    usedIn: ["NavigationSidebar"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "layers",
+    group: "Feed Reading & Voting",
+    actualMeaning: "Stacked diamond layers",
+    semanticMeaning: "Story cluster or All Roles overview",
+    usedIn: ["AppHeader", "ReaderPage", "AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "clock",
+    group: "System Status & Feedback",
+    actualMeaning: "Analog clock face",
+    semanticMeaning: "Processing duration or bot timing telemetry",
+    usedIn: ["FeedCardMetaRow", "ReaderPage"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "chevron-up",
+    group: "Navigation & Shell",
+    actualMeaning: "Upward angle bracket",
+    semanticMeaning: "Collapse expanded drawer or section",
+    usedIn: ["StoryClusterDrawer"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "arrow-up",
+    group: "Feed Reading & Voting",
+    actualMeaning: "Upward arrow",
+    semanticMeaning: "Move rule up or open reader swipe indicator",
+    usedIn: ["FeedCard", "AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "arrow-down",
+    group: "Feed Reading & Voting",
+    actualMeaning: "Downward arrow",
+    semanticMeaning: "Move rule down or close reader hint",
+    usedIn: ["ReaderPage", "AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "newspaper",
+    group: "Feed Reading & Voting",
+    actualMeaning: "Newspaper broadsheet",
+    semanticMeaning: "Article item, empty feed state, or cluster report",
+    usedIn: ["FeedView", "StoryClusterDrawer", "PipelineTableRow"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "lightbulb",
+    group: "System Status & Feedback",
+    actualMeaning: "Glowing lightbulb",
+    semanticMeaning: "AI match reason or helpful suggestion",
+    usedIn: ["SuggestedSourceRow"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "plug",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Electrical power plug",
+    semanticMeaning: "Test AI server connection",
+    usedIn: ["AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "brain",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Stylized brain outline",
+    semanticMeaning: "Thinking / Analyst LLM role",
+    usedIn: ["AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "server",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Stacked server rack",
+    semanticMeaning: "Available models inventory on AI server",
+    usedIn: ["AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "ruler",
+    group: "Sources & Pipeline Controls",
+    actualMeaning: "Drafting triangle ruler",
+    semanticMeaning: "Embedding vector space configuration",
+    usedIn: ["AiSection"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "user",
+    group: "Navigation & Shell",
+    actualMeaning: "Person head and shoulders",
+    semanticMeaning: "User profile & About Me directives",
+    usedIn: ["AboutMeTab", "AssistantAgentTab"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "shield",
+    group: "System Status & Feedback",
+    actualMeaning: "Protective shield",
+    semanticMeaning: "Supervisor audit & prompt safety check",
+    usedIn: ["AboutMeTab", "AssistantAgentTab"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "book-open",
+    group: "Feed Reading & Voting",
+    actualMeaning: "Open book pages",
+    semanticMeaning: "Library articles analyzed or reading history",
+    usedIn: ["AssistantAgentTab", "CuratorAgentTab"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "bar-chart",
+    group: "System Status & Feedback",
+    actualMeaning: "Three vertical bar columns",
+    semanticMeaning: "Synthesized telemetry & usage metrics",
+    usedIn: ["AssistantAgentTab"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "ban",
+    group: "System Status & Feedback",
+    actualMeaning: "Circle with diagonal slash",
+    semanticMeaning: "Blocked or triage-discarded item",
+    usedIn: ["PipelineTableRow"],
+    styleClass: "valet-icon",
+    isStandardStyle: true,
+  },
+  {
+    name: "hourglass",
+    group: "System Status & Feedback",
+    actualMeaning: "Sand hourglass",
+    semanticMeaning: "Queued / waiting in processing pipeline",
+    usedIn: ["PipelineTableRow"],
     styleClass: "valet-icon",
     isStandardStyle: true,
   },
@@ -584,6 +944,38 @@ function renderIconGeometry(name: IconName): React.ReactNode {
       );
     case "play":
       return <polygon points="6 4 20 12 6 20 6 4" />;
+    case "stop":
+      return <rect x="5" y="5" width="14" height="14" rx="2" ry="2" fill="currentColor" stroke="none" />;
+    case "copy":
+      return (
+        <>
+          <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+        </>
+      );
+    case "paste":
+      return (
+        <>
+          <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+          <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
+        </>
+      );
+    case "upload":
+      return (
+        <>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
+        </>
+      );
+    case "download":
+      return (
+        <>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </>
+      );
     case "trash":
       return (
         <>
@@ -642,6 +1034,225 @@ function renderIconGeometry(name: IconName): React.ReactNode {
           <circle cx="12" cy="12" r="10" />
           <line x1="12" y1="16" x2="12" y2="12" />
           <line x1="12" y1="8" x2="12.01" y2="8" />
+        </>
+      );
+    case "sun":
+      return (
+        <>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2" />
+          <path d="M12 20v2" />
+          <path d="m4.93 4.93 1.41 1.41" />
+          <path d="m17.66 17.66 1.41 1.41" />
+          <path d="M2 12h2" />
+          <path d="M20 12h2" />
+          <path d="m6.34 17.66-1.41 1.41" />
+          <path d="m19.07 4.93-1.41 1.41" />
+        </>
+      );
+    case "moon":
+      return <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />;
+    case "monitor":
+      return (
+        <>
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <line x1="8" y1="21" x2="16" y2="21" />
+          <line x1="12" y1="17" x2="12" y2="21" />
+        </>
+      );
+    case "font-size":
+      return (
+        <>
+          <path d="M4 20 11 4l7 16" />
+          <path d="M6.5 14h9" />
+        </>
+      );
+    case "folder":
+      return (
+        <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+      );
+    case "circle":
+      return <circle cx="12" cy="12" r="8" />;
+    case "help-circle":
+      return (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <line x1="12" y1="17" x2="12.01" y2="17" />
+        </>
+      );
+    case "target":
+      return (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <circle cx="12" cy="12" r="6" />
+          <circle cx="12" cy="12" r="2" />
+        </>
+      );
+    case "paperclip":
+      return (
+        <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+      );
+    case "bolt":
+      return <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />;
+    case "sliders":
+      return (
+        <>
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+          <line x1="17" y1="16" x2="23" y2="16" />
+        </>
+      );
+    case "antenna":
+      return (
+        <>
+          <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
+          <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
+          <circle cx="12" cy="12" r="2" />
+          <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
+          <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
+        </>
+      );
+    case "git-branch":
+      return (
+        <>
+          <line x1="6" y1="3" x2="6" y2="15" />
+          <circle cx="18" cy="6" r="3" />
+          <circle cx="6" cy="18" r="3" />
+          <path d="M18 9a9 9 0 0 1-9 9" />
+        </>
+      );
+    case "palette":
+      return (
+        <>
+          <circle cx="13.5" cy="6.5" r=".5" fill="currentColor" />
+          <circle cx="17.5" cy="10.5" r=".5" fill="currentColor" />
+          <circle cx="8.5" cy="7.5" r=".5" fill="currentColor" />
+          <circle cx="6.5" cy="12.5" r=".5" fill="currentColor" />
+          <path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z" />
+        </>
+      );
+    case "layers":
+      return (
+        <>
+          <polygon points="12 2 2 7 12 12 22 7 12 2" />
+          <polyline points="2 17 12 22 22 17" />
+          <polyline points="2 12 12 17 22 12" />
+        </>
+      );
+    case "clock":
+      return (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </>
+      );
+    case "chevron-up":
+      return <polyline points="18 15 12 9 6 15" />;
+    case "arrow-up":
+      return (
+        <>
+          <line x1="12" y1="19" x2="12" y2="5" />
+          <polyline points="5 12 12 5 19 12" />
+        </>
+      );
+    case "arrow-down":
+      return (
+        <>
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <polyline points="19 12 12 19 5 12" />
+        </>
+      );
+    case "newspaper":
+      return (
+        <>
+          <path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2" />
+          <path d="M18 14h-8" />
+          <path d="M15 18h-5" />
+          <path d="M10 6h8v4h-8V6Z" />
+        </>
+      );
+    case "lightbulb":
+      return (
+        <>
+          <path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" />
+          <path d="M9 18h6" />
+          <path d="M10 22h4" />
+        </>
+      );
+    case "plug":
+      return (
+        <>
+          <path d="M12 22v-5" />
+          <path d="M9 8V2" />
+          <path d="M15 8V2" />
+          <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
+        </>
+      );
+    case "brain":
+      return (
+        <>
+          <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 1.98-3A2.5 2.5 0 0 1 9.5 2Z" />
+          <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-1.98-3A2.5 2.5 0 0 0 14.5 2Z" />
+        </>
+      );
+    case "server":
+      return (
+        <>
+          <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
+          <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
+          <line x1="6" y1="6" x2="6.01" y2="6" />
+          <line x1="6" y1="18" x2="6.01" y2="18" />
+        </>
+      );
+    case "ruler":
+      return (
+        <path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" />
+      );
+    case "user":
+      return (
+        <>
+          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+          <circle cx="12" cy="7" r="4" />
+        </>
+      );
+    case "shield":
+      return <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />;
+    case "book-open":
+      return (
+        <>
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+        </>
+      );
+    case "bar-chart":
+      return (
+        <>
+          <line x1="18" y1="20" x2="18" y2="10" />
+          <line x1="12" y1="20" x2="12" y2="4" />
+          <line x1="6" y1="20" x2="6" y2="14" />
+        </>
+      );
+    case "ban":
+      return (
+        <>
+          <circle cx="12" cy="12" r="10" />
+          <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+        </>
+      );
+    case "hourglass":
+      return (
+        <>
+          <path d="M5 22h14" />
+          <path d="M5 2h14" />
+          <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+          <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
         </>
       );
   }

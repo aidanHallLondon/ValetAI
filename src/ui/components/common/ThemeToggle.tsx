@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Icon, type IconName } from "./Icon";
 
 type ThemeMode = "system" | "light" | "dark";
 
@@ -81,14 +82,14 @@ export function ThemeToggle({ currentTheme, onThemeChange, className = "" }: The
     });
   };
 
-  const getThemeInfo = () => {
+  const getThemeInfo = (): { icon: IconName; label: string; next: string } => {
     switch (theme) {
       case "light":
-        return { icon: "☀️", label: "Light", next: "Dark" };
+        return { icon: "sun", label: "Light", next: "Dark" };
       case "dark":
-        return { icon: "🌙", label: "Dark", next: "Auto" };
+        return { icon: "moon", label: "Dark", next: "Auto" };
       default:
-        return { icon: "💻", label: "Auto", next: "Light" };
+        return { icon: "monitor", label: "Auto", next: "Light" };
     }
   };
 
@@ -102,7 +103,7 @@ export function ThemeToggle({ currentTheme, onThemeChange, className = "" }: The
       title={`Theme: ${info.label} (Click to switch to ${info.next})`}
       aria-label={`Current theme: ${info.label}. Switch to ${info.next}`}
     >
-      <span aria-hidden="true">{info.icon}</span>
+      <Icon name={info.icon} size="sm" />
       <span className="rotating-tool-label">{info.label}</span>
     </button>
   );

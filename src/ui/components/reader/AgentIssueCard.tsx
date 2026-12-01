@@ -1,4 +1,5 @@
 import React from "react";
+import { Icon } from "../common/Icon";
 
 export interface AgentIssueCardProps {
   errorMessage?: string | null;
@@ -26,7 +27,7 @@ export function AgentIssueCard({
       <div className="agent-issue-header">
         <div className="agent-issue-title-group">
           <span className="issue-warning-icon" aria-hidden="true">
-            ⚠️
+            <Icon name="alert-triangle" size="md" />
           </span>
           <div>
             <strong className="agent-issue-title">
@@ -41,7 +42,10 @@ export function AgentIssueCard({
           onClick={onRetry}
           disabled={isRetrying}
         >
-          {isRetrying ? "Retrying..." : "↻ Retry Analysis"}
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Icon name="refresh" size="xs" className={isRetrying ? "spin-icon" : ""} />
+            {isRetrying ? "Retrying..." : "Retry Analysis"}
+          </span>
         </button>
       </div>
 

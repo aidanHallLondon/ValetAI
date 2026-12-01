@@ -2,6 +2,7 @@ import React from "react";
 import type { HydratedContentRecord } from "../../../db/schema";
 import { AGENT_BOTS } from "../../utils/agents";
 import { formatHumanAge } from "../../utils/time";
+import { Icon } from "../common/Icon";
 
 export interface PipelineTableRowProps {
   item: HydratedContentRecord;
@@ -92,7 +93,7 @@ export function PipelineTableRow({
     if (urlToParse) {
       domain = new URL(urlToParse).hostname.replace(/^www\./, "");
     }
-  } catch {}
+  } catch { }
   const faviconUrl = domain
     ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=32`
     : null;
@@ -110,13 +111,13 @@ export function PipelineTableRow({
           if (t.curator) parts.push(`Curator: ${(t.curator / 1000).toFixed(1)}s`);
           if (t.embed) parts.push(`Embed: ${(t.embed / 1000).toFixed(1)}s`);
           if (parts.length > 0) {
-            return `⏱ Processing Time: ${totalSec} (${parts.join(" · ")})`;
+            return `Processing Time: ${totalSec} (${parts.join(" · ")})`;
           }
-        } catch {}
+        } catch { }
       }
-      return `⏱ Processing Time: ${totalSec}`;
+      return `Processing Time: ${totalSec}`;
     }
-    return "⏱ Processing Time: Not recorded yet (tap bot dot to run/benchmark)";
+    return "Processing Time: Not recorded yet (tap bot dot to run/benchmark)";
   };
 
   const richTooltip = [
@@ -137,9 +138,8 @@ export function PipelineTableRow({
 
   return (
     <tr
-      className={`pipeline-table-row compact-table-row ${isFinishing ? "queue-row-finishing" : ""} ${
-        isExiting ? "queue-row-exiting" : ""
-      } ${allCurrent ? "row-fully-current" : ""}`}
+      className={`pipeline-table-row compact-table-row ${isFinishing ? "queue-row-finishing" : ""} ${isExiting ? "queue-row-exiting" : ""
+        } ${allCurrent ? "row-fully-current" : ""}`}
       onClick={() => onSelectItem?.(item)}
       style={{ cursor: "pointer" }}
       title={richTooltip}
@@ -159,7 +159,7 @@ export function PipelineTableRow({
             />
           ) : (
             <span className="compact-source-icon-fallback" aria-hidden="true">
-              📰
+              <Icon name="newspaper" size="xs" />
             </span>
           )}
           <span className="compact-article-title">{headline}</span>
@@ -180,16 +180,16 @@ export function PipelineTableRow({
             isScoutActive
               ? `${AGENT_BOTS.scout.name}: Triaging article #${item.id}...`
               : isScoutWaiting
-              ? `${AGENT_BOTS.scout.name}: Waiting in queue to triage next`
-              : scoutDiscarded
-              ? `${AGENT_BOTS.scout.name}: Discarded (${item.scout_score ?? 0}/100 - ${item.scout_reason || "Excluded topic"})`
-              : scoutCurrent
-              ? `${AGENT_BOTS.scout.name}: Passed (${item.scout_score ?? "ok"}/100)`
-              : scoutOutdated
-              ? `${AGENT_BOTS.scout.name}: Outdated prompt version`
-              : scoutFailed
-              ? `${AGENT_BOTS.scout.name}: Failed triage`
-              : `Tap to run ${AGENT_BOTS.scout.name} triage on article #${item.id}`
+                ? `${AGENT_BOTS.scout.name}: Waiting in queue to triage next`
+                : scoutDiscarded
+                  ? `${AGENT_BOTS.scout.name}: Discarded (${item.scout_score ?? 0}/100 - ${item.scout_reason || "Excluded topic"})`
+                  : scoutCurrent
+                    ? `${AGENT_BOTS.scout.name}: Passed (${item.scout_score ?? "ok"}/100)`
+                    : scoutOutdated
+                      ? `${AGENT_BOTS.scout.name}: Outdated prompt version`
+                      : scoutFailed
+                        ? `${AGENT_BOTS.scout.name}: Failed triage`
+                        : `Tap to run ${AGENT_BOTS.scout.name} triage on article #${item.id}`
           }
           aria-label={`Rerun ${AGENT_BOTS.scout.name} on article #${item.id}`}
         >
@@ -210,7 +210,7 @@ export function PipelineTableRow({
               className="bot-status-disc failed"
               title={`${AGENT_BOTS.scout.name}: Failed`}
             >
-              ✕
+              <Icon name="close" size="xs" />
             </span>
           ) : scoutDiscarded ? (
             <span
@@ -218,7 +218,7 @@ export function PipelineTableRow({
               style={{ backgroundColor: "var(--color-status-danger)", opacity: 0.85 }}
               title={`${AGENT_BOTS.scout.name}: Discarded (${item.scout_score ?? 0}/100 - ${item.scout_reason || "Excluded"})`}
             >
-              ⛔
+              <Icon name="ban" size="xs" />
             </span>
           ) : scoutCurrent ? (
             <span
@@ -226,7 +226,7 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.scout.color }}
               title={`${AGENT_BOTS.scout.name}: Passed (${item.scout_score ?? "ok"}/100)`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : scoutOutdated ? (
             <span
@@ -234,14 +234,14 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.scout.color }}
               title={`${AGENT_BOTS.scout.name}: Outdated`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : (
             <span
               className="bot-status-disc blank"
               title={`${AGENT_BOTS.scout.name}: Tap to triage`}
             >
-              ○
+              <Icon name="circle" size="xs" />
             </span>
           )}
         </button>
@@ -261,8 +261,8 @@ export function PipelineTableRow({
             isReaderActive
               ? `${AGENT_BOTS.reader.name}: Processing article #${item.id}...`
               : isReaderWaiting
-              ? `${AGENT_BOTS.reader.name}: Waiting in queue to run next`
-              : `Tap to rerun ${AGENT_BOTS.reader.name} on article #${item.id}`
+                ? `${AGENT_BOTS.reader.name}: Waiting in queue to run next`
+                : `Tap to rerun ${AGENT_BOTS.reader.name} on article #${item.id}`
           }
           aria-label={`Rerun ${AGENT_BOTS.reader.name} on article #${item.id}`}
         >
@@ -283,7 +283,7 @@ export function PipelineTableRow({
               className="bot-status-disc failed"
               title={`${AGENT_BOTS.reader.name}: Failed (${item.error_message || "Error"})`}
             >
-              ✕
+              <Icon name="close" size="xs" />
             </span>
           ) : readerCurrent ? (
             <span
@@ -291,7 +291,7 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.reader.color }}
               title={`${AGENT_BOTS.reader.name}: Current`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : readerOutdated ? (
             <span
@@ -299,14 +299,14 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.reader.color }}
               title={`${AGENT_BOTS.reader.name}: Outdated`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : (
             <span
               className="bot-status-disc blank"
               title={`${AGENT_BOTS.reader.name}: Tap to run`}
             >
-              ○
+              <Icon name="circle" size="xs" />
             </span>
           )}
         </button>
@@ -326,8 +326,8 @@ export function PipelineTableRow({
             isOrganiserActive
               ? `${AGENT_BOTS.organiser.name}: Clustering article #${item.id}...`
               : isOrganiserWaiting
-              ? `${AGENT_BOTS.organiser.name}: Waiting in queue to run next`
-              : `Tap to rerun ${AGENT_BOTS.organiser.name} on article #${item.id}`
+                ? `${AGENT_BOTS.organiser.name}: Waiting in queue to run next`
+                : `Tap to rerun ${AGENT_BOTS.organiser.name} on article #${item.id}`
           }
           aria-label={`Rerun ${AGENT_BOTS.organiser.name} on article #${item.id}`}
         >
@@ -348,7 +348,7 @@ export function PipelineTableRow({
               className="bot-status-disc failed"
               title={`${AGENT_BOTS.organiser.name}: Failed`}
             >
-              ✕
+              <Icon name="close" size="xs" />
             </span>
           ) : organiserCurrent ? (
             <span
@@ -356,7 +356,7 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.organiser.color }}
               title={`${AGENT_BOTS.organiser.name}: Current`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : organiserDiminished ? (
             <span
@@ -364,14 +364,14 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.organiser.color }}
               title={`${AGENT_BOTS.organiser.name}: Diminished`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : (
             <span
               className="bot-status-disc blank"
               title={`${AGENT_BOTS.organiser.name}: Tap to cluster`}
             >
-              ○
+              <Icon name="circle" size="xs" />
             </span>
           )}
         </button>
@@ -391,8 +391,8 @@ export function PipelineTableRow({
             isCuratorActive
               ? `${AGENT_BOTS.curator.name}: Curating article #${item.id}...`
               : isCuratorWaiting
-              ? `${AGENT_BOTS.curator.name}: Waiting in queue to run next`
-              : `Tap to rerun ${AGENT_BOTS.curator.name} on article #${item.id}`
+                ? `${AGENT_BOTS.curator.name}: Waiting in queue to run next`
+                : `Tap to rerun ${AGENT_BOTS.curator.name} on article #${item.id}`
           }
           aria-label={`Rerun ${AGENT_BOTS.curator.name} on article #${item.id}`}
         >
@@ -413,7 +413,7 @@ export function PipelineTableRow({
               className="bot-status-disc failed"
               title={`${AGENT_BOTS.curator.name}: Failed`}
             >
-              ✕
+              <Icon name="close" size="xs" />
             </span>
           ) : curatorCurrent ? (
             <span
@@ -421,7 +421,7 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.curator.color }}
               title={`${AGENT_BOTS.curator.name}: Current`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : curatorDiminished ? (
             <span
@@ -429,14 +429,14 @@ export function PipelineTableRow({
               style={{ backgroundColor: AGENT_BOTS.curator.color }}
               title={`${AGENT_BOTS.curator.name}: Diminished`}
             >
-              ✓
+              <Icon name="check" size="xs" />
             </span>
           ) : (
             <span
               className="bot-status-disc blank"
               title={`${AGENT_BOTS.curator.name}: Tap to curate`}
             >
-              ○
+              <Icon name="circle" size="xs" />
             </span>
           )}
         </button>
@@ -448,13 +448,13 @@ export function PipelineTableRow({
           <span
             className="single-pipeline-check triage-discarded"
             style={{ color: "var(--color-foreground-muted)", fontSize: "0.85rem" }}
-            title={`⛔ Discarded by Scout Triage: ${item.scout_reason || "Low relevance / excluded topic"}`}
+            title={`Discarded by Scout Triage: ${item.scout_reason || "Low relevance / excluded topic"}`}
           >
-            ⛔
+            <Icon name="ban" size="xs" />
           </span>
         ) : isFinishing ? (
           <span className="single-pipeline-check success" title="Finished processing!">
-            ✓
+            <Icon name="check" size="xs" />
           </span>
         ) : isAnyRunning ? (
           <span
@@ -468,7 +468,9 @@ export function PipelineTableRow({
             className="single-pipeline-check waiting"
             title="Queued in execution order..."
           >
-            <span className="queue-wait-glyph">⏳</span>
+            <span className="queue-wait-glyph">
+              <Icon name="hourglass" size="xs" />
+            </span>
           </span>
         ) : allCurrent ? (
           <span
@@ -479,18 +481,18 @@ export function PipelineTableRow({
                 : "All agents up to date"
             }
           >
-            ✓
+            <Icon name="check" size="xs" />
           </span>
         ) : hasFailure ? (
           <span className="single-pipeline-check failure" title="Pipeline issues detected">
-            ✕
+            <Icon name="close" size="xs" />
           </span>
         ) : (
           <span
             className="single-pipeline-check diminished"
             title="Incomplete or diminished pipeline stages"
           >
-            ✓
+            <Icon name="check" size="xs" />
           </span>
         )}
       </td>
@@ -510,9 +512,7 @@ export function PipelineTableRow({
               title={`Stop processing article #${item.id}`}
               aria-label={`Stop article #${item.id}`}
             >
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
-                <rect x="5" y="5" width="14" height="14" rx="2" ry="2" />
-              </svg>
+              <Icon name="stop" size="xs" />
             </button>
           ) : (
             <button
@@ -525,19 +525,7 @@ export function PipelineTableRow({
               title="Reprocess article"
               aria-label="Reprocess"
             >
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <polyline points="23 4 23 10 17 10" />
-                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-              </svg>
+              <Icon name="refresh" size="xs" strokeWidth={2.5} />
             </button>
           )}
 
@@ -552,19 +540,7 @@ export function PipelineTableRow({
             title="Delete article record"
             aria-label="Delete"
           >
-            <svg
-              width="12"
-              height="12"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-            </svg>
+            <Icon name="trash" size="xs" strokeWidth={2.5} />
           </button>
         </div>
       </td>

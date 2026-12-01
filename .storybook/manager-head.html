@@ -10,6 +10,18 @@
     font-family: "JetBrains Mono", ui-monospace, Menlo, monospace !important;
   }
 
+  /* Ensure selected sidebar items and active buttons follow Valet dark-mode contrast */
+  .sidebar-item[data-selected="true"],
+  .sidebar-item[aria-current="page"] {
+    background-color: rgba(56, 189, 248, 0.16) !important;
+    color: #7dd3fc !important;
+  }
+
+  .sidebar-item[data-selected="true"] svg,
+  .sidebar-item[aria-current="page"] svg {
+    color: #38bdf8 !important;
+  }
+
   /* Custom Scrollbar for Storybook Sidebar and Panels */
   ::-webkit-scrollbar {
     width: 6px;

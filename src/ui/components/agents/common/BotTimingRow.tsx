@@ -1,4 +1,5 @@
 import React from "react";
+import { Icon } from "../../common/Icon";
 
 export interface BotTimingData {
   avgMs?: number | null;
@@ -51,7 +52,9 @@ export function BotTimingRow({
   return (
     <div className={`bot-timing-row bot-timing-stat-row ${className}`.trim()}>
       <span className="timing-stat-badge">
-        <span className="timing-stat-icon" aria-hidden="true">⏱</span>
+        <span className="timing-stat-icon" aria-hidden="true">
+          <Icon name="clock" size="xs" />
+        </span>
         <span className="timing-stat-label">Avg Request Time:</span>
         <strong className="timing-stat-value">{avgSec ? `${avgSec}s` : "—"}</strong>
         <span className="timing-stat-count">
@@ -67,7 +70,13 @@ export function BotTimingRow({
           title={`Reset rolling average benchmark for ${botName}`}
           aria-label={`Reset average benchmark for ${botName}`}
         >
-          {isResetting ? "Resetting…" : "↺ Reset Avg"}
+          {isResetting ? (
+            "Resetting…"
+          ) : (
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <Icon name="refresh" size="xs" /> Reset Avg
+            </span>
+          )}
         </button>
       )}
     </div>

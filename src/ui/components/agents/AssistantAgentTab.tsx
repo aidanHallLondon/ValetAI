@@ -5,6 +5,7 @@
 import React from "react";
 import type { ModelSettings } from "../../../db";
 import { BotAvatar } from "../common/BotAvatar";
+import { Icon } from "../common/Icon";
 import { AGENT_BOTS } from "../../utils/agents";
 import { AgentPageHeader } from "./common/AgentPageHeader";
 import { CONFIG } from "../../../config";
@@ -78,7 +79,7 @@ export function AssistantAgentTab({
                 cursor: "pointer",
               }}
             >
-              ✕
+              <Icon name="close" size="xs" />
             </button>
           )}
         </div>
@@ -127,7 +128,9 @@ export function AssistantAgentTab({
 
         <div className="context-sources-grid">
           <div className="context-source-card">
-            <div className="context-source-icon">👤</div>
+            <div className="context-source-icon">
+              <Icon name="user" size="md" />
+            </div>
             <div className="context-source-info">
               <strong>User Directives & Rules</strong>
               <p>Personal background, towns, sports interests, and exclusions.</p>
@@ -142,7 +145,9 @@ export function AssistantAgentTab({
           </div>
 
           <div className="context-source-card">
-            <div className="context-source-icon">📖</div>
+            <div className="context-source-icon">
+              <Icon name="book-open" size="md" />
+            </div>
             <div className="context-source-info">
               <strong>Reading History Logs</strong>
               <p>Recently read and analyzed articles from the knowledge pipeline.</p>
@@ -157,7 +162,9 @@ export function AssistantAgentTab({
           </div>
 
           <div className="context-source-card">
-            <div className="context-source-icon">👍</div>
+            <div className="context-source-icon">
+              <Icon name="thumb-up" size="md" />
+            </div>
             <div className="context-source-info">
               <strong>User Feedback Signals</strong>
               <p>Explicit article upvotes and downvotes shaping scoring weights.</p>
@@ -166,7 +173,9 @@ export function AssistantAgentTab({
           </div>
 
           <div className="context-source-card">
-            <div className="context-source-icon">📡</div>
+            <div className="context-source-icon">
+              <Icon name="antenna" size="md" />
+            </div>
             <div className="context-source-info">
               <strong>Active Feed Sources</strong>
               <p>Enabled RSS publications, news wires, and domain feeds.</p>
@@ -233,7 +242,9 @@ export function AssistantAgentTab({
             style={{ marginTop: "0.5rem", marginBottom: "0.75rem" }}
           >
             <div className="synthesis-stats-ribbon">
-              <span>📊 Synthesized from: </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <Icon name="bar-chart" size="xs" /> Synthesized from:
+              </span>
               <strong>{synthesisResult.sourcesAnalyzedCount} sources</strong> ·
               <strong>{synthesisResult.readArticlesCount} read articles</strong> ·
               <strong>{synthesisResult.upvotesCount} upvotes</strong> ·
@@ -281,13 +292,17 @@ export function AssistantAgentTab({
             {/* Supervisor Double Check */}
             <div className="supervisor-double-check-box" style={{ marginTop: "1rem" }}>
               <div className="check-header">
-                <span className="shield-icon">🛡️</span>
+                <span className="shield-icon">
+                  <Icon name="shield" size="xs" />
+                </span>
                 <span>
                   Supervisor Double Check:{" "}
                   <strong>{synthesisResult.supervisorAudit.score} / 100</strong>
                 </span>
                 {synthesisResult.supervisorAudit.isApproved && (
-                  <span className="approved-pill">✓ Approved for Downstream Bots</span>
+                  <span className="approved-pill" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    <Icon name="check" size="xs" /> Approved for Downstream Bots
+                  </span>
                 )}
               </div>
               <p className="critique-text">{synthesisResult.supervisorAudit.critique}</p>

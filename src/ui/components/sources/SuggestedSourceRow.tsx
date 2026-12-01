@@ -1,4 +1,7 @@
 import React from "react";
+import { Icon } from "../common/Icon";
+import { Spinner } from "../common/Spinner";
+import { BrandMark } from "../common/BrandMark";
 
 export interface SuggestedSourceData {
   id: string;
@@ -56,22 +59,7 @@ export function SuggestedSourceRow({
           {/* Frameless Avatar Icon linking directly to the website (or Valet mark for system sources) */}
           {isSystemSug ? (
             <span className="source-avatar-container" title={`${sug.name} (Built-in System Source)`}>
-              <svg
-                className="source-avatar-img"
-                viewBox="0 0 38 38"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <rect x="2" y="2" width="34" height="34" rx="8" fill="#046090" />
-                <path
-                  d="M11.5 12.5L18.6 22.8L25.5 12.5"
-                  stroke="#ffffff"
-                  strokeWidth="3.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              <BrandMark size={38} className="source-avatar-img" />
             </span>
           ) : (
             <a
@@ -92,19 +80,7 @@ export function SuggestedSourceRow({
                 }}
               />
               <div className="source-avatar-fallback" style={{ display: "none" }} aria-hidden="true">
-                <svg
-                  className="svg-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d="M4 11a9 9 0 0 1 9 9" />
-                  <path d="M4 4a16 16 0 0 1 16 16" />
-                  <circle cx="5" cy="19" r="1" />
-                </svg>
+                <Icon name="rss" size="sm" className="svg-icon" />
               </div>
             </a>
           )}
@@ -155,24 +131,9 @@ export function SuggestedSourceRow({
               aria-label={`Add ${sug.name} to sources`}
             >
               {isAdding ? (
-                <span className="spin-icon" aria-hidden="true">
-                  ⟳
-                </span>
+                <Spinner size="sm" label={`Adding ${sug.name}`} />
               ) : (
-                <svg
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <line x1="12" y1="5" x2="12" y2="19" />
-                  <line x1="5" y1="12" x2="19" y2="12" />
-                </svg>
+                <Icon name="plus" size="sm" strokeWidth={2.5} />
               )}
             </button>
           </div>
@@ -206,9 +167,9 @@ export function SuggestedSourceRow({
           {/* Match reason */}
           <span
             className="fetch-time"
-            style={{ color: "var(--color-accent-default)", fontWeight: 500 }}
+            style={{ color: "var(--color-accent-default)", fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 4 }}
           >
-            💡 {sug.matchReason}
+            <Icon name="lightbulb" size="xs" /> {sug.matchReason}
           </span>
         </div>
       </div>

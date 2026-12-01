@@ -2430,6 +2430,8 @@
   bottom: calc(100% + 0.45rem);
   z-index: 30;
   width: 16.5rem;
+  max-width: calc(100vw - 2rem);
+  box-sizing: border-box;
   padding: 0.65rem 0.75rem;
   border-radius: var(--primitive-radius-md, 10px);
   border: 1px solid var(--border-strong);
@@ -2437,6 +2439,21 @@
   color: var(--color-foreground-primary);
   box-shadow: var(--shadow-modal);
   text-align: left;
+}
+
+.feed-card-compact .vote-buttons-group {
+  position: relative;
+}
+
+.feed-card-compact .why-this-wrapper {
+  position: static;
+}
+
+.feed-card-compact .why-this-popover {
+  left: 0;
+  right: 0;
+  width: auto;
+  max-width: 100%;
 }
 
 .why-this-popover-header {

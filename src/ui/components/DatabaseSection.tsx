@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import type { HydratedContentRecord } from "../../db/schema";
 import { BotAvatar } from "./common/BotAvatar";
 import { EmptyState } from "./common/EmptyState";
+import { Icon } from "./common/Icon";
 import { ContextualStatusBanner } from "./common/ContextualStatusBanner";
 import type { SettingsTab } from "../utils/settingsNavigation";
 import { AGENT_BOTS, type AgentId } from "../utils/agents";
@@ -629,7 +630,7 @@ export function DatabaseSection({
             onClick={() => setActionFeedback(null)}
             aria-label="Dismiss feedback"
           >
-            ✕
+            <Icon name="close" size="xs" />
           </button>
         </div>
       )}
@@ -730,7 +731,7 @@ export function DatabaseSection({
                   {viewMode === "queue" ? (
                     <EmptyState
                       className="queue-empty-state"
-                      icon="✓"
+                      icon={<Icon name="check" size="lg" />}
                       title="Execution queue is empty"
                       description="No articles are currently running or awaiting processing."
                     />

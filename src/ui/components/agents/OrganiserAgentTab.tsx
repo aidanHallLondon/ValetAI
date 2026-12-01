@@ -6,6 +6,7 @@ import React, { useRef } from "react";
 import type { ModelSettings } from "../../../db";
 import { AGENT_BOTS, type AgentId } from "../../utils/agents";
 import { AgentPageHeader } from "./common/AgentPageHeader";
+import { Icon } from "../common/Icon";
 import { CONFIG } from "../../../config";
 import { AttachedEditorFrame } from "./common/AttachedEditorFrame";
 
@@ -151,7 +152,9 @@ export function OrganiserAgentTab({
             onClick={() => onNavigateToLibrary?.("recluster")}
             title="Navigate to the Knowledge Pipeline Library to monitor live re-clustering"
           >
-            ⚡ Re-cluster Entire Library in Knowledge Pipeline ↗
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <Icon name="bolt" size="xs" /> Re-cluster Entire Library in Knowledge Pipeline ↗
+            </span>
           </button>
         </div>
 

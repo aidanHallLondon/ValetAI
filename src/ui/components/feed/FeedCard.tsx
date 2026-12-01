@@ -4,6 +4,7 @@ import { formatDateTime, formatHumanAge } from "../../utils/time";
 import { SourceBadge } from "../common/SourceBadge";
 import { PageCheckIcon, PageOpenIcon, ThumbDownIcon, ThumbUpIcon } from "../common/VoteIcons";
 import { VoteControl } from "../common/VoteControl";
+import { Icon } from "../common/Icon";
 import { extractArticleNarrative } from "../../utils/articleNarrative";
 import { classifyAppStatusItem } from "../../utils/statusAlertPriority";
 import type { SettingsTab } from "../../utils/settingsNavigation";
@@ -483,7 +484,8 @@ export function FeedCard({
         aria-hidden="true"
       >
         {isVerticalReadSlot ? (
-          <div
+          <button
+            type="button"
             className={`swipe-action-indicator swipe-read ${isReadArmed || effectiveTumble === "read" || effectiveTumble === "down"
               ? "active"
               : ""
@@ -498,13 +500,23 @@ export function FeedCard({
                       Math.max(0.2, dragOffset.y / CARD_GESTURE_THRESHOLDS.downCommitPx)
                     )
                     : 0.2,
+              pointerEvents: effectiveTumble === "read" || item.is_read ? "auto" : undefined,
+              cursor: effectiveTumble === "read" || item.is_read ? "pointer" : undefined,
             }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleRead?.(item.id, !item.is_read);
+            }}
+            title={item.is_read ? "Click to mark as unread" : "Click to mark as read"}
+            aria-label={item.is_read ? "Mark as unread" : "Mark as read"}
           >
-            <span className="swipe-icon">✓</span>
+            <span className="swipe-icon">
+              <Icon name="check" size="xs" />
+            </span>
             <span className="swipe-label">
               {effectiveTumble === "read" ? "Marked read" : "Mark Read"}
             </span>
-          </div>
+          </button>
         ) : isVerticalOpenSlot ? (
           <div
             className={`swipe-action-indicator swipe-open ${isOpenArmed ? "active" : ""}`}
@@ -518,7 +530,9 @@ export function FeedCard({
               ),
             }}
           >
-            <span className="swipe-icon">↑</span>
+            <span className="swipe-icon">
+              <Icon name="arrow-up" size="xs" />
+            </span>
             <span className="swipe-label">Open</span>
           </div>
         ) : (
@@ -894,7 +908,7 @@ export function FeedCard({
                         void systemHealth.togglePause(false);
                       }}
                     >
-                      <span aria-hidden="true">▶</span>
+                      <Icon name="play" size="xs" />
                       <span>{systemHealth.isTogglingPause ? "Resuming…" : "Resume"}</span>
                     </button>
                     {onOpenSettingsTab && (
@@ -988,7 +1002,13 @@ export function FeedCard({
                       aria-label={item.is_read ? "Mark as unread" : "Mark as read"}
                       aria-pressed={Boolean(item.is_read)}
                     >
-                      {item.is_read ? "✓ Read" : "Read"}
+                      {item.is_read ? (
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                          <Icon name="check" size="xs" /> Read
+                        </span>
+                      ) : (
+                        "Read"
+                      )}
                     </button>
                   }
                 />
@@ -1004,7 +1024,7 @@ export function FeedCard({
                     title={isFollowed ? "Following this story (click to unfollow)" : "Follow this story thread"}
                     aria-label={isFollowed ? "Unfollow story" : "Follow story"}
                   >
-                    {isFollowed ? "★" : "☆"}
+                    <Icon name="star" size="xs" />
                   </button>
                 )}
 

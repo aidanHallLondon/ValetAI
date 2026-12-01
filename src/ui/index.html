@@ -22,7 +22,7 @@
         document.documentElement.style.colorScheme = stored;
       }
       const fontScale = localStorage.getItem("valet-font-scale");
-      if (fontScale === "medium" || fontScale === "large") {
+      if (fontScale === "compact" || fontScale === "medium" || fontScale === "large") {
         document.documentElement.setAttribute("data-font-size", fontScale);
       }
     } catch (e) { }

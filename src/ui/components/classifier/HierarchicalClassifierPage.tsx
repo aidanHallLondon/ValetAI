@@ -9,6 +9,7 @@ import type {
 } from "../../../agent/hierarchical_classifier";
 import { FeedCard, type FeedCardExtraTag } from "../feed/FeedCard";
 import { EmptyState } from "../common/EmptyState";
+import { Icon } from "../common/Icon";
 import { VoteControl } from "../common/VoteControl";
 import {
   DEFAULT_PREFERENCES,
@@ -437,7 +438,7 @@ export function HierarchicalClassifierPage({
               aria-expanded={isExpanded}
               aria-label={isExpanded ? `Collapse ${node.label}` : `Expand ${node.label}`}
             >
-              {isExpanded ? "▾" : "▸"}
+              <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size="xs" />
             </button>
           ) : (
             <span className="hc-tree-leaf-dot" aria-hidden="true">•</span>

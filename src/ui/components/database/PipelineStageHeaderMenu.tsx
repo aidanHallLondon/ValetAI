@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 import { BotAvatar } from "../common/BotAvatar";
+import { Icon } from "../common/Icon";
 import { AGENT_BOTS } from "../../utils/agents";
 
 export type StageFilterOption = "all" | "problems" | "problems_old";
@@ -110,7 +111,7 @@ export function PipelineStageHeaderMenu({
           <span className="bot-header-name">{bot.name}</span>
           {hasFilter && <span className="header-filter-dot" title="Filter active" />}
           <span className="header-caret" aria-hidden="true">
-            ▾
+            <Icon name="chevron-down" size="xs" />
           </span>
         </button>
 

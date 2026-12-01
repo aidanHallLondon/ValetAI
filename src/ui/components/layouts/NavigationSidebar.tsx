@@ -1,5 +1,6 @@
 import React from "react";
 import { BotAvatar } from "../common/BotAvatar";
+import { Icon } from "../common/Icon";
 import { AGENT_BOTS } from "../../utils/agents";
 import type { SettingsTab } from "../../utils/settingsNavigation";
 import type { BadgeSeverity } from "../../utils/systemHealthMapping";
@@ -39,16 +40,7 @@ function renderStatusIndicator(
         title="Paused — background processing suspended"
         aria-label="Paused"
       >
-        <svg
-          width="10"
-          height="10"
-          viewBox="0 0 24 24"
-          fill="currentColor"
-          aria-hidden="true"
-        >
-          <rect x="5" y="4" width="5" height="16" rx="1.2" />
-          <rect x="14" y="4" width="5" height="16" rx="1.2" />
-        </svg>
+        <Icon name="pause" size="xs" />
       </span>
     );
   }
@@ -116,7 +108,7 @@ export function NavigationSidebar({
             onClick={() => onSelectTab("status")}
           >
             <span className="nav-icon" aria-hidden="true">
-              ⚡
+              <Icon name="bolt" size="sm" />
             </span>
             <span>Status</span>
             {renderStatusIndicator(statusSeverity, isPaused, "System Status alert")}
@@ -144,7 +136,7 @@ export function NavigationSidebar({
               onClick={() => onSelectTab("algorithm")}
             >
               <span className="nav-icon" aria-hidden="true">
-                🎛️
+                <Icon name="sliders" size="sm" />
               </span>
               <span>My Algorithm</span>
             </button>
@@ -163,7 +155,7 @@ export function NavigationSidebar({
               onClick={() => onSelectTab("gatherer")}
             >
               <span className="nav-icon" aria-hidden="true">
-                📡
+                <Icon name="antenna" size="sm" />
               </span>
               <span>Sources</span>
               {renderStatusIndicator(gathererSeverity, false, "Gatherer / feed health alert")}
@@ -177,7 +169,7 @@ export function NavigationSidebar({
               onClick={() => onSelectTab("classifier")}
             >
               <span className="nav-icon" aria-hidden="true">
-                🌿
+                <Icon name="git-branch" size="sm" />
               </span>
               <span>Classifier</span>
               <span className="nav-counter">{classifierCount}</span>
@@ -445,7 +437,7 @@ export function NavigationSidebar({
               title="Open Storybook component library (Cmd/Ctrl+click for new tab)"
             >
               <span className="nav-icon" aria-hidden="true">
-                🎨
+                <Icon name="palette" size="sm" />
               </span>
               <span>Design System</span>
             </a>

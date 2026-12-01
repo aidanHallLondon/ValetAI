@@ -18,6 +18,8 @@ import { AddSourceModal } from "./sources/AddSourceModal";
 import { SuggestedSourcesList } from "./sources/SuggestedSourcesList";
 import { DurationPicker } from "./common/DurationPicker";
 import { EmptyState } from "./common/EmptyState";
+import { Icon } from "./common/Icon";
+import { Spinner } from "./common/Spinner";
 import { ContextualStatusBanner } from "./common/ContextualStatusBanner";
 import { useToast } from "../context/ToastContext";
 import type { SettingsTab } from "../utils/settingsNavigation";
@@ -874,31 +876,9 @@ export function GathererSection({
               aria-label="Retag All Sources"
             >
               {retaggingAll ? (
-                <svg
-                  className="svg-icon-sm spin-icon"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  aria-hidden="true"
-                >
-                  <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-                </svg>
+                <Spinner size="sm" label="Retagging sources" />
               ) : (
-                <svg
-                  className="svg-icon-sm"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                  <line x1="7" y1="7" x2="7.01" y2="7" />
-                </svg>
+                <Icon name="tag" size="sm" className="svg-icon-sm" />
               )}
             </button>
 
@@ -910,21 +890,11 @@ export function GathererSection({
               title="Run full PM2 harvest"
               aria-label="Refresh All Sources"
             >
-              <svg
+              <Icon
+                name="refresh"
+                size="sm"
                 className={`svg-icon-sm ${globalHarvesting ? "spin-icon" : ""}`}
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-                <path d="M3 3v5h5" />
-                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-                <path d="M16 21h5v-5" />
-              </svg>
+              />
             </button>
 
             <button
@@ -939,19 +909,7 @@ export function GathererSection({
               }
               aria-label="Unpause All Sources"
             >
-              <svg
-                className="svg-icon-sm"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="6" y="4" width="4" height="16" />
-                <rect x="14" y="4" width="4" height="16" />
-              </svg>
+              <Icon name="pause" size="sm" className="svg-icon-sm" />
             </button>
 
             <button
@@ -960,19 +918,7 @@ export function GathererSection({
               onClick={() => setIsAddModalOpen(true)}
               aria-label="Add new source"
             >
-              <svg
-                className="svg-icon-sm"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <line x1="12" y1="5" x2="12" y2="19" />
-                <line x1="5" y1="12" x2="19" y2="12" />
-              </svg>
+              <Icon name="plus" size="sm" strokeWidth={2.5} className="svg-icon-sm" />
               <span>Add</span>
             </button>
           </div>
@@ -991,20 +937,7 @@ export function GathererSection({
               title="Export all feeds as OPML XML"
               aria-label="Export OPML"
             >
-              <svg
-                className="svg-icon-xs"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="17 8 12 3 7 8" />
-                <line x1="12" y1="3" x2="12" y2="15" />
-              </svg>
+              <Icon name="upload" size="xs" className="svg-icon-xs" />
               <span>Export OPML</span>
             </button>
 
@@ -1016,20 +949,7 @@ export function GathererSection({
               title="Import feeds from an OPML XML file"
               aria-label="Import OPML"
             >
-              <svg
-                className="svg-icon-xs"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
+              <Icon name="download" size="xs" className="svg-icon-xs" />
               <span>{isImportingOpml ? "Importing…" : "Import OPML"}</span>
             </button>
           </div>

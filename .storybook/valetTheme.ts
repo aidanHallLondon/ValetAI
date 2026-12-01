@@ -7,9 +7,9 @@ export const valetDark = create({
   fontBase: 'Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, system-ui, sans-serif',
   fontCode: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
 
-  // Brand Primaries
+  // Brand Primaries (accessible contrast with #ffffff on selected sidebar items & buttons)
   colorPrimary: "#38bdf8",
-  colorSecondary: "#38bdf8",
+  colorSecondary: "#0369a1",
 
   // UI Surfaces
   appBg: "#070a10",           // --primitive-dark-neutral-950

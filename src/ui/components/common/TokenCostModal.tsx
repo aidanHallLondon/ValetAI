@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import type { TokenUsageSummary, PricingSettings, ModelRate } from "../../../db";
 import { EmptyState } from "./EmptyState";
 import { Modal } from "./Modal";
+import { Icon } from "./Icon";
 
 export interface TokenCostModalProps {
   isOpen: boolean;
@@ -325,7 +326,9 @@ export function TokenCostView({ isEmbedded = false, onClose, initialData }: Toke
                           </div>
                         </td>
                         <td className="usage-metric-label">
-                          <span style={{ marginRight: "6px" }}>📊</span>
+                          <span style={{ marginRight: "6px", display: "inline-flex", verticalAlign: "middle" }}>
+                            <Icon name="bar-chart" size="xs" />
+                          </span>
                           <strong>Tokens used</strong>
                         </td>
                         <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>

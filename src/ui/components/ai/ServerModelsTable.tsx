@@ -12,6 +12,8 @@ import {
 import { computeSmartModelNames } from "../../utils/smartModelNames";
 import { BotRoutingSection, CapabilityIcons, getModelKind } from "./BotRoutingSection";
 import { EmptyState } from "../common/EmptyState";
+import { Icon, type IconName } from "../common/Icon";
+import { Spinner } from "../common/Spinner";
 
 export interface ServerModelsTableProps {
   availableModels: LoadedModelMetadata[];
@@ -23,25 +25,6 @@ export interface ServerModelsTableProps {
   onRefreshMetadata: () => void;
   hideHeaderRefresh?: boolean;
   className?: string;
-}
-
-function EyeOffIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-      <line x1="1" y1="1" x2="23" y2="23" />
-    </svg>
-  );
-}
-
-function EyeIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  );
 }
 
 function isLocalEndpoint(baseUrl?: string): boolean {
@@ -589,7 +572,7 @@ export function ServerModelsTable({
                 title="Hide model from list & exclude from auto-assign"
                 aria-label={`Hide ${displayTitle}`}
               >
-                <EyeOffIcon />
+                <Icon name="eye-off" size="xs" />
               </button>
             )}
           </div>
@@ -600,7 +583,7 @@ export function ServerModelsTable({
 
   const renderGroupSection = (
     title: string,
-    icon: string,
+    icon: IconName,
     description: string,
     models: LoadedModelMetadata[]
   ) => {
@@ -610,7 +593,7 @@ export function ServerModelsTable({
         <div className="model-group-banner">
           <div className="model-group-banner-title">
             <span className="model-group-icon" aria-hidden="true">
-              {icon}
+              <Icon name={icon} size="sm" />
             </span>
             <h4>{title}</h4>
             <span className="model-group-count">{models.length}</span>
@@ -724,10 +707,12 @@ export function ServerModelsTable({
               >
                 {isQueryingMeta ? (
                   <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
-                    <span className="spinner-icon">⟳</span> Probing…
+                    <Spinner size="sm" label="Probing servers" /> Probing…
                   </span>
                 ) : (
-                  "↺ Refresh"
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}>
+                    <Icon name="refresh" size="xs" /> Refresh
+                  </span>
                 )}
               </button>
             )}
@@ -752,19 +737,19 @@ export function ServerModelsTable({
           <div className="model-groups-stack">
             {renderGroupSection(
               "LLMs",
-              "🧠",
+              "brain",
               "Generative language models used by Scout, Reader, Organiser, Curator, Assistant, and Supervisor.",
               llmModels
             )}
             {renderGroupSection(
               "Embedding Models",
-              "📐",
-              "Vector embedding models used by Tools / Vector RAG for semantic search, clustering, and deduplication.",
+              "ruler",
+              "Vector embedding models used by Librarian for semantic search, clustering, and deduplication.",
               embeddingModels
             )}
             {renderGroupSection(
               "Speculative Drafters",
-              "⚡",
+              "bolt",
               "Companion draft models used to accelerate speculative decoding; not assignable as standalone agents.",
               drafterModels
             )}
@@ -779,7 +764,7 @@ export function ServerModelsTable({
               onClick={() => setShowHiddenSection((prev) => !prev)}
               aria-expanded={showHiddenSection}
             >
-              <span>{showHiddenSection ? "▾" : "▸"}</span>
+              <Icon name={showHiddenSection ? "chevron-down" : "chevron-right"} size="xs" />
               <span>Hidden Models ({hiddenModels.length})</span>
               <span className="muted" style={{ fontWeight: 400 }}>
                 — simplified out of the main list &amp; excluded from auto-assign
@@ -811,7 +796,7 @@ export function ServerModelsTable({
                           title="Show model in list again"
                           style={{ display: "inline-flex", alignItems: "center", gap: "4px" }}
                         >
-                          <EyeIcon />
+                          <Icon name="eye" size="xs" />
                           <span>Show</span>
                         </button>
                       )}

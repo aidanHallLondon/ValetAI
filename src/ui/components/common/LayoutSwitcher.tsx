@@ -1,4 +1,5 @@
 import React from "react";
+import { Icon } from "./Icon";
 
 export type FeedLayoutMode = "list" | "grid" | "compact";
 
@@ -40,19 +41,7 @@ export function LayoutSwitcher({
         aria-label="Stream layout"
         aria-pressed={layoutMode === "list"}
       >
-        <svg
-          className="svg-icon-sm"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="4" width="18" height="6.5" rx="1.5" />
-          <rect x="3" y="13.5" width="18" height="6.5" rx="1.5" />
-        </svg>
+        <Icon name="layout-list" size="sm" strokeWidth={2.2} className="svg-icon-sm" />
       </button>
 
       <button
@@ -63,21 +52,7 @@ export function LayoutSwitcher({
         aria-label="Grid layout"
         aria-pressed={layoutMode === "grid"}
       >
-        <svg
-          className="svg-icon-sm"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="3" width="7.5" height="7.5" rx="1.5" />
-          <rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5" />
-          <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5" />
-          <rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5" />
-        </svg>
+        <Icon name="layout-grid" size="sm" strokeWidth={2.2} className="svg-icon-sm" />
       </button>
 
       <button
@@ -88,26 +63,7 @@ export function LayoutSwitcher({
         aria-label="Compact grid layout"
         aria-pressed={layoutMode === "compact"}
       >
-        <svg
-          className="svg-icon-sm"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <rect x="3" y="3" width="4.5" height="4.5" rx="1" />
-          <rect x="9.75" y="3" width="4.5" height="4.5" rx="1" />
-          <rect x="16.5" y="3" width="4.5" height="4.5" rx="1" />
-          <rect x="3" y="9.75" width="4.5" height="4.5" rx="1" />
-          <rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1" />
-          <rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1" />
-          <rect x="3" y="16.5" width="4.5" height="4.5" rx="1" />
-          <rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1" />
-          <rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1" />
-        </svg>
+        <Icon name="layout-compact" size="sm" strokeWidth={2.2} className="svg-icon-sm" />
       </button>
     </div>
   );

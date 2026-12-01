@@ -18,6 +18,7 @@ Read these documents only when you work on the target subsystem:
 | Document | Topic | When to Read |
 | :--- | :--- | :--- |
 | [`docs/rules.md`](docs/rules.md) | ASD-STE100 writing, engineering, UX design, and Atomic 5-layer naming parity rules | Read before writing code, docstrings, or UI components. |
+| [`docs/iconography.md`](docs/iconography.md) | Canonical icon sizing, typography mapping, vector grid, stroke specs, and semantic rules | Read before creating, modifying, or documenting UI icons. |
 | [`docs/todo.md`](docs/todo.md) | Active outstanding tasks and backlog | Read before starting new work or picking tasks. |
 | [`docs/completed.md`](docs/completed.md) | Archive of finished project tasks | Read when reviewing completed milestones. |
 | [`docs/agents.md`](docs/agents.md) | Six AI agents, classifier modules, prompt config, and versioning | Read when tuning agent prompts or modifying bot behaviors. |

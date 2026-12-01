@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import type { HydratedContentRecord } from "../../../db/schema";
 import { formatHumanAge } from "../../utils/time";
 import { toSafeHttpUrl } from "../../utils/url";
+import { Icon } from "../common/Icon";
 
 export interface ChildArticleData {
   id: number;
@@ -47,13 +48,14 @@ export function StoryClusterDrawer({
         aria-expanded={isExpanded}
         title="Toggle clustered coverage sources"
       >
-        <span className="story-cluster-badge">
-          ✦ Story Cluster · {childArticles.length + 1} Coverage Sources
+        <span className="story-cluster-badge" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+          <Icon name="layers" size="xs" /> Story Cluster · {childArticles.length + 1} Coverage Sources
         </span>
-        <span className="story-cluster-toggle-arrow">
+        <span className="story-cluster-toggle-arrow" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+          <Icon name={isExpanded ? "chevron-up" : "chevron-down"} size="xs" />
           {isExpanded
-            ? "▲ Hide related reports"
-            : `▼ View ${childArticles.length} other covering sources`}
+            ? "Hide related reports"
+            : `View ${childArticles.length} other covering sources`}
         </span>
       </button>
 
@@ -80,7 +82,7 @@ export function StoryClusterDrawer({
                     {childFavicon ? (
                       <img src={childFavicon} alt="" className="child-item-favicon" />
                     ) : (
-                      <span aria-hidden="true">📰</span>
+                      <Icon name="newspaper" size="xs" />
                     )}
                     <span className="child-item-source">{child.source_name || "Source"}</span>
                     {childAge && <span className="child-item-age">· {childAge}</span>}

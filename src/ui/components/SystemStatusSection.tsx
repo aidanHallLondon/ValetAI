@@ -7,6 +7,7 @@ import {
   resolveWarningTarget,
 } from "../utils/systemHealthMapping";
 import { useSystemHealth } from "../context/SystemHealthContext";
+import { Icon } from "./common/Icon";
 
 export interface SystemStatusSectionProps {
   /** Optional navigation handler to open the Settings page responsible for fixing an issue. */
@@ -127,7 +128,10 @@ export function SystemStatusSection({
           disabled={!isControlledHealth && ctx.isRefreshing}
           onClick={handleRefresh}
         >
-          {!isControlledHealth && ctx.isRefreshing ? "Checking…" : "↺ Re-check"}
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <Icon name="refresh" size="xs" className={!isControlledHealth && ctx.isRefreshing ? "spin-icon" : ""} />
+            {!isControlledHealth && ctx.isRefreshing ? "Checking…" : "Re-check"}
+          </span>
         </button>
       </div>
 
@@ -140,22 +144,12 @@ export function SystemStatusSection({
           <div className="process-status-action-copy">
             <div className="process-status-action-title">
               {effectivePaused && (
-                <svg
+                <Icon
+                  name="alert-triangle"
+                  size="sm"
+                  strokeWidth={2.3}
                   className="system-status-paused-icon"
-                  width="15"
-                  height="15"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                  <line x1="12" y1="9" x2="12" y2="13" />
-                  <line x1="12" y1="17" x2="12.01" y2="17" />
-                </svg>
+                />
               )}
               <span>
                 {effectivePaused ? "Background processing paused" : "Background processing active"}
@@ -173,7 +167,7 @@ export function SystemStatusSection({
             disabled={!isControlledHealth && ctx.isTogglingPause}
             onClick={handleTogglePause}
           >
-            <span aria-hidden="true">{effectivePaused ? "▶" : "⏸"}</span>
+            <Icon name={effectivePaused ? "play" : "pause"} size="xs" />
             <span>{effectivePaused ? "Resume" : "Pause"}</span>
           </button>
         </div>

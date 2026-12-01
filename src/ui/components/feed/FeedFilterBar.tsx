@@ -5,6 +5,7 @@ import type { FeedViewFilterMode } from "../../utils/uiStorage";
 import { SegmentedRadioGroup } from "../common/SegmentedRadioGroup";
 import { PageCheckIcon, RawSparkleIcon, StarIcon } from "../common/VoteIcons";
 import { SteerableChip } from "../common/SteerableChip";
+import { Icon } from "../common/Icon";
 
 export interface DynamicFilterTag {
   id: string;
@@ -63,8 +64,8 @@ export function FeedFilterBar({
 
   const favouritesTitle =
     followedCount > 0
-      ? `Favourites (${followedCount}) — Stories you follow. Click ☆ on a card or in the Reader to add articles here.`
-      : "Favourites (0) — Click the star (☆) on any card or in the Reader to follow a story and add articles here.";
+      ? `Favourites (${followedCount}) — Stories you follow. Click the star icon on a card or in the Reader to add articles here.`
+      : "Favourites (0) — Click the star icon on any card or in the Reader to follow a story and add articles here.";
   const readTitle =
     readCount > 0
       ? `Read (${readCount}) — Articles already read. Open an article, click Read, or swipe down on a card to add items here.`
@@ -202,7 +203,7 @@ export function FeedFilterBar({
         <div className="filter-bar-right-group">
           <div className="feed-search-input-wrapper">
             <span className="feed-search-icon" aria-hidden="true">
-              🔍
+              <Icon name="search" size="xs" />
             </span>
             <input
               type="search"
@@ -220,7 +221,7 @@ export function FeedFilterBar({
                 aria-label="Clear search"
                 title="Clear search"
               >
-                ✕
+                <Icon name="close" size="xs" />
               </button>
             )}
           </div>

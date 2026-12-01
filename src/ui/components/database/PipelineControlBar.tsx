@@ -1,4 +1,6 @@
 import React from "react";
+import { Icon } from "../common/Icon";
+import { Spinner } from "../common/Spinner";
 
 export interface PipelineControlBarProps {
   viewMode: "items" | "queue";
@@ -96,7 +98,9 @@ export function PipelineControlBar({
               title="Create and download a compressed SQLite database backup"
               aria-label="Backup database"
             >
-              <span className="btn-icon">{isBackingUp ? "⏳" : "💾"}</span>
+              <span className="btn-icon">
+                {isBackingUp ? <Spinner size="sm" label="Backing up" /> : <Icon name="download" size="xs" />}
+              </span>
               <span>{isBackingUp ? "Backing up..." : "Backup DB"}</span>
             </button>
           )}

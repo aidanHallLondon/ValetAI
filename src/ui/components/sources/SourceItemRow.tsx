@@ -2,6 +2,8 @@ import React, { useState } from "react";
 import type { SourceRecord, HydratedContentRecord, SourceTagEntry } from "../../../db/schema";
 import { formatHumanAge } from "../../utils/time";
 import { Spinner } from "../common/Spinner";
+import { Icon } from "../common/Icon";
+import { BrandMark } from "../common/BrandMark";
 import { toSafeHttpUrl } from "../../utils/url";
 import { VoteControl } from "../common/VoteControl";
 
@@ -131,25 +133,7 @@ export function SourceItemRow({
         title="Drag to reorder source priority and reweight"
         aria-label={`Drag handle for ${src.name}`}
       >
-        <svg
-          className="drag-handle-svg"
-          viewBox="0 0 16 28"
-          fill="currentColor"
-          width="10"
-          height="18"
-          aria-hidden="true"
-        >
-          <circle cx="5" cy="4" r="1.3" />
-          <circle cx="11" cy="4" r="1.3" />
-          <circle cx="5" cy="9" r="1.3" />
-          <circle cx="11" cy="9" r="1.3" />
-          <circle cx="5" cy="14" r="1.3" />
-          <circle cx="11" cy="14" r="1.3" />
-          <circle cx="5" cy="19" r="1.3" />
-          <circle cx="11" cy="19" r="1.3" />
-          <circle cx="5" cy="24" r="1.3" />
-          <circle cx="11" cy="24" r="1.3" />
-        </svg>
+        <Icon name="drag-handle" size="sm" className="drag-handle-svg" />
       </div>
 
       <div className="source-row-body">
@@ -158,22 +142,7 @@ export function SourceItemRow({
       {/* Frameless Avatar Icon linking directly to the website (or built-in Valet mark for system sources) */}
       {isSystemSrc ? (
         <span className="source-avatar-container" title={`${src.name} (Built-in System Source)`}>
-          <svg
-            className="source-avatar-img"
-            viewBox="0 0 38 38"
-            fill="none"
-            xmlns="http://www.w3.org/2000/svg"
-            aria-hidden="true"
-          >
-            <rect x="2" y="2" width="34" height="34" rx="8" fill="#046090" />
-            <path
-              d="M11.5 12.5L18.6 22.8L25.5 12.5"
-              stroke="#ffffff"
-              strokeWidth="3.8"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <BrandMark size={38} className="source-avatar-img" />
         </span>
       ) : (
         <a
@@ -194,19 +163,7 @@ export function SourceItemRow({
             }}
           />
           <div className="source-avatar-fallback" style={{ display: "none" }} aria-hidden="true">
-            <svg
-              className="svg-icon"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M4 11a9 9 0 0 1 9 9" />
-              <path d="M4 4a16 16 0 0 1 16 16" />
-              <circle cx="5" cy="19" r="1" />
-            </svg>
+            <Icon name="rss" size="sm" className="svg-icon" />
           </div>
         </a>
       )}
@@ -373,19 +330,7 @@ export function SourceItemRow({
               {isRetagging ? (
                 <Spinner size="sm" variant="accent" label={`Tagging ${src.name}`} />
               ) : (
-                <svg
-                  className="svg-icon-sm"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                  <line x1="7" y1="7" x2="7.01" y2="7" />
-                </svg>
+                <Icon name="tag" size="sm" className="svg-icon-sm" />
               )}
             </button>
           )}
@@ -399,21 +344,11 @@ export function SourceItemRow({
             title={`Fetch latest items from ${src.name}`}
             aria-label={`Refresh ${src.name}`}
           >
-            <svg
+            <Icon
+              name="refresh"
+              size="sm"
               className={`svg-icon-sm ${isRefreshing ? "spin-icon" : ""}`}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
-              <path d="M3 3v5h5" />
-              <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
-              <path d="M16 21h5v-5" />
-            </svg>
+            />
           </button>
 
           {/* Enable / Disable Toggle Icon Button */}
@@ -425,32 +360,9 @@ export function SourceItemRow({
             aria-label={src.enabled ? `Disable ${src.name}` : `Enable ${src.name}`}
           >
             {src.enabled ? (
-              <svg
-                className="svg-icon-sm"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <rect x="6" y="4" width="4" height="16" />
-                <rect x="14" y="4" width="4" height="16" />
-              </svg>
+              <Icon name="pause" size="sm" className="svg-icon-sm" />
             ) : (
-              <svg
-                className="svg-icon-sm"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <polygon points="5 3 19 12 5 21 5 3" />
-              </svg>
+              <Icon name="play" size="sm" className="svg-icon-sm" />
             )}
           </button>
 
@@ -462,21 +374,7 @@ export function SourceItemRow({
             title={`Delete ${src.name}`}
             aria-label={`Delete ${src.name}`}
           >
-            <svg
-              className="svg-icon-sm"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <polyline points="3 6 5 6 21 6" />
-              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-              <line x1="10" y1="11" x2="10" y2="17" />
-              <line x1="14" y1="11" x2="14" y2="17" />
-            </svg>
+            <Icon name="trash" size="sm" className="svg-icon-sm" />
           </button>
         </div>
       </div>
@@ -553,7 +451,7 @@ export function SourceItemRow({
               className="source-health-badge unhealthy"
               title={src.last_error_message || `Feed failed with HTTP ${src.last_http_status || "error"}`}
             >
-              <span aria-hidden="true">⚠️</span>
+              <Icon name="alert-triangle" size="xs" />
               <span>
                 {src.last_http_status ? `HTTP ${src.last_http_status}` : "Unhealthy"}
                 {src.fetch_error_count && src.fetch_error_count > 1 ? ` (${src.fetch_error_count} fails)` : ""}
@@ -582,7 +480,7 @@ export function SourceItemRow({
               onClick={() => onNavigateToDb?.()}
               title="Click to view failure logs and raw data in the Library page"
             >
-              <span aria-hidden="true">⚠️</span>
+              <Icon name="alert-triangle" size="xs" />
               <span>Failed: {latestItem.error_message || "Processing error"}</span>
               <span className="view-log-tag">View in Library logs →</span>
             </button>

@@ -4,6 +4,7 @@
  */
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from "react";
+import { Icon } from "../components/common/Icon";
 
 export type ToastType = "success" | "error" | "warning" | "info";
 
@@ -157,14 +158,14 @@ function ToastCard({ toast, onDismiss }: ToastCardProps) {
   const getIcon = (type: ToastType) => {
     switch (type) {
       case "success":
-        return "✓";
+        return <Icon name="check" size="xs" />;
       case "error":
-        return "✕";
+        return <Icon name="close" size="xs" />;
       case "warning":
-        return "⚠";
+        return <Icon name="alert-triangle" size="xs" />;
       case "info":
       default:
-        return "ℹ";
+        return <Icon name="info" size="xs" />;
     }
   };
 
