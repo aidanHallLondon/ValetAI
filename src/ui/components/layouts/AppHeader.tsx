@@ -5,6 +5,7 @@ import { ThemeToggle } from "../common/ThemeToggle";
 import { ArticlePagination } from "../common/ArticlePagination";
 import { VoteControl } from "../common/VoteControl";
 import { Icon } from "../common/Icon";
+import { SearchInput } from "../common/SearchInput";
 import { BrandMark } from "../common/BrandMark";
 import { toSafeHttpUrl } from "../../utils/url";
 import { useSystemHealth } from "../../context/SystemHealthContext";
@@ -92,35 +93,18 @@ export function AppHeader({
     if (typeof onSearchChange !== "function") return null;
     return (
       <div className="header-center-search">
-        <div className="feed-search-input-wrapper">
-          <span className="feed-search-icon" aria-hidden="true">
-            <Icon name="search" size="xs" />
-          </span>
-          <input
-            type="search"
-            className="feed-search-input"
-            placeholder="Search feed..."
-            value={searchQuery}
-            onChange={(e) => onSearchChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                onSearchSubmit?.();
-              }
-            }}
-            aria-label="Search articles by keyword"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              className="feed-search-clear-btn"
-              onClick={() => onSearchChange("")}
-              aria-label="Clear search"
-              title="Clear search"
-            >
-              <Icon name="close" size="xs" />
-            </button>
-          )}
-        </div>
+        <SearchInput
+          value={searchQuery}
+          onChange={onSearchChange}
+          placeholder="Search feed..."
+          ariaLabel="Search articles by keyword"
+          size="md"
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              onSearchSubmit?.();
+            }
+          }}
+        />
       </div>
     );
   };

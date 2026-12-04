@@ -56,6 +56,7 @@ export type SourceTagEntry = z.infer<typeof SourceTagEntrySchema>;
 export const SYSTEM_SOURCE_URLS = [
   "valet://system/feedback",
   "valet://system/status",
+  "valet://system/suggestions",
 ] as const;
 
 /**

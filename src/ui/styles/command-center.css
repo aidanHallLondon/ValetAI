@@ -60,7 +60,7 @@
   transform: translateX(-100%) !important;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
   overflow-y: auto !important;
-  padding: var(--primitive-space-3) var(--primitive-space-4) !important;
+  padding: var(--primitive-space-2) 0 !important;
   box-sizing: border-box !important;
 }
 
@@ -226,11 +226,13 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
 .nav-item {
   display: flex;
   align-items: center;
-  gap: var(--primitive-space-3);
-  padding: var(--primitive-space-3) var(--primitive-space-4);
+  gap: var(--primitive-space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--primitive-space-2) var(--primitive-space-2) var(--primitive-space-2) var(--primitive-space-3);
   background: transparent;
   border: none;
-  border-radius: var(--primitive-radius-md);
+  border-radius: 0;
   color: var(--color-foreground-secondary);
   font-size: var(--font-size-body);
   font-weight: var(--primitive-font-weight-medium);
@@ -245,17 +247,18 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
 }
 
 .nav-item.active {
-  background: var(--surface-card);
+  background: var(--color-accent-subtle);
   color: var(--color-accent-default);
   font-weight: var(--primitive-font-weight-semibold);
-  border: 1px solid var(--border-subtle);
+  border: none;
+  box-shadow: inset 3px 0 0 var(--color-accent-default);
 }
 
 .nav-group-header {
   display: flex;
   align-items: center;
   gap: var(--primitive-space-2);
-  padding: var(--primitive-space-3) var(--primitive-space-4) var(--primitive-space-1);
+  padding: var(--primitive-space-3) var(--primitive-space-2) var(--primitive-space-1) var(--primitive-space-3);
   font-size: var(--font-size-caption);
   font-weight: var(--primitive-font-weight-bold);
   color: var(--color-foreground-muted);
@@ -268,12 +271,12 @@ body.valet-drawer-is-open .lhs-drawer-open-btn {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding-left: var(--primitive-space-2);
+  padding-left: 0;
 }
 
 .nav-sub-item {
   font-size: var(--font-size-body-sm);
-  padding: var(--primitive-space-2) var(--primitive-space-3);
+  padding: var(--primitive-space-2) var(--primitive-space-2) var(--primitive-space-2) var(--primitive-space-3);
   opacity: 0.9;
 }
 

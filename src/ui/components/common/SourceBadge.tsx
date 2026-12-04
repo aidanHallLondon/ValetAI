@@ -38,7 +38,9 @@ export function SourceBadge({
     domain === "system" ||
     sourceName === "Valet Feedback" ||
     sourceName === "App Status" ||
-    sourceName === "Valet Status";
+    sourceName === "Valet Status" ||
+    sourceName === "Suggested Subscriptions" ||
+    sourceName === "Suggested Sources";
   let effectiveFavicon = isSystemDomain ? null : faviconUrl;
   if (!isSystemDomain && !effectiveFavicon && domain) {
     effectiveFavicon = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`;

@@ -93,27 +93,6 @@ export function NavigationSidebar({
         inert={!isDrawerOpen}
       >
         <nav className="sidebar-nav">
-          {/* Top-level Status Overview (default landing page) */}
-          <button
-            type="button"
-            className={[
-              "nav-item",
-              "nav-status-overview",
-              activeTab === "status" ? "active" : "",
-              statusSeverity ? `has-status-${statusSeverity}` : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            aria-current={activeTab === "status" ? "page" : undefined}
-            onClick={() => onSelectTab("status")}
-          >
-            <span className="nav-icon" aria-hidden="true">
-              <Icon name="bolt" size="sm" />
-            </span>
-            <span>Status</span>
-            {renderStatusIndicator(statusSeverity, isPaused, "System Status alert")}
-          </button>
-
           {/* Curation Group */}
           <div className={`nav-group-header ${curationGroupSeverity ? `has-status-${curationGroupSeverity}` : ""}`.trim()}>
             <span>Curation</span>
@@ -157,7 +136,7 @@ export function NavigationSidebar({
               <span className="nav-icon" aria-hidden="true">
                 <Icon name="antenna" size="sm" />
               </span>
-              <span>Sources</span>
+              <span>Subscriptions</span>
               {renderStatusIndicator(gathererSeverity, false, "Gatherer / feed health alert")}
               <span className="nav-counter">{sourcesCount}</span>
             </button>
@@ -423,6 +402,26 @@ export function NavigationSidebar({
           </div>
 
           <div className="nav-sub-group">
+            <button
+              type="button"
+              className={[
+                "nav-item",
+                "nav-sub-item",
+                activeTab === "status" ? "active" : "",
+                statusSeverity ? `has-status-${statusSeverity}` : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
+              aria-current={activeTab === "status" ? "page" : undefined}
+              onClick={() => onSelectTab("status")}
+            >
+              <span className="nav-icon" aria-hidden="true">
+                <Icon name="bolt" size="sm" />
+              </span>
+              <span>Status</span>
+              {renderStatusIndicator(statusSeverity, isPaused, "System Status alert")}
+            </button>
+
             <a
               href="/storybook/index.html"
               className={activeTab === "storybook" ? "nav-item nav-sub-item active" : "nav-item nav-sub-item"}

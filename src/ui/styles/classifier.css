@@ -717,6 +717,7 @@
 
 .categories-view .cat-tree-item {
   padding-left: var(--primitive-space-3);
+  padding-right: var(--primitive-space-2);
   position: relative;
 }
 
@@ -764,18 +765,18 @@
 
 .categories-view .cat-tree-children {
   border-left: 1px solid var(--border-subtle);
-  margin-left: var(--primitive-space-4);
-  padding-left: var(--primitive-space-2);
+  margin-left: var(--primitive-space-3);
+  padding-left: var(--primitive-space-1);
 }
 
 .categories-view .cat-tree-toolbar {
-  padding: var(--primitive-space-2) var(--primitive-space-3);
+  padding: var(--primitive-space-1) var(--primitive-space-2) var(--primitive-space-2) var(--primitive-space-3);
 }
 
 .categories-view .cat-sidebar-divider {
   height: 1px;
   background: var(--border-subtle);
-  margin: var(--primitive-space-2) var(--primitive-space-3);
+  margin: var(--primitive-space-2) var(--primitive-space-2) var(--primitive-space-2) var(--primitive-space-3);
 }
 
 .categories-view .cat-empty-state {

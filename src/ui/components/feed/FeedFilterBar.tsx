@@ -6,6 +6,7 @@ import { SegmentedRadioGroup } from "../common/SegmentedRadioGroup";
 import { PageCheckIcon, RawSparkleIcon, StarIcon } from "../common/VoteIcons";
 import { SteerableChip } from "../common/SteerableChip";
 import { Icon } from "../common/Icon";
+import { SearchInput } from "../common/SearchInput";
 
 export interface DynamicFilterTag {
   id: string;
@@ -201,30 +202,13 @@ export function FeedFilterBar({
       {/* Right-pinned search input */}
       {!isCategoriesMode && typeof onSearchChange === "function" && (
         <div className="filter-bar-right-group">
-          <div className="feed-search-input-wrapper">
-            <span className="feed-search-icon" aria-hidden="true">
-              <Icon name="search" size="xs" />
-            </span>
-            <input
-              type="search"
-              className="feed-search-input"
-              placeholder="Search feed..."
-              value={searchQuery || ""}
-              onChange={(e) => onSearchChange(e.target.value)}
-              aria-label="Search articles by keyword"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="feed-search-clear-btn"
-                onClick={() => onSearchChange("")}
-                aria-label="Clear search"
-                title="Clear search"
-              >
-                <Icon name="close" size="xs" />
-              </button>
-            )}
-          </div>
+          <SearchInput
+            value={searchQuery || ""}
+            onChange={onSearchChange}
+            placeholder="Search feed..."
+            ariaLabel="Search articles by keyword"
+            size="md"
+          />
         </div>
       )}
     </div>

@@ -18,6 +18,7 @@ import {
   resolveRuntimeModelForRole,
 } from "../../agent/model_resolver";
 import { computeArticleTasteScores } from "../../agent/taste_profile";
+import { syncSuggestionsSystemSource } from "../../utils/systemSources";
 import {
   DEFAULT_PREFERENCES_V2,
   isPreferencesV2,
@@ -182,8 +183,13 @@ aiRouter.post("/preferences", (req: Request, res: Response) => {
     const { preferences } = migratePreferencesToV2(body, getKnownSourceNames());
     setSetting("feedPreferences", preferences);
 
-    // Trigger background refresh of About Me learned summary when user votes change (rate-limited)
+    // Re-score Suggested Sources immediately and trigger background About Me summary refresh
     if (process.env.NODE_ENV !== "test") {
+      try {
+        syncSuggestionsSystemSource({ force: true });
+      } catch {
+        // Non-fatal
+      }
       void triggerAutoSummaryRefreshIfNeeded();
     }
 

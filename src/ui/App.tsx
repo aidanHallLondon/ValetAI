@@ -26,6 +26,8 @@ import {
   readStoredBoolean,
   UI_STORAGE_KEYS,
   writeStoredBoolean,
+  writeStoredFeedViewFilter,
+  writeStoredStringArray,
 } from "./utils/uiStorage";
 
 const CommandCenter = React.lazy(() =>
@@ -89,11 +91,45 @@ function AppShell() {
         setSettingsTab(customEvent.detail.tab);
       }
     };
+    const handleOpenSuggestedSourcesInFeed = () => {
+      const targetNodeId = "__source__:suggested subscriptions";
+      writeStoredStringArray(UI_STORAGE_KEYS.CATEGORIES_SELECTED_IDS, [targetNodeId]);
+      writeStoredFeedViewFilter("all");
+      setSelectedItem(null);
+      setView("feed");
+      setIsCategoriesDrawerOpen(true);
+      window.setTimeout(() => {
+        window.dispatchEvent(
+          new CustomEvent("valet-select-category-node", { detail: { nodeId: targetNodeId } })
+        );
+      }, 0);
+    };
+    const handleOpenSuggestedSourcesSettings = () => {
+      setSelectedItem(null);
+      setView("command");
+      setSettingsTab("gatherer");
+      window.setTimeout(() => {
+        document.getElementById("suggested-sources-section")?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 80);
+    };
     window.addEventListener("valet-drawer-change", handleDrawerChange);
     window.addEventListener("valet-settings-tab-change", handleTabChange);
+    window.addEventListener("valet-open-suggested-sources", handleOpenSuggestedSourcesInFeed);
+    window.addEventListener(
+      "valet-open-suggested-sources-settings",
+      handleOpenSuggestedSourcesSettings
+    );
     return () => {
       window.removeEventListener("valet-drawer-change", handleDrawerChange);
       window.removeEventListener("valet-settings-tab-change", handleTabChange);
+      window.removeEventListener("valet-open-suggested-sources", handleOpenSuggestedSourcesInFeed);
+      window.removeEventListener(
+        "valet-open-suggested-sources-settings",
+        handleOpenSuggestedSourcesSettings
+      );
     };
   }, []);
 
@@ -166,7 +202,10 @@ function AppShell() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newPrefs),
       })
-        .then(() => fetchTasteScores())
+        .then(() => {
+          void fetchTasteScores();
+          window.dispatchEvent(new Event("valet:content-refresh"));
+        })
         .catch(() => {});
     },
     [fetchTasteScores]
@@ -187,6 +226,7 @@ function AppShell() {
     } finally {
       if (seq === fetchItemsSeqRef.current) {
         setIsInitialLoading(false);
+        window.dispatchEvent(new Event("valet:content-refreshed"));
       }
     }
   }, []);

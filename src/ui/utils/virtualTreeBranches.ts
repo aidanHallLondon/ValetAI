@@ -93,7 +93,11 @@ export function buildVirtualTreeBranches(
   }
 
   const sourceChildren: ClassifierNode[] = Array.from(sourceBuckets.entries())
-    .sort((a, b) => b[1].ids.length - a[1].ids.length || a[1].label.localeCompare(b[1].label))
+    .sort((a, b) => {
+      if (a[0] === "suggested subscriptions" && b[0] !== "suggested subscriptions") return -1;
+      if (b[0] === "suggested subscriptions" && a[0] !== "suggested subscriptions") return 1;
+      return b[1].ids.length - a[1].ids.length || a[1].label.localeCompare(b[1].label);
+    })
     .map(([key, bucket]) => ({
       id: `__source__:${key}`,
       parentId: SOURCES_BRANCH_ID,
@@ -118,7 +122,7 @@ export function buildVirtualTreeBranches(
     id: SOURCES_BRANCH_ID,
     parentId: null,
     depth: 1,
-    label: "Sources",
+    label: "Subscriptions",
     description: "Articles grouped deterministically by feed source.",
     labelingSource: "entity",
     medoidTitles: [],

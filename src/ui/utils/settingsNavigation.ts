@@ -37,7 +37,7 @@ export function getSettingsBreadcrumb(tab: SettingsTab): SettingsBreadcrumb {
     case "tags":
       return { section: "Curation", title: "My Algorithm" };
     case "gatherer":
-      return { section: "Curation", title: "Sources" };
+      return { section: "Curation", title: "Subscriptions" };
     case "classifier":
       return { section: "Curation", title: "Classifier" };
     case "db":

@@ -9,7 +9,11 @@ import {
   ContentStatusSchema,
   type HydratedContentRecord,
 } from "../../db";
-import { syncFeedbackSystemSource } from "../../utils/systemSources";
+import {
+  ensureDefaultSystemSourcesSeeded,
+  syncFeedbackSystemSource,
+  syncSuggestionsSystemSource,
+} from "../../utils/systemSources";
 
 export const contentRouter = Router();
 
@@ -45,9 +49,11 @@ contentRouter.get("/", (req: Request, res: Response) => {
   try {
     if (process.env.NODE_ENV !== "test") {
       try {
+        ensureDefaultSystemSourcesSeeded();
         syncFeedbackSystemSource();
+        syncSuggestionsSystemSource();
       } catch {
-        // Non-fatal if feedback system source sync fails
+        // Non-fatal if system source sync fails
       }
     }
     const statusFilter =

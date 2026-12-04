@@ -8,6 +8,8 @@ import type {
 import { FeedCard, type FeedCardExtraTag } from "./FeedCard";
 import { EmptyState } from "../common/EmptyState";
 import { Icon } from "../common/Icon";
+import { FeedSkeleton } from "../common/AppSkeletons";
+import { SuggestionTopicBar } from "../sources/SuggestionTopicBar";
 import { LayoutSwitcher, FeedLayoutMode } from "../common/LayoutSwitcher";
 import { Toast } from "../common/Toast";
 import { FeedFilterBar } from "./FeedFilterBar";
@@ -1438,11 +1440,170 @@ export function FeedView({
     </section>
   );
 
+  const isSuggestedSourcesView =
+    (orderedItems.length > 0 &&
+      orderedItems.every((item) => item.source_url === "valet://system/suggestions")) ||
+    dynamicTags.some(
+      (f) =>
+        f.type === "source" &&
+        (f.value.toLowerCase() === "suggested subscriptions" ||
+          f.value.toLowerCase() === "suggested sources")
+    );
+
+  // Pull-to-refresh space above top of feed (visible only when pulled down at scrollY <= 0)
+  const [pullDistance, setPullDistance] = useState<number>(0);
+  const [isPullRefreshing, setIsPullRefreshing] = useState<boolean>(false);
+  const pullAccumRef = useRef<number>(0);
+  const isPullRefreshingRef = useRef<boolean>(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const pullTimerRef = useRef<number | null>(null);
+  const safetyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const finishRefresh = () => {
+      if (!isPullRefreshingRef.current) return;
+      isPullRefreshingRef.current = false;
+      setIsPullRefreshing(false);
+      if (safetyTimerRef.current) {
+        window.clearTimeout(safetyTimerRef.current);
+        safetyTimerRef.current = null;
+      }
+    };
+
+    const triggerRefresh = () => {
+      if (isPullRefreshingRef.current) return;
+      isPullRefreshingRef.current = true;
+      pullAccumRef.current = 0;
+      setPullDistance(0);
+      setIsPullRefreshing(true);
+      if (pullTimerRef.current) {
+        window.clearTimeout(pullTimerRef.current);
+        pullTimerRef.current = null;
+      }
+      window.dispatchEvent(new Event("valet:content-refresh"));
+      if (safetyTimerRef.current) window.clearTimeout(safetyTimerRef.current);
+      safetyTimerRef.current = window.setTimeout(finishRefresh, 2500);
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      if (window.scrollY > 2 || isPullRefreshingRef.current) {
+        if (pullAccumRef.current > 0) {
+          pullAccumRef.current = 0;
+          setPullDistance(0);
+        }
+        return;
+      }
+      if (e.deltaY < -3) {
+        pullAccumRef.current = Math.min(180, pullAccumRef.current + Math.abs(e.deltaY));
+        const nextDist = Math.min(72, Math.round((pullAccumRef.current / 140) * 72));
+        setPullDistance(nextDist);
+        if (pullAccumRef.current >= 140) {
+          triggerRefresh();
+          return;
+        }
+        if (pullTimerRef.current) window.clearTimeout(pullTimerRef.current);
+        pullTimerRef.current = window.setTimeout(() => {
+          pullAccumRef.current = 0;
+          setPullDistance(0);
+        }, 260);
+      }
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (window.scrollY <= 2 && e.touches.length === 1 && !isPullRefreshingRef.current) {
+        touchStartYRef.current = e.touches[0].clientY;
+      } else {
+        touchStartYRef.current = null;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (touchStartYRef.current === null || window.scrollY > 2 || isPullRefreshingRef.current) return;
+      const delta = Math.max(0, e.touches[0].clientY - touchStartYRef.current);
+      pullAccumRef.current = delta;
+      setPullDistance(Math.min(72, Math.round(delta * 0.75)));
+    };
+
+    const handleTouchEnd = () => {
+      if (touchStartYRef.current !== null && pullAccumRef.current >= 80) {
+        triggerRefresh();
+      } else {
+        pullAccumRef.current = 0;
+        setPullDistance(0);
+      }
+      touchStartYRef.current = null;
+    };
+
+    window.addEventListener("wheel", handleWheel, { passive: true });
+    window.addEventListener("touchstart", handleTouchStart, { passive: true });
+    window.addEventListener("touchmove", handleTouchMove, { passive: true });
+    window.addEventListener("touchend", handleTouchEnd, { passive: true });
+    window.addEventListener("valet:content-refreshed", finishRefresh);
+    return () => {
+      window.removeEventListener("wheel", handleWheel);
+      window.removeEventListener("touchstart", handleTouchStart);
+      window.removeEventListener("touchmove", handleTouchMove);
+      window.removeEventListener("touchend", handleTouchEnd);
+      window.removeEventListener("valet:content-refreshed", finishRefresh);
+      if (pullTimerRef.current) window.clearTimeout(pullTimerRef.current);
+      if (safetyTimerRef.current) window.clearTimeout(safetyTimerRef.current);
+    };
+  }, []);
+
+  const pullReady = pullDistance >= 64;
+
   return (
     <div className="feed-view feed-container">
       {portalTarget ? createPortal(unifiedBar, portalTarget) : unifiedBar}
 
+      <div
+        aria-hidden={pullDistance === 0}
+        style={{
+          height: `${pullDistance}px`,
+          overflow: "hidden",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          transition: pullDistance === 0 ? "height 0.18s ease" : "none",
+        }}
+      >
+        {pullDistance > 10 && (
+          <div
+            style={{
+              width: "44px",
+              height: "44px",
+              borderRadius: "50%",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              background: pullReady ? "var(--color-accent-default)" : "var(--surface-card)",
+              color: pullReady ? "#ffffff" : "var(--color-foreground-secondary)",
+              border: `1px solid ${pullReady ? "var(--color-accent-default)" : "var(--border-subtle)"}`,
+              boxShadow: "0 2px 8px rgba(0, 0, 0, 0.08)",
+              transform: `scale(${Math.min(1, 0.65 + (pullDistance / 72) * 0.35)}) rotate(${Math.round((pullDistance / 72) * 180)}deg)`,
+              transition: "background 0.15s ease, color 0.15s ease",
+            }}
+            title={pullReady ? "Release to refresh feed" : "Pull to refresh feed"}
+          >
+            <Icon name="refresh" size="lg" />
+          </div>
+        )}
+      </div>
+
+      {isSuggestedSourcesView && (
+        <SuggestionTopicBar
+          preferences={preferences}
+          onUpdatePreferences={onUpdatePreferences}
+          onTopicAdded={(label) => {
+            showToast(`Added "${label}" as a priority tag in My Algorithm`, () => {});
+          }}
+        />
+      )}
+
       {/* Main Stream of Articles (Stream or Grid layout) */}
+      {isPullRefreshing ? (
+        <FeedSkeleton count={8} />
+      ) : (
       <main
         ref={streamRef}
         tabIndex={-1}
@@ -1467,6 +1628,28 @@ export function FeedView({
             action={
               (hasAnyFiltersActive || candidateItems.length === 0) ? (
                 <div className="feed-empty-actions">
+                  {searchQuery.trim() && (
+                    <button
+                      type="button"
+                      className="primary-btn"
+                      onClick={() => {
+                        const label = searchQuery.trim();
+                        const previousPrefs = preferences;
+                        const nextPrefs = upsertRule(preferences, {
+                          kind: "topic",
+                          label,
+                          action: "more",
+                          insertAtTop: true,
+                        });
+                        onUpdatePreferences(nextPrefs);
+                        showToast(`Added "${label}" as a priority tag in My Algorithm`, () => {
+                          onUpdatePreferences(previousPrefs);
+                        });
+                      }}
+                    >
+                      + Add &ldquo;{searchQuery.trim()}&rdquo; as priority tag
+                    </button>
+                  )}
                   {hasAnyFiltersActive && (
                     <button
                       type="button"
@@ -1483,6 +1666,17 @@ export function FeedView({
                       onClick={onOpenSettings}
                     >
                       Go to Settings
+                    </button>
+                  )}
+                  {!isSuggestedSourcesView && (
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() => {
+                        window.dispatchEvent(new CustomEvent("valet-open-suggested-sources"));
+                      }}
+                    >
+                      Find feeds →
                     </button>
                   )}
                 </div>
@@ -1616,6 +1810,27 @@ export function FeedView({
           )
         )}
       </main>
+      )}
+
+      {!isSuggestedSourcesView && activeRows.length > 0 && (
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "center",
+            padding: "20px 0 36px",
+          }}
+        >
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => {
+              window.dispatchEvent(new CustomEvent("valet-open-suggested-sources"));
+            }}
+          >
+            Looking for more to read? Find feeds →
+          </button>
+        </div>
+      )}
 
       {/* Floating Vote Chip Picker (post-vote topic/source steering) */}
       {votePicker && (

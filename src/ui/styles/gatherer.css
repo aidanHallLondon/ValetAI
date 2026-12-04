@@ -1007,6 +1007,18 @@
   width: 100px;
 }
 
+/* System subscriptions: subdued dashed styling so RSS feeds stand out */
+.source-item-row.is-system-source {
+  background: var(--surface-subtle);
+  border-style: dashed;
+  border-color: var(--border-subtle);
+  opacity: 0.82;
+}
+
+.source-item-row.is-system-source:hover {
+  opacity: 0.98;
+}
+
 /* Active Retagging Card & Spinner Feedback */
 .source-item-row.is-retagging {
   border-color: var(--color-accent-default);

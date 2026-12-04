@@ -7,6 +7,7 @@ import type {
 import { FeedView, type FeedExternalDismiss, type FeedViewProps } from "../feed/FeedView";
 import { EmptyState } from "../common/EmptyState";
 import { Icon } from "../common/Icon";
+import { SearchInput } from "../common/SearchInput";
 import { FeedSkeleton, SidebarTreeSkeleton } from "../common/AppSkeletons";
 import { SteerableChip } from "../common/SteerableChip";
 import { VoteControl } from "../common/VoteControl";
@@ -381,6 +382,14 @@ export function CategoriesView({
             if (rA !== rB) return rA - rB;
           }
         }
+        if (parentKey === SOURCES_BRANCH_ID) {
+          const sugId = "__source__:suggested subscriptions";
+          const hasExplicitSugOrder = Boolean(orderIndex?.has(sugId));
+          if (!hasExplicitSugOrder) {
+            if (a.id === sugId && b.id !== sugId) return -1;
+            if (b.id === sugId && a.id !== sugId) return 1;
+          }
+        }
         if (orderIndex) {
           const idxA = orderIndex.get(a.id);
           const idxB = orderIndex.get(b.id);
@@ -526,6 +535,20 @@ export function CategoriesView({
     },
     [fullTree, setIsDrawerOpen, handleChangeFeedViewFilter]
   );
+
+  useEffect(() => {
+    const handleSelectCategoryNode = (e: Event) => {
+      const custom = e as CustomEvent<{ nodeId?: string }>;
+      const nodeId = custom.detail?.nodeId;
+      if (nodeId) {
+        applyCategorySelection(nodeId, { viewFilter: "all" });
+      }
+    };
+    window.addEventListener("valet-select-category-node", handleSelectCategoryNode);
+    return () => {
+      window.removeEventListener("valet-select-category-node", handleSelectCategoryNode);
+    };
+  }, [applyCategorySelection]);
 
   const handleCategoryTagClick = useCallback(
     (nodeId: string, _label: string, event?: React.MouseEvent) => {
@@ -741,7 +764,7 @@ export function CategoriesView({
           title={`${node.label} (${node.subtreeUniqueArticleCount} ${node.subtreeUniqueArticleCount === 1 ? "article" : "articles"
             })${node.description ? ` — ${node.description}` : ""} (Drag to reorder; Shift/Ctrl+click to multi-select)`}
         >
-          {hasChildren ? (
+          {hasChildren && (
             <button
               type="button"
               className="cat-tree-chevron"
@@ -751,10 +774,6 @@ export function CategoriesView({
             >
               <Icon name={isExpanded ? "chevron-down" : "chevron-right"} size="xs" />
             </button>
-          ) : (
-            <span className="cat-tree-dot" aria-hidden="true">
-              •
-            </span>
           )}
           <button
             type="button"
@@ -767,20 +786,6 @@ export function CategoriesView({
           >
             <span className="cat-tree-label">{node.label}</span>
           </button>
-          {nodeRule && (
-            <span
-              className={`tree-rule-badge ${ruleStateClass}`}
-              title={
-                nodeRule.action === "more"
-                  ? "Promoted in My Algorithm"
-                  : nodeRule.action === "less"
-                    ? "Diminished in My Algorithm"
-                    : "Blocked in My Algorithm"
-              }
-            >
-              {nodeRule.action === "more" ? "↑" : nodeRule.action === "less" ? "↓" : "✕"}
-            </span>
-          )}
           {!filterLower && (
             <span className="cat-tree-drag-handle" aria-hidden="true">
               ⋮⋮
@@ -807,19 +812,27 @@ export function CategoriesView({
     );
   };
 
-  const { unreadAllCount, followedCount, readCount, rawCount } = useMemo(() => {
+  const { unreadAllCount, followedCount, readCount, rawCount, suggestedSourcesCount } = useMemo(() => {
     let unread = 0;
     let followed = 0;
     let read = 0;
     let raw = 0;
+    let suggested = 0;
     for (const it of items) {
       const isRaw = !it.analysis || it.status === "pending";
       if (isRaw) raw += 1;
       else if (!it.is_read) unread += 1;
       if (it.is_followed) followed += 1;
       if (it.is_read) read += 1;
+      if (it.source_url === "valet://system/suggestions" && !it.is_read) suggested += 1;
     }
-    return { unreadAllCount: unread, followedCount: followed, readCount: read, rawCount: raw };
+    return {
+      unreadAllCount: unread,
+      followedCount: followed,
+      readCount: read,
+      rawCount: raw,
+      suggestedSourcesCount: suggested,
+    };
   }, [items]);
 
   const tree = fullTree;
@@ -845,13 +858,13 @@ export function CategoriesView({
       >
         <nav className="sidebar-nav">
           <div className="hc-tree-toolbar cat-tree-toolbar">
-            <input
-              type="search"
-              className="hc-tree-search"
-              placeholder="Search categories..."
-              aria-label="Search categories"
+            <SearchInput
               value={treeFilter}
-              onChange={(e) => setTreeFilter(e.target.value)}
+              onChange={setTreeFilter}
+              placeholder="Search categories..."
+              ariaLabel="Search categories"
+              size="sm"
+              fullWidth
             />
           </div>
 
@@ -921,6 +934,26 @@ export function CategoriesView({
             <span>New / Raw</span>
             <span className="nav-counter">{rawCount}</span>
           </button>
+
+          {suggestedSourcesCount > 0 && (
+            <button
+              type="button"
+              className={
+                selectedNodeIds.includes("__source__:suggested subscriptions")
+                  ? "nav-item active"
+                  : "nav-item"
+              }
+              onClick={() =>
+                applyCategorySelection("__source__:suggested subscriptions", { viewFilter: "all" })
+              }
+            >
+              <span className="nav-icon" aria-hidden="true">
+                <Icon name="antenna" size="sm" />
+              </span>
+              <span>Suggested Subscriptions</span>
+              <span className="nav-counter">{suggestedSourcesCount}</span>
+            </button>
+          )}
 
           <div className="cat-sidebar-divider" role="separator" />
 

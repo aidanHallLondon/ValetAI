@@ -511,7 +511,7 @@ libraryRouter.get("/vectors-status", (_req: Request, res: Response) => {
     let vectorsCount = 0;
     try {
       vectorsCount = Number(
-        (db.prepare("SELECT COUNT(*) as count FROM content_vectors").get() as { count: number }).count
+        (db.prepare("SELECT COUNT(*) as count FROM content_embeddings").get() as { count: number }).count
       );
     } catch {
       vectorsCount = 0;
@@ -548,9 +548,9 @@ libraryRouter.post("/rebuild-vectors", (_req: Request, res: Response) => {
   try {
     let wipedVectors = 0;
     try {
-      const before = db.prepare("SELECT COUNT(*) as count FROM content_vectors").get() as { count: number };
+      const before = db.prepare("SELECT COUNT(*) as count FROM content_embeddings").get() as { count: number };
       wipedVectors = Number(before?.count ?? 0);
-      db.prepare("DELETE FROM content_vectors").run();
+      db.prepare("DELETE FROM content_embeddings").run();
     } catch {
       wipedVectors = 0;
     }

@@ -4,12 +4,14 @@ import { SuggestedSourceRow, type SuggestedSourceData } from "./SuggestedSourceR
 import { useToast } from "../../context/ToastContext";
 import { EmptyState } from "../common/EmptyState";
 import { Icon } from "../common/Icon";
+import { SuggestionTopicBar } from "./SuggestionTopicBar";
 
 export type SuggestedSource = SuggestedSourceData;
 
 export interface SuggestedSourcesListProps {
   sources: SourceRecord[];
   onSourceAdded: (createdSource: SourceRecord) => Promise<void> | void;
+  onViewInFeed?: () => void;
 }
 
 /**
@@ -18,6 +20,7 @@ export interface SuggestedSourcesListProps {
 export function SuggestedSourcesList({
   sources,
   onSourceAdded,
+  onViewInFeed,
 }: SuggestedSourcesListProps) {
   const toast = useToast();
   const [suggestedSources, setSuggestedSources] = useState<SuggestedSource[]>([]);
@@ -88,7 +91,7 @@ export function SuggestedSourcesList({
       <div className="suggested-sources-header">
         <div className="section-title-wrapper">
           <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: "8px" }}>
-            <span>Suggested Sources</span>
+            <span>Suggested Subscriptions</span>
             {suggestedSources.length > 0 && (
               <span className="suggested-sources-count">
                 {suggestedSources.length}
@@ -96,25 +99,45 @@ export function SuggestedSourcesList({
             )}
           </h3>
           <p className="muted" style={{ margin: "3px 0 0", fontSize: "0.85rem" }}>
-            Curated feeds matched to your About Me preferences, local news, and reading interests.
+            Curated feeds matched to your About Me preferences, My Algorithm tags, and reading interests.
           </p>
         </div>
-        <button
-          type="button"
-          className="secondary-btn suggested-icon-btn"
-          onClick={fetchSuggestions}
-          disabled={isLoadingSuggestions}
-          title="Refresh suggested sources"
-          aria-label="Refresh suggested sources"
-        >
-          <Icon
-            name="refresh"
-            size="sm"
-            strokeWidth={2.2}
-            className={isLoadingSuggestions ? "spin-icon" : ""}
-          />
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          {onViewInFeed && (
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={onViewInFeed}
+              title="Open Subscriptions → Suggested Subscriptions in the feed"
+            >
+              View in Feed
+            </button>
+          )}
+          <button
+            type="button"
+            className="secondary-btn suggested-icon-btn"
+            onClick={fetchSuggestions}
+            disabled={isLoadingSuggestions}
+            title="Refresh suggested sources"
+            aria-label="Refresh suggested sources"
+          >
+            <Icon
+              name="refresh"
+              size="sm"
+              strokeWidth={2.2}
+              className={isLoadingSuggestions ? "spin-icon" : ""}
+            />
+          </button>
+        </div>
       </div>
+
+      <SuggestionTopicBar
+        compact
+        onTopicAdded={async (label) => {
+          toast.success(`Added "${label}" as a priority tag in My Algorithm`);
+          await fetchSuggestions();
+        }}
+      />
 
       {suggestedSources.length === 0 ? (
         <EmptyState
@@ -122,7 +145,7 @@ export function SuggestedSourcesList({
           title={
             isLoadingSuggestions
               ? "Scoring potential feeds against your preferences…"
-              : "All suggested sources have been added or none match at this time."
+              : "All suggested subscriptions have been added or none match at this time."
           }
         />
       ) : (

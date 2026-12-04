@@ -95,6 +95,104 @@ export function FeedCard({
     (agentProc?.recentFailures ?? 0) > 0
   );
 
+  const isSuggestedSourceItem = item.source_url === "valet://system/suggestions";
+  const suggestedMeta = React.useMemo(() => {
+    if (!isSuggestedSourceItem) return null;
+    const text = item.raw_text || "";
+    const matchLine = (prefix: string) => {
+      const m = text.match(new RegExp(`^${prefix}:\\s*(.+)$`, "m"));
+      return m ? m[1].trim() : "";
+    };
+    const feedUrl = matchLine("Feed URL");
+    const siteUrl = matchLine("Site URL");
+    let domain = "";
+    try {
+      domain = new URL(siteUrl || feedUrl).hostname.replace(/^www\./, "");
+    } catch {
+      domain = "";
+    }
+    return {
+      feedUrl,
+      siteUrl,
+      domain,
+      category: matchLine("Category"),
+      suggestionId: matchLine("Suggestion ID"),
+      suitability: matchLine("Suitability"),
+    };
+  }, [isSuggestedSourceItem, item.raw_text]);
+
+  const renderSuggestionHero = (compactMode = false) => {
+    if (!isSuggestedSourceItem || !suggestedMeta) return null;
+    const catKey = (suggestedMeta.category || "").toLowerCase();
+    const toneClass = catKey.includes("design") || catKey.includes("ux")
+      ? "tone-violet"
+      : catKey.includes("science")
+        ? "tone-emerald"
+        : catKey.includes("security")
+          ? "tone-amber"
+          : catKey.includes("culture") || catKey.includes("writing")
+            ? "tone-rose"
+            : catKey.includes("news") || catKey.includes("europe") || catKey.includes("uk")
+              ? "tone-teal"
+              : "tone-blue";
+
+    const matchPct = Math.max(
+      0,
+      Math.min(100, parseInt(suggestedMeta.suitability, 10) || 0)
+    );
+
+    return (
+      <div className={`feed-suggestion-hero ${toneClass} ${compactMode ? "is-compact" : ""}`}>
+        <div className="feed-suggestion-hero-main">
+          <div className="feed-suggestion-hero-icon-tile">
+            {item.image_url && !imageFailed ? (
+              <img
+                src={item.image_url}
+                alt=""
+                className="feed-suggestion-favicon"
+                loading="lazy"
+                draggable={false}
+                onError={() => setImageFailed(true)}
+              />
+            ) : (
+              <span className="feed-suggestion-initial" aria-hidden="true">
+                {(title.trim()[0] || "S").toUpperCase()}
+              </span>
+            )}
+          </div>
+          <div className="feed-suggestion-hero-meta">
+            {suggestedMeta.domain && (
+              <span className="feed-suggestion-domain">{suggestedMeta.domain}</span>
+            )}
+            {suggestedMeta.suitability && (
+              <span className="feed-suggestion-match-pill">
+                {suggestedMeta.suitability} match
+              </span>
+            )}
+          </div>
+        </div>
+        {suggestedMeta.suitability && (
+          <div
+            className="feed-suggestion-match-bar-track"
+            role="progressbar"
+            aria-label={`Match score ${matchPct}%`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={matchPct}
+          >
+            <div
+              className="feed-suggestion-match-bar-fill"
+              style={{ width: `${matchPct}%` }}
+            />
+          </div>
+        )}
+      </div>
+    );
+  };
+  const [suggestionStatus, setSuggestionStatus] = useState<
+    "idle" | "subscribing" | "subscribed" | "dismissing" | "dismissed"
+  >("idle");
+
   // Story threading, multi-source aggregation & follow state
   const isFollowed = Boolean(item.is_followed);
   const childArticles = item.child_articles || [];
@@ -469,6 +567,8 @@ export function FeedCard({
   const isCoolArticle = totalAdjustment < -0.05;
   const isHorizontalHintsVisible = showHorizontalHints || activeAxis === "horizontal";
   const isVerticalHintsVisible = showVerticalHints || activeAxis === "vertical";
+  const hasVisualHeader =
+    isSuggestedSourceItem || Boolean(item.image_url && !imageFailed);
 
   return (
     <div
@@ -553,7 +653,7 @@ export function FeedCard({
       <article
         ref={articleRef}
         className={`feed-card feed-card-${layoutMode} ${item.is_read ? "is-read" : "is-unread"
-          } ${hasChildArticles ? "is-cluster" : ""} ${isCoolArticle && !isPinnedStatusAlert ? "is-dampened" : ""
+          } ${!hasVisualHeader ? "has-no-image" : ""} ${hasChildArticles ? "is-cluster" : ""} ${isCoolArticle && !isPinnedStatusAlert ? "is-dampened" : ""
           } ${isPinnedStatusAlert && statusAlert ? `feed-card-status-alert is-status-${statusAlert.kind}` : ""
           } ${isUpvoted ? "rated-up" : ""} ${isDownvoted ? "rated-down" : ""} ${isDragging ? "is-dragging" : ""
           } ${isPressed ? "is-pressed" : ""} ${isSwipingLeft ? "is-swiping-left" : ""
@@ -669,20 +769,22 @@ export function FeedCard({
         {/* Main Content Layout: compact (top smaller image + title only), grid (top image + body), list (left thumbnail + text) */}
         {layoutMode === "compact" ? (
           <div className="feed-compact-content">
-            {item.image_url && !imageFailed && (
-              <div className="feed-compact-image-wrapper">
-                <img
-                  src={item.image_url}
-                  alt=""
-                  className="feed-compact-img"
-                  loading="lazy"
-                  draggable={false}
-                  onError={() => {
-                    setImageFailed(true);
-                  }}
-                />
-              </div>
-            )}
+            {isSuggestedSourceItem
+              ? renderSuggestionHero(true)
+              : item.image_url && !imageFailed && (
+                <div className="feed-compact-image-wrapper">
+                  <img
+                    src={item.image_url}
+                    alt=""
+                    className="feed-compact-img"
+                    loading="lazy"
+                    draggable={false}
+                    onError={() => {
+                      setImageFailed(true);
+                    }}
+                  />
+                </div>
+              )}
             <div className="feed-compact-body">
               <div className="feed-card-meta-top">
                 {isRaw && (
@@ -722,24 +824,29 @@ export function FeedCard({
                   {title}
                 </button>
               </h2>
+              {(isSuggestedSourceItem || !hasVisualHeader) && summary && (
+                <p className="feed-card-summary">{summary}</p>
+              )}
             </div>
           </div>
         ) : layoutMode === "grid" ? (
           <div className="feed-grid-content">
-            {item.image_url && !imageFailed && (
-              <div className="feed-grid-image-wrapper">
-                <img
-                  src={item.image_url}
-                  alt=""
-                  className="feed-grid-img"
-                  loading="lazy"
-                  draggable={false}
-                  onError={() => {
-                    setImageFailed(true);
-                  }}
-                />
-              </div>
-            )}
+            {isSuggestedSourceItem
+              ? renderSuggestionHero(false)
+              : item.image_url && !imageFailed && (
+                <div className="feed-grid-image-wrapper">
+                  <img
+                    src={item.image_url}
+                    alt=""
+                    className="feed-grid-img"
+                    loading="lazy"
+                    draggable={false}
+                    onError={() => {
+                      setImageFailed(true);
+                    }}
+                  />
+                </div>
+              )}
             <div className="feed-grid-body">
               <div className="feed-card-narrative">
                 <div className="feed-card-meta-top">
@@ -890,8 +997,89 @@ export function FeedCard({
               </div>
             )}
 
-            {/* Action area: dedicated resolution CTAs for pinned status alerts, Vote & Read controls otherwise */}
-            {isPinnedStatusAlert && statusAlert ? (
+            {/* Action area: dedicated resolution CTAs for pinned status alerts or suggested sources, Vote & Read controls otherwise */}
+            {isSuggestedSourceItem && suggestedMeta ? (
+              <div
+                className="vote-buttons-group"
+                role="group"
+                aria-label="Suggested source actions"
+              >
+                <button
+                  type="button"
+                  className={`icon-action-btn ${suggestionStatus === "subscribed" ? "is-active" : ""}`}
+                  title={
+                    suggestionStatus === "subscribing"
+                      ? "Subscribing…"
+                      : suggestionStatus === "subscribed"
+                        ? "Subscribed"
+                        : `Subscribe to ${title}`
+                  }
+                  aria-label={`Subscribe to ${title}`}
+                  disabled={
+                    suggestionStatus === "subscribing" ||
+                    suggestionStatus === "subscribed" ||
+                    !suggestedMeta.feedUrl
+                  }
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    if (!suggestedMeta.feedUrl) return;
+                    setSuggestionStatus("subscribing");
+                    try {
+                      const res = await fetch("/api/sources", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          name: title,
+                          url: suggestedMeta.feedUrl,
+                          site_url: suggestedMeta.siteUrl || undefined,
+                          type: "rss",
+                          description: summary,
+                        }),
+                      });
+                      if (res.ok || res.status === 409) {
+                        setSuggestionStatus("subscribed");
+                        setLocalTumbling("right");
+                        window.dispatchEvent(new Event("valet:content-refresh"));
+                      } else {
+                        setSuggestionStatus("idle");
+                      }
+                    } catch {
+                      setSuggestionStatus("idle");
+                    }
+                  }}
+                >
+                  <Icon name={suggestionStatus === "subscribed" ? "check" : "plus"} size="xs" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-action-btn"
+                  title={`Dismiss ${title}`}
+                  aria-label={`Dismiss ${title}`}
+                  disabled={suggestionStatus === "dismissing" || suggestionStatus === "dismissed"}
+                  onClick={async (e) => {
+                    e.stopPropagation();
+                    setSuggestionStatus("dismissing");
+                    try {
+                      await fetch("/api/sources/suggestions/dismiss", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          id: suggestedMeta.suggestionId || undefined,
+                          url: suggestedMeta.feedUrl || undefined,
+                        }),
+                      });
+                    } catch {
+                      // Non-fatal
+                    }
+                    setSuggestionStatus("dismissed");
+                    setLocalTumbling("left");
+                    window.dispatchEvent(new Event("valet:content-refresh"));
+                  }}
+                >
+                  <Icon name="close" size="xs" />
+                </button>
+              </div>
+            ) : isPinnedStatusAlert && statusAlert ? (
               <div
                 className="feed-status-alert-actions"
                 role="group"

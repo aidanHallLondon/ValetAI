@@ -116,7 +116,7 @@ export function SourceItemRow({
   return (
     <div
       ref={rowRef}
-      className={`source-item-row source-row ${isDragging ? "is-dragging" : ""} ${isPulse ? "new-source-pulse" : ""} ${isRetagging ? "is-retagging" : ""}`}
+      className={`source-item-row source-row ${isSystemSrc ? "is-system-source" : ""} ${isDragging ? "is-dragging" : ""} ${isPulse ? "new-source-pulse" : ""} ${isRetagging ? "is-retagging" : ""}`}
       style={{
         transform: transformStyle,
         transition: transitionStyle,

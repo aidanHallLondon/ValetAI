@@ -845,7 +845,7 @@ export function GathererSection({
       <div className="gatherer-header-strip">
         <div className="gatherer-header-text">
           <h3 className="sources-page-title">
-            Sources <span className="sources-count-diminished">({sources.length})</span>
+            Subscriptions <span className="sources-count-diminished">({sources.length})</span>
           </h3>
           <p className="muted">
             Managed feeds and system sources • Adding, reordering, or removing applies immediately • Background schedule: <code>*/15 * * * *</code>
@@ -1057,10 +1057,15 @@ export function GathererSection({
       </div>
 
       {/* Suggested Sources Section */}
-      <SuggestedSourcesList
-        sources={sources}
-        onSourceAdded={handleSourceAdded}
-      />
+      <div id="suggested-sources-section">
+        <SuggestedSourcesList
+          sources={sources}
+          onSourceAdded={handleSourceAdded}
+          onViewInFeed={() => {
+            window.dispatchEvent(new CustomEvent("valet-open-suggested-sources"));
+          }}
+        />
+      </div>
 
       {/* Add New Source Modal Overlay */}
       <AddSourceModal

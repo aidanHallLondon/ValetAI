@@ -21,10 +21,16 @@ import {
   SYSTEM_SOURCES_CATALOGUE,
   VALET_FEEDBACK_SOURCE_URL,
   VALET_STATUS_SOURCE_URL,
+  VALET_SUGGESTIONS_SOURCE_URL,
   ensureDefaultSystemSourcesSeeded,
   isSystemSource,
   syncFeedbackSystemSource,
+  syncSuggestionsSystemSource,
 } from "../../utils/systemSources";
+import {
+  computeCatalogueSuggestions,
+  dismissSuggestedSource,
+} from "../../utils/sourceSuggestions";
 
 export const sourcesRouter = Router();
 
@@ -56,400 +62,6 @@ export function triggerGathererRestart(): Promise<{
 }
 
 /**
- * Curated catalogue of premier RSS feeds aligned with Feeder.co knowledge base
- * and prioritized against the user's About Me directives.
- */
-const CATALOGUE_SUGGESTIONS = [
-  {
-    id: "sug-sidebar-io",
-    name: "Sidebar.io",
-    url: "https://sidebar.io/feed.xml",
-    site_url: "https://sidebar.io",
-    type: "rss" as const,
-    description: "The 5 best design links every day. Essential reading for UX and digital product design leaders.",
-    category: "Design & UX",
-    matchReason: "Direct match for 'UX design leadership'",
-    baseScore: 98,
-    keywords: ["ux", "design", "leadership", "ui", "product"],
-  },
-  {
-    id: "sug-ars-technica",
-    name: "Ars Technica",
-    url: "https://feeds.arstechnica.com/arstechnica/index",
-    site_url: "https://arstechnica.com",
-    type: "rss" as const,
-    description: "Original, high-context tech reporting, deep dives into AI breakthroughs, security, and hardware.",
-    category: "Technology",
-    matchReason: "Direct match for 'high-context technology & CS breakthroughs'",
-    baseScore: 97,
-    keywords: ["technology", "ai", "computer science", "breakthroughs", "coding"],
-  },
-  {
-    id: "sug-bbc-shropshire",
-    name: "BBC News - Shropshire",
-    url: "http://feeds.bbci.co.uk/news/england/shropshire/rss.xml",
-    site_url: "https://www.bbc.co.uk/news/england/shropshire",
-    type: "rss" as const,
-    description: "Local news and community developments across Shrewsbury and Shropshire.",
-    category: "Local UK",
-    matchReason: "Direct match for 'Shrewsbury where I grew up until 18'",
-    baseScore: 96,
-    keywords: ["shrewsbury", "shropshire", "local uk"],
-  },
-  {
-    id: "sug-quanta",
-    name: "Quanta Magazine",
-    url: "https://api.quantamagazine.org/feed/",
-    site_url: "https://www.quantamagazine.org",
-    type: "rss" as const,
-    description: "Illuminating theoretical physics, mathematics, and computer science breakthroughs.",
-    category: "Science & Maths",
-    matchReason: "Direct match for 'accessible science, maths, physics, engineering'",
-    baseScore: 95,
-    keywords: ["science", "physics", "maths", "engineering", "theoretical"],
-  },
-  {
-    id: "sug-smashing-mag",
-    name: "Smashing Magazine",
-    url: "https://www.smashingmagazine.com/feed/",
-    site_url: "https://www.smashingmagazine.com",
-    type: "rss" as const,
-    description: "For web designers and developers. Practical insights into UX architecture and front-end engineering.",
-    category: "Design & Web",
-    matchReason: "Direct match for 'UX design leadership & coding'",
-    baseScore: 94,
-    keywords: ["ux", "design", "coding", "web", "front-end"],
-  },
-  {
-    id: "sug-notes-from-poland",
-    name: "Notes From Poland",
-    url: "https://notesfrompoland.com/feed/",
-    site_url: "https://notesfrompoland.com",
-    type: "rss" as const,
-    description: "Independent, fact-checked English-language reporting on Polish society, culture, and affairs.",
-    category: "Central Europe",
-    matchReason: "Direct match for 'Polish wife & European context'",
-    baseScore: 93,
-    keywords: ["poland", "polish", "central europe"],
-  },
-  {
-    id: "sug-guardian-uk",
-    name: "The Guardian - UK News",
-    url: "https://www.theguardian.com/uk-news/rss",
-    site_url: "https://www.theguardian.com/uk-news",
-    type: "rss" as const,
-    description: "Comprehensive UK reporting, policy analysis, and investigative journalism.",
-    category: "UK News",
-    matchReason: "Matches 'rigorously fact-checked UK reporting'",
-    baseScore: 92,
-    keywords: ["uk", "london", "investigative", "fact-checked"],
-  },
-  {
-    id: "sug-shropshire-star",
-    name: "Shropshire Star",
-    url: "https://www.shropshirestar.com/feed/",
-    site_url: "https://www.shropshirestar.com",
-    type: "rss" as const,
-    description: "Daily regional newspaper covering Shrewsbury, Telford, and Shropshire.",
-    category: "Local UK",
-    matchReason: "Local regional reporting for Shrewsbury",
-    baseScore: 91,
-    keywords: ["shrewsbury", "shropshire", "local news"],
-  },
-  {
-    id: "sug-mit-tech-review",
-    name: "MIT Technology Review",
-    url: "https://www.technologyreview.com/feed/",
-    site_url: "https://www.technologyreview.com",
-    type: "rss" as const,
-    description: "Authoritative journalism on AI breakthroughs, computing, and commercial biotechnology.",
-    category: "Technology",
-    matchReason: "Matches 'AI & computer science breakthroughs'",
-    baseScore: 90,
-    keywords: ["ai", "computing", "technology", "breakthroughs"],
-  },
-  {
-    id: "sug-hacker-news",
-    name: "Hacker News (Frontpage)",
-    url: "https://news.ycombinator.com/rss",
-    site_url: "https://news.ycombinator.com",
-    type: "rss" as const,
-    description: "Curated community feed of software engineering, CS research, and computer breakthroughs.",
-    category: "Coding & CS",
-    matchReason: "Matches 'coding breakthroughs & computer science'",
-    baseScore: 89,
-    keywords: ["coding", "computer science", "software", "algorithms"],
-  },
-  {
-    id: "sug-bbc-london",
-    name: "BBC News - London",
-    url: "http://feeds.bbci.co.uk/news/england/london/rss.xml",
-    site_url: "https://www.bbc.co.uk/news/england/london",
-    type: "rss" as const,
-    description: "Regional coverage across Greater London, Surrey borders, and local civic issues.",
-    category: "Local UK",
-    matchReason: "Matches 'London and Cheam/Ewell local news'",
-    baseScore: 88,
-    keywords: ["london", "cheam", "ewell", "surrey"],
-  },
-  {
-    id: "sug-verge",
-    name: "The Verge",
-    url: "https://www.theverge.com/rss/index.xml",
-    site_url: "https://www.theverge.com",
-    type: "rss" as const,
-    description: "Covers the intersection of technology, science, design, and culture.",
-    category: "Technology",
-    matchReason: "Matches 'technology news'",
-    baseScore: 86,
-    keywords: ["technology", "design", "science"],
-  },
-  {
-    id: "sug-simon-willison",
-    name: "Simon Willison's Weblog",
-    url: "https://simonwillison.net/atom/everything/",
-    site_url: "https://simonwillison.net",
-    type: "rss" as const,
-    description: "Practical LLM engineering, SQLite internals, and developer tooling.",
-    category: "AI & Engineering",
-    matchReason: "Matches 'applied AI, LLMs & Python/SQLite'",
-    baseScore: 85,
-    keywords: ["llm", "ai", "sqlite", "python", "coding", "tools"],
-  },
-  {
-    id: "sug-pragmatic-engineer",
-    name: "The Pragmatic Engineer",
-    url: "https://newsletter.pragmaticengineer.com/feed",
-    site_url: "https://newsletter.pragmaticengineer.com",
-    type: "rss" as const,
-    description: "In-depth articles on big tech engineering culture and systems architecture.",
-    category: "Engineering",
-    matchReason: "Matches 'engineering leadership & software architecture'",
-    baseScore: 84,
-    keywords: ["engineering", "software", "architecture", "leadership"],
-  },
-  {
-    id: "sug-nngroup",
-    name: "Nielsen Norman Group",
-    url: "https://www.nngroup.com/feed/rss/",
-    site_url: "https://www.nngroup.com",
-    type: "rss" as const,
-    description: "Evidence-based UX research, usability studies, and design guidelines.",
-    category: "Design & UX",
-    matchReason: "Matches 'UX design & research'",
-    baseScore: 83,
-    keywords: ["ux", "design", "usability", "research", "ui"],
-  },
-  {
-    id: "sug-css-tricks",
-    name: "CSS-Tricks",
-    url: "https://css-tricks.com/feed/",
-    site_url: "https://css-tricks.com",
-    type: "rss" as const,
-    description: "Deep guides and modern patterns for CSS, HTML, and front-end UI.",
-    category: "Design & Web",
-    matchReason: "Matches 'front-end UI & web design'",
-    baseScore: 82,
-    keywords: ["css", "web", "front-end", "ui", "design"],
-  },
-  {
-    id: "sug-nature-news",
-    name: "Nature News",
-    url: "https://www.nature.com/nature.rss",
-    site_url: "https://www.nature.com",
-    type: "rss" as const,
-    description: "Peer-reviewed scientific discoveries across physics, biology, and computing.",
-    category: "Science",
-    matchReason: "Matches 'rigorous science breakthroughs'",
-    baseScore: 81,
-    keywords: ["science", "physics", "biology", "research"],
-  },
-  {
-    id: "sug-scientific-american",
-    name: "Scientific American",
-    url: "https://www.scientificamerican.com/feed/",
-    site_url: "https://www.scientificamerican.com",
-    type: "rss" as const,
-    description: "Accessible essays explaining breakthroughs in physics, maths, and society.",
-    category: "Science & Maths",
-    matchReason: "Matches 'accessible science & engineering'",
-    baseScore: 80,
-    keywords: ["science", "physics", "maths", "technology"],
-  },
-  {
-    id: "sug-a-list-apart",
-    name: "A List Apart",
-    url: "https://alistapart.com/main/feed/",
-    site_url: "https://alistapart.com",
-    type: "rss" as const,
-    description: "Explores the design, development, and meaning of web content.",
-    category: "Design & Web",
-    matchReason: "Matches 'web standards & UX craft'",
-    baseScore: 79,
-    keywords: ["design", "ux", "web", "accessibility"],
-  },
-  {
-    id: "sug-krebs",
-    name: "Krebs on Security",
-    url: "https://krebsonsecurity.com/feed/",
-    site_url: "https://krebsonsecurity.com",
-    type: "rss" as const,
-    description: "Investigative journalism on cybercrime, privacy, and internet security.",
-    category: "Security",
-    matchReason: "Relevant investigative security journalism",
-    baseScore: 78,
-    keywords: ["security", "privacy", "cyber", "tech"],
-  },
-  {
-    id: "sug-schneier",
-    name: "Schneier on Security",
-    url: "https://www.schneier.com/feed/atom/",
-    site_url: "https://www.schneier.com",
-    type: "rss" as const,
-    description: "Analysis of cryptography, security policy, and trustworthy AI systems.",
-    category: "Security",
-    matchReason: "Relevant security & AI policy commentary",
-    baseScore: 77,
-    keywords: ["security", "ai", "policy", "privacy"],
-  },
-  {
-    id: "sug-lobsters",
-    name: "Lobsters",
-    url: "https://lobste.rs/rss",
-    site_url: "https://lobste.rs",
-    type: "rss" as const,
-    description: "Computing-focused link aggregator on systems, compilers, and CS.",
-    category: "Coding & CS",
-    matchReason: "Matches 'computer science & software systems'",
-    baseScore: 76,
-    keywords: ["coding", "computer science", "systems", "linux"],
-  },
-  {
-    id: "sug-marginal-revolution",
-    name: "Marginal Revolution",
-    url: "https://marginalrevolution.com/feed",
-    site_url: "https://marginalrevolution.com",
-    type: "rss" as const,
-    description: "Daily commentary on economics, AI productivity, culture, and policy.",
-    category: "Economics",
-    matchReason: "Broad economics, science & technology analysis",
-    baseScore: 74,
-    keywords: ["economics", "policy", "ai", "science"],
-  },
-  {
-    id: "sug-our-world-in-data",
-    name: "Our World in Data",
-    url: "https://ourworldindata.org/atom.xml",
-    site_url: "https://ourworldindata.org",
-    type: "rss" as const,
-    description: "Empirical research and visualizations on global living conditions and tech.",
-    category: "Data & Science",
-    matchReason: "Fact-checked global research & energy data",
-    baseScore: 73,
-    keywords: ["data", "science", "climate", "energy", "research"],
-  },
-  {
-    id: "sug-carbon-brief",
-    name: "Carbon Brief",
-    url: "https://www.carbonbrief.org/feed/",
-    site_url: "https://www.carbonbrief.org",
-    type: "rss" as const,
-    description: "UK-based clear science coverage on climate policy and clean energy.",
-    category: "Climate & Energy",
-    matchReason: "Rigorous UK climate & energy reporting",
-    baseScore: 72,
-    keywords: ["uk", "climate", "energy", "science"],
-  },
-  {
-    id: "sug-new-scientist",
-    name: "New Scientist",
-    url: "https://www.newscientist.com/feed/home/",
-    site_url: "https://www.newscientist.com",
-    type: "rss" as const,
-    description: "Weekly UK science and technology news from physics to neuroscience.",
-    category: "Science",
-    matchReason: "UK perspective on science & tech breakthroughs",
-    baseScore: 71,
-    keywords: ["uk", "science", "technology", "physics"],
-  },
-  {
-    id: "sug-dw-europe",
-    name: "DW Europe",
-    url: "https://rss.dw.com/rdf/rss-en-eu",
-    site_url: "https://www.dw.com",
-    type: "rss" as const,
-    description: "European political, economic, and societal news across the EU.",
-    category: "Europe",
-    matchReason: "Matches 'European & Central Europe context'",
-    baseScore: 70,
-    keywords: ["europe", "eu", "poland", "uk"],
-  },
-  {
-    id: "sug-stratechery",
-    name: "Stratechery",
-    url: "https://stratechery.com/feed/",
-    site_url: "https://stratechery.com",
-    type: "rss" as const,
-    description: "Strategy analysis across technology platforms, semiconductors, and AI.",
-    category: "Tech Strategy",
-    matchReason: "Strategic analysis of AI & tech industry shifts",
-    baseScore: 68,
-    keywords: ["technology", "ai", "strategy", "product"],
-  },
-  {
-    id: "sug-worksinprogress",
-    name: "Works in Progress",
-    url: "https://worksinprogress.co/feed/",
-    site_url: "https://worksinprogress.co",
-    type: "rss" as const,
-    description: "Long-form essays on technological progress, engineering, and institutions.",
-    category: "Essays",
-    matchReason: "Deep essays on science & engineering progress",
-    baseScore: 66,
-    keywords: ["science", "engineering", "history", "progress"],
-  },
-  {
-    id: "sug-aeon",
-    name: "Aeon Essays",
-    url: "https://aeon.co/feed.rss",
-    site_url: "https://aeon.co",
-    type: "rss" as const,
-    description: "Long-form journalism spanning philosophy, science, and culture.",
-    category: "Essays",
-    matchReason: "Reflective essays on science & society",
-    baseScore: 62,
-    keywords: ["philosophy", "science", "culture", "society"],
-  },
-  {
-    id: "sug-lrb",
-    name: "London Review of Books",
-    url: "https://www.lrb.co.uk/feeds/rss",
-    site_url: "https://www.lrb.co.uk",
-    type: "rss" as const,
-    description: "British literary and cultural criticism, politics, and history essays.",
-    category: "UK Essays",
-    matchReason: "UK long-form essays and cultural review",
-    baseScore: 58,
-    keywords: ["uk", "london", "culture", "history"],
-  },
-  {
-    id: "sug-undark",
-    name: "Undark Magazine",
-    url: "https://undark.org/feed/",
-    site_url: "https://undark.org",
-    type: "rss" as const,
-    description: "Independent science journalism examining truth, nuance, and ethics.",
-    category: "Science",
-    matchReason: "Investigative reporting at science & society intersections",
-    baseScore: 54,
-    keywords: ["science", "journalism", "ethics", "technology"],
-  },
-];
-
-const MAX_CATALOGUE_SUGGESTIONS = 50;
-const MIN_SUGGESTION_SUITABILITY_SCORE = 40;
-
-/**
  * GET /api/sources
  * Lists all configured external data sources.
  */
@@ -459,8 +71,9 @@ sourcesRouter.get("/", (_req: Request, res: Response) => {
       try {
         ensureDefaultSystemSourcesSeeded();
         syncFeedbackSystemSource();
+        syncSuggestionsSystemSource();
       } catch {
-        // Non-fatal if feedback doc unavailable
+        // Non-fatal if system source sync fails
       }
     }
     const rows = db
@@ -476,7 +89,8 @@ sourcesRouter.get("/", (_req: Request, res: Response) => {
 
 /**
  * GET /api/sources/suggestions
- * Returns suggested RSS feeds scored against user's About Me directives.
+ * Returns all unsubscribed, non-dismissed RSS feed suggestions prioritized against
+ * My Algorithm tags, About Me directives, and existing subscriptions.
  */
 sourcesRouter.get("/suggestions", (_req: Request, res: Response) => {
   try {
@@ -488,16 +102,9 @@ sourcesRouter.get("/suggestions", (_req: Request, res: Response) => {
       }
     }
     const existingRows = db
-      .prepare(`SELECT url, name, description FROM sources`)
-      .all() as { url: string; name: string; description: string | null }[];
+      .prepare(`SELECT url FROM sources`)
+      .all() as { url: string }[];
     const existingUrls = new Set(existingRows.map((r) => r.url.trim().toLowerCase()));
-    const existingNames = new Set(existingRows.map((r) => r.name.trim().toLowerCase()));
-    const existingCorpus = existingRows
-      .map((r) => `${r.name} ${r.description || ""}`)
-      .join(" ")
-      .toLowerCase();
-
-    const userNotes = (getSetting<string>("userPreferencesNotes", "") || "").toLowerCase();
 
     // Always surface any unsubscribed built-in Valet system sources at the top
     const systemSuggestions = SYSTEM_SOURCES_CATALOGUE.filter((sug) => {
@@ -505,40 +112,38 @@ sourcesRouter.get("/suggestions", (_req: Request, res: Response) => {
       return !existingUrls.has(urlNorm);
     });
 
-    // Filter out already subscribed feeds, adjust score by About Me & existing sources affinity, and cap at 50 (>=40% match)
-    const catalogueSuggestions = CATALOGUE_SUGGESTIONS
-      .filter((sug) => {
-        const urlNorm = sug.url.trim().toLowerCase();
-        const nameNorm = sug.name.trim().toLowerCase();
-        return !existingUrls.has(urlNorm) && !existingNames.has(nameNorm);
-      })
-      .map((sug) => {
-        let score = sug.baseScore;
-        const matchedNotesKw = sug.keywords.filter((kw) => userNotes.includes(kw));
-        if (matchedNotesKw.length > 0) {
-          score = Math.min(99, score + matchedNotesKw.length * 2);
-        }
-        const matchedCorpusKw = sug.keywords.filter((kw) => existingCorpus.includes(kw));
-        if (matchedCorpusKw.length > 0) {
-          score = Math.min(99, score + Math.min(4, matchedCorpusKw.length));
-        }
-        return {
-          id: sug.id,
-          name: sug.name,
-          url: sug.url,
-          site_url: sug.site_url,
-          type: sug.type,
-          description: sug.description,
-          category: sug.category,
-          matchReason: sug.matchReason,
-          suitabilityScore: score,
-        };
-      })
-      .filter((sug) => sug.suitabilityScore >= MIN_SUGGESTION_SUITABILITY_SCORE)
-      .sort((a, b) => b.suitabilityScore - a.suitabilityScore)
-      .slice(0, Math.max(0, MAX_CATALOGUE_SUGGESTIONS - systemSuggestions.length));
-
+    const catalogueSuggestions = computeCatalogueSuggestions(db);
     res.json({ suggestions: [...systemSuggestions, ...catalogueSuggestions] });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    res.status(500).json({ error: message });
+  }
+});
+
+/**
+ * POST /api/sources/suggestions/dismiss
+ * Dismisses a suggested source by ID or URL so it is removed from suggestions and the feed.
+ */
+sourcesRouter.post("/suggestions/dismiss", (req: Request, res: Response) => {
+  try {
+    const { id, url } = (req.body || {}) as { id?: string; url?: string };
+    const target = (typeof id === "string" && id.trim()) || (typeof url === "string" && url.trim());
+    if (!target) {
+      res.status(400).json({ error: "Suggestion id or url is required." });
+      return;
+    }
+    dismissSuggestedSource(target, db);
+    if (url && typeof url === "string" && url.trim()) {
+      dismissSuggestedSource(url.trim(), db);
+    }
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        syncSuggestionsSystemSource({ force: true });
+      } catch {
+        // Non-fatal
+      }
+    }
+    res.json({ success: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     res.status(500).json({ error: message });
@@ -698,6 +303,12 @@ sourcesRouter.post("/", async (req: Request, res: Response) => {
         } catch {
           // Ignore sync failure on initial creation
         }
+      } else if (source.url === VALET_SUGGESTIONS_SOURCE_URL) {
+        try {
+          syncSuggestionsSystemSource({ force: true });
+        } catch {
+          // Ignore sync failure on initial creation
+        }
       }
       const updated = db.prepare("SELECT * FROM sources WHERE id = ?").get(source.id);
       res.status(201).json({
@@ -705,6 +316,15 @@ sourcesRouter.post("/", async (req: Request, res: Response) => {
         gathererRestart: { triggered: false, output: "System source synced immediately" },
       });
       return;
+    }
+
+    // Refresh Suggested Sources feed so newly subscribed source is removed from suggestions
+    if (process.env.NODE_ENV !== "test") {
+      try {
+        syncSuggestionsSystemSource({ force: true });
+      } catch {
+        // Non-fatal
+      }
     }
 
     // Automatically tag newly added source in the background

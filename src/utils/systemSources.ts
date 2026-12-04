@@ -9,9 +9,14 @@ import {
   listFeedbackItems,
   type FeedbackItem,
 } from "./feedbackStore";
+import {
+  computeCatalogueSuggestions,
+  type ComputedSourceSuggestion,
+} from "./sourceSuggestions";
 
 export const VALET_FEEDBACK_SOURCE_URL = "valet://system/feedback";
 export const VALET_STATUS_SOURCE_URL = "valet://system/status";
+export const VALET_SUGGESTIONS_SOURCE_URL = "valet://system/suggestions";
 
 export type StatusCardImageVariant = "paused" | "warning" | "error" | "healthy";
 
@@ -159,9 +164,21 @@ export const SYSTEM_SOURCES_CATALOGUE: SystemSourceCatalogueEntry[] = [
     matchReason: "Built-in Valet system source",
     suitabilityScore: 99,
   },
+  {
+    id: "sys-valet-suggestions",
+    name: "Suggested Subscriptions",
+    url: VALET_SUGGESTIONS_SOURCE_URL,
+    type: "system",
+    description:
+      "Curated subscription recommendations prioritized against your interests and My Algorithm tags.",
+    category: "Valet System",
+    matchReason: "Built-in Valet system source",
+    suitabilityScore: 98,
+  },
 ];
 
 let lastSyncedFeedbackKey: string | null = null;
+let lastSyncedSuggestionsKey: string | null = null;
 
 /**
  * Returns true if the supplied URL matches a built-in Valet system source.
@@ -280,29 +297,57 @@ export function ensureDefaultSystemSourcesSeeded(): void {
     `UPDATE sources SET name = 'App Status' WHERE url = ? AND name = 'Valet Status'`
   ).run(VALET_STATUS_SOURCE_URL);
 
-  const alreadySeeded = getSetting<boolean>("systemSourcesSeededV1", false);
-  if (alreadySeeded) return;
+  db.prepare(
+    `UPDATE sources SET name = 'Suggested Subscriptions' WHERE url = ? AND name = 'Suggested Sources'`
+  ).run(VALET_SUGGESTIONS_SOURCE_URL);
 
-  const feedbackMeta = SYSTEM_SOURCES_CATALOGUE.find(
-    (s) => s.url === VALET_FEEDBACK_SOURCE_URL
-  );
-  if (feedbackMeta) {
-    const defaultTags = JSON.stringify([
-      { tag: "valet", origin: "auto" },
-      { tag: "system", origin: "auto" },
-    ]);
-    db.prepare(
-      `INSERT OR IGNORE INTO sources (name, url, type, enabled, description, tags_json, last_fetch_count)
-       VALUES (@name, @url, 'system', 1, @description, @tags_json, 0)`
-    ).run({
-      name: feedbackMeta.name,
-      url: feedbackMeta.url,
-      description: feedbackMeta.description,
-      tags_json: defaultTags,
-    });
+  const alreadySeeded = getSetting<boolean>("systemSourcesSeededV1", false);
+  if (!alreadySeeded) {
+    const feedbackMeta = SYSTEM_SOURCES_CATALOGUE.find(
+      (s) => s.url === VALET_FEEDBACK_SOURCE_URL
+    );
+    if (feedbackMeta) {
+      const defaultTags = JSON.stringify([
+        { tag: "valet", origin: "auto" },
+        { tag: "system", origin: "auto" },
+      ]);
+      db.prepare(
+        `INSERT OR IGNORE INTO sources (name, url, type, enabled, description, tags_json, last_fetch_count)
+         VALUES (@name, @url, 'system', 1, @description, @tags_json, 0)`
+      ).run({
+        name: feedbackMeta.name,
+        url: feedbackMeta.url,
+        description: feedbackMeta.description,
+        tags_json: defaultTags,
+      });
+    }
+
+    setSetting("systemSourcesSeededV1", true);
   }
 
-  setSetting("systemSourcesSeededV1", true);
+  const suggestionsSeeded = getSetting<boolean>("systemSuggestionsSeededV1", false);
+  if (!suggestionsSeeded) {
+    const suggestionsMeta = SYSTEM_SOURCES_CATALOGUE.find(
+      (s) => s.url === VALET_SUGGESTIONS_SOURCE_URL
+    );
+    if (suggestionsMeta) {
+      const defaultTags = JSON.stringify([
+        { tag: "valet", origin: "auto" },
+        { tag: "suggestions", origin: "auto" },
+      ]);
+      db.prepare(
+        `INSERT OR IGNORE INTO sources (name, url, type, enabled, description, tags_json, last_fetch_count)
+         VALUES (@name, @url, 'system', 1, @description, @tags_json, 0)`
+      ).run({
+        name: suggestionsMeta.name,
+        url: suggestionsMeta.url,
+        description: suggestionsMeta.description,
+        tags_json: defaultTags,
+      });
+    }
+
+    setSetting("systemSuggestionsSeededV1", true);
+  }
 }
 
 /**
@@ -446,6 +491,194 @@ export function syncFeedbackSystemSource(options?: {
   return { synced, removed };
 }
 
+function getSuggestionFaviconUrl(sug: ComputedSourceSuggestion): string | null {
+  try {
+    const domain = new URL(sug.site_url || sug.url).hostname.replace(/^www\./, "");
+    if (!domain) return null;
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`;
+  } catch {
+    return null;
+  }
+}
+
+function buildSuggestionArticle(sug: ComputedSourceSuggestion): {
+  canonicalUrl: string;
+  rawText: string;
+  analysis: ProcessedAnalysis;
+  imageUrl: string | null;
+  publishedAt: string;
+} {
+  const canonicalUrl = `${VALET_SUGGESTIONS_SOURCE_URL}/${sug.id}`;
+  const relevanceScore = Math.max(
+    10,
+    Math.min(48, Math.round(sug.suitabilityScore * 0.48))
+  );
+  const ageMinutes = Math.max(360, (100 - sug.suitabilityScore) * 45 + 360);
+  const publishedAt = new Date(Date.now() - ageMinutes * 60_000)
+    .toISOString()
+    .replace("T", " ")
+    .slice(0, 19);
+
+  const rawText = [
+    sug.name,
+    "",
+    sug.description,
+    "",
+    `Why suggested: ${sug.matchReason}`,
+    `Category: ${sug.category}`,
+    `Suitability: ${sug.suitabilityScore}%`,
+    `Feed URL: ${sug.url}`,
+    sug.site_url ? `Site URL: ${sug.site_url}` : "",
+    `Suggestion ID: ${sug.id}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const analysis: ProcessedAnalysis = {
+    title: sug.name,
+    summary: `${sug.description} (${sug.matchReason})`,
+    category: sug.category,
+    keyEntities: Array.from(
+      new Set(["Suggested Subscriptions", sug.category, ...(sug.keywords || []).slice(0, 4)])
+    ),
+    sentiment: "positive",
+    actionItems: [],
+    relevanceScore,
+  };
+
+  const imageUrl = getSuggestionFaviconUrl(sug);
+  return { canonicalUrl, rawText, analysis, imageUrl, publishedAt };
+}
+
+/**
+ * Syncs unsubscribed, non-dismissed feed suggestions into content rows when Suggested Sources is enabled.
+ */
+export function syncSuggestionsSystemSource(options?: {
+  force?: boolean;
+  db?: Database.Database;
+}): { synced: number; removed: number; skipped?: boolean } {
+  const database = options?.db ?? db;
+  const source = database
+    .prepare(`SELECT id, enabled FROM sources WHERE url = ? LIMIT 1`)
+    .get(VALET_SUGGESTIONS_SOURCE_URL) as { id: number; enabled: number } | undefined;
+
+  if (!source || !source.enabled) {
+    return { synced: 0, removed: 0, skipped: true };
+  }
+
+  const suggestions = computeCatalogueSuggestions(database);
+  const fingerprint = suggestions
+    .map((s) => `${s.id}:${s.suitabilityScore}:${s.matchReason}`)
+    .join("|");
+  const cacheKey = `${database.name}:${source.id}:${hashPayload(fingerprint)}`;
+
+  if (!options?.force && lastSyncedSuggestionsKey === cacheKey) {
+    return { synced: 0, removed: 0, skipped: true };
+  }
+
+  const existingRows = database
+    .prepare(`SELECT id, canonical_url, content_hash FROM content WHERE source_id = ?`)
+    .all(source.id) as { id: number; canonical_url: string | null; content_hash: string | null }[];
+
+  const existingByCanonical = new Map<string, { id: number; content_hash: string | null }>();
+  for (const row of existingRows) {
+    if (row.canonical_url) {
+      existingByCanonical.set(row.canonical_url, row);
+    }
+  }
+
+  const activeCanonicals = new Set<string>();
+  let synced = 0;
+  let removed = 0;
+
+  const syncTx = database.transaction(() => {
+    const updateStmt = database.prepare(`
+      UPDATE content
+      SET raw_text = @raw_text,
+          content_hash = @content_hash,
+          image_url = @image_url,
+          published_at = @published_at,
+          analysis_json = @analysis_json,
+          status = 'completed',
+          scout_status = 'passed',
+          reader_status = 'completed',
+          organiser_status = 'completed',
+          curator_status = 'completed',
+          error_message = NULL,
+          updated_at = datetime('now')
+      WHERE id = @id
+    `);
+
+    const insertStmt = database.prepare(`
+      INSERT INTO content (
+        source_id, source_url, canonical_url, raw_text, content_hash,
+        image_url, published_at, status, scout_status, reader_status,
+        organiser_status, curator_status, analysis_json
+      ) VALUES (
+        @source_id, @source_url, @canonical_url, @raw_text, @content_hash,
+        @image_url, @published_at, 'completed', 'passed', 'completed',
+        'completed', 'completed', @analysis_json
+      )
+    `);
+
+    for (const sug of suggestions) {
+      const article = buildSuggestionArticle(sug);
+      activeCanonicals.add(article.canonicalUrl);
+
+      const analysisJson = JSON.stringify(article.analysis);
+      const nextHash = hashPayload(`${article.rawText}\n${analysisJson}\n${article.imageUrl}`);
+      const existing = existingByCanonical.get(article.canonicalUrl);
+
+      if (existing) {
+        if (existing.content_hash !== nextHash) {
+          updateStmt.run({
+            id: existing.id,
+            raw_text: article.rawText,
+            content_hash: nextHash,
+            image_url: article.imageUrl,
+            published_at: article.publishedAt,
+            analysis_json: analysisJson,
+          });
+          synced += 1;
+        }
+      } else {
+        insertStmt.run({
+          source_id: source.id,
+          source_url: VALET_SUGGESTIONS_SOURCE_URL,
+          canonical_url: article.canonicalUrl,
+          raw_text: article.rawText,
+          content_hash: nextHash,
+          image_url: article.imageUrl,
+          published_at: article.publishedAt,
+          analysis_json: analysisJson,
+        });
+        synced += 1;
+      }
+    }
+
+    const deleteStmt = database.prepare(`DELETE FROM content WHERE id = ?`);
+    for (const row of existingRows) {
+      if (!row.canonical_url || !activeCanonicals.has(row.canonical_url)) {
+        deleteStmt.run(row.id);
+        removed += 1;
+      }
+    }
+
+    database.prepare(
+      `UPDATE sources
+       SET last_fetched_at = datetime('now'),
+           last_fetch_count = @count,
+           fetch_error_count = 0,
+           last_error_message = NULL
+       WHERE id = @id`
+    ).run({ id: source.id, count: suggestions.length });
+  });
+
+  syncTx();
+  lastSyncedSuggestionsKey = cacheKey;
+  return { synced, removed };
+}
+
 /**
  * Syncs live engine status issues and recovery updates into the Valet Status system source.
  */
@@ -453,6 +686,10 @@ export function syncStatusSystemSource(health: SystemEngineHealthResponse): { sy
   db.prepare(
     `UPDATE sources SET name = 'App Status' WHERE url = ? AND name = 'Valet Status'`
   ).run(VALET_STATUS_SOURCE_URL);
+
+  db.prepare(
+    `UPDATE sources SET name = 'Suggested Subscriptions' WHERE url = ? AND name = 'Suggested Sources'`
+  ).run(VALET_SUGGESTIONS_SOURCE_URL);
 
   const source = db
     .prepare(`SELECT id, enabled FROM sources WHERE url = ? LIMIT 1`)
